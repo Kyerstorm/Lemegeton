@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
 <title id="title">Source Access &amp; Scraping Pipeline</title>
-<desc id="desc">The implemented source-selection and safe extraction path: registry and allowlist gates, public URL and DNS validation, pinned and bounded network requests, optional Botasaurus browser rendering with Chromium fallback, metadata-only extraction, and provenance. Access challenges stop rather than being bypassed.</desc>
+<desc id="desc">The implemented source-selection and safe extraction path: registry and source-policy gates, public URL and DNS validation, pinned and bounded requests, the isolated Botasaurus browser worker, and the embedded Firecrawl Local v2 scrape/map/crawl engine behind a token-authenticated loopback API. Both engines return bounded metadata with provenance; Firecrawl Cloud and private targets remain disabled.</desc>
 <defs>
 <style>
 .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#626262;stroke-width:1.5}.inner{fill:#111;stroke:#3e3e3e;stroke-width:1}
@@ -49,7 +49,7 @@
 <text x="1926" y="282" class="heading" text-anchor="start">Extract + attribute</text><text x="1926" y="319" class="mono" text-anchor="start">Metadata, not content mirroring</text>
 <text x="1926" y="365" class="body" text-anchor="start">Titles · IDs · people · dates</text><text x="1926" y="400" class="body" text-anchor="start">Editions · relationships · source links</text><text x="1926" y="435" class="body" text-anchor="start">Bounded text and structured fields</text><text x="1926" y="470" class="body" text-anchor="start">Keep canonical URL and provider ID</text><text x="1926" y="505" class="body" text-anchor="start">Store retrieval and evidence provenance</text>
 <path class="rule" d="M64 640H2336"/>
-<text x="64" y="690" class="eyebrow" text-anchor="start">02 / OPTIONAL BROWSER-RENDERED PATH</text>
+<text x="64" y="690" class="eyebrow" text-anchor="start">02 / ISOLATED SCRAPE ENGINES</text>
 <rect class="panel" x="64" y="720" width="690" height="360" rx="12"/>
 <text x="96" y="764" class="heading" text-anchor="start">TypeScript Botasaurus bridge</text><text x="96" y="804" class="mono" text-anchor="start">helpers/integration/botasaurus-bridge.ts</text>
 <text x="96" y="852" class="body" text-anchor="start">auto / local / remote / disabled modes</text><text x="96" y="888" class="body" text-anchor="start">Remote worker requires HTTPS</text><text x="96" y="924" class="body" text-anchor="start">Jobs carry guild_id + user_id scope</text><text x="96" y="960" class="body" text-anchor="start">Queue, status, cancellation and exports</text><text x="96" y="996" class="body" text-anchor="start">Worker results are validated before use</text>
@@ -59,8 +59,8 @@
 <text x="826" y="852" class="body" text-anchor="start">Obscura browser engine is preferred</text><text x="826" y="888" class="body" text-anchor="start">Chromium is the configured fallback</text><text x="826" y="924" class="body" text-anchor="start">Worker validates public URLs and host</text><text x="826" y="960" class="body" text-anchor="start">Scoped cache and bounded job lifetime</text><text x="826" y="996" class="body" text-anchor="start">Blocked challenges return a blocked state</text>
 <path class="line" d="M1484 900L1524 900" marker-end="url(#arrow)"/>
 <rect class="panel" x="1524" y="720" width="812" height="360" rx="12"/>
-<text x="1556" y="764" class="heading" text-anchor="start">Fallback and result control</text><text x="1556" y="804" class="mono" text-anchor="start">Playwright / Chromium when worker unavailable</text>
-<text x="1556" y="852" class="body" text-anchor="start">Same-host navigation policy stays enforced</text><text x="1556" y="888" class="body" text-anchor="start">Botasaurus access challenges propagate as blocked</text><text x="1556" y="924" class="body" text-anchor="start">Worker outage may fall back to local Chromium</text><text x="1556" y="960" class="body" text-anchor="start">Extraction follows the same metadata bounds</text><text x="1556" y="996" class="body" text-anchor="start">No credential, CAPTCHA or access-control bypass</text>
+<text x="1556" y="764" class="heading" text-anchor="start">Embedded Firecrawl Local engine</text><text x="1556" y="804" class="mono" text-anchor="start">workers/firecrawl.rs · Firecrawl Local 0.1.1</text>
+<text x="1556" y="852" class="body" text-anchor="start">Scrape · map · crawl · batch · job control</text><text x="1556" y="888" class="body" text-anchor="start">Markdown · HTML · raw HTML · extracted links</text><text x="1556" y="924" class="body" text-anchor="start">PDF / Office parsing through local scrape</text><text x="1556" y="960" class="body" text-anchor="start">Chrome rendering and screenshots when installed</text><text x="1556" y="996" class="body" text-anchor="start">Loopback bearer token · public-only · cloud off</text>
 <path class="rule" d="M64 1128H2336"/>
 <text x="64" y="1178" class="eyebrow" text-anchor="start">03 / NON-NEGOTIABLE ACCESS BOUNDARIES</text>
 <rect class="inner" x="64" y="1208" width="1090" height="250" rx="12"/>
@@ -68,7 +68,7 @@
 <text x="96" y="1294" class="body" text-anchor="start">401 / 403, CAPTCHA and detected challenge pages become blocked results.</text><text x="96" y="1332" class="body" text-anchor="start">Do not retry through alternate fingerprints, sessions or proxy rotation.</text>
 <rect class="inner" x="1178" y="1208" width="1158" height="250" rx="12"/>
 <text x="1210" y="1252" class="sub" text-anchor="start">MINIMUM METADATA COLLECTION</text>
-<text x="1210" y="1294" class="body" text-anchor="start">Extract factual metadata and canonical references only. Do not retrieve or redistribute chapter bodies, books, comics, scripts, artwork or audio.</text><text x="1210" y="1332" class="body" text-anchor="start">The shared scraper does not fetch or parse robots.txt; source-specific terms and access restrictions still require review.</text>
+<text x="1210" y="1294" class="body" text-anchor="start">Extract factual metadata and canonical references only. Do not retrieve or redistribute chapter bodies, books, comics, scripts, artwork or audio.</text><text x="1210" y="1332" class="body" text-anchor="start">The shared TypeScript fetch path does not fetch robots.txt; native Firecrawl map/crawl does. Source-specific terms and reuse limits still apply.</text>
 <text x="2336" y="1530" class="small" text-anchor="end">LEMEGETON / SOURCE ACCESS — V3</text>
 
 </svg>

@@ -16,6 +16,40 @@ import { Agent as UndiciAgent, request as undiciRequest } from "undici";
 import type { CookieJar } from "tough-cookie";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { BotasaurusBlockedError, BotasaurusUnavailableError, BotasaurusWorkerError, scrapeManyWithBotasaurus, scrapeWithBotasaurus } from "./botasaurus-bridge.js";
+import {
+  FirecrawlBlockedError,
+  FirecrawlUnavailableError,
+  FirecrawlWorkerError,
+  mapWithFirecrawl,
+  scrapeManyWithFirecrawl,
+  scrapeWithFirecrawl,
+  startCrawlWithFirecrawl,
+  waitForFirecrawlJob,
+  type FirecrawlCrawlOptions,
+  type FirecrawlMapOptions,
+  type FirecrawlPageResult,
+  type FirecrawlJobStatus,
+} from "./firecrawl-bridge.js";
+
+export {
+  cancelFirecrawlJob,
+  getFirecrawlJob,
+  mapWithFirecrawl,
+  scrapeManyWithFirecrawl,
+  scrapeWithFirecrawl,
+  startBatchScrapeWithFirecrawl,
+  startCrawlWithFirecrawl,
+  waitForFirecrawlJob,
+} from "./firecrawl-bridge.js";
+export type {
+  FirecrawlBatchOptions,
+  FirecrawlCrawlOptions,
+  FirecrawlFormat,
+  FirecrawlJobKind,
+  FirecrawlJobStatus,
+  FirecrawlMapOptions,
+  FirecrawlPageResult,
+} from "./firecrawl-bridge.js";
 
 export const DEFAULT_MAX_TEXT_CHARS = 12_000;
 export const MAX_TEXT_CHARS = 40_000;
@@ -47,7 +81,7 @@ this.name = "ScrapeRequestError";
 }
 }
 
-export type ScrapeEngine = "http" | "browser";
+export type ScrapeEngine = "http" | "browser" | "firecrawl";
 
 export interface ScrapeOptions {
 engine?: ScrapeEngine;
@@ -99,7 +133,7 @@ canonicalUrl: string;
 title: string;
 description: string;
 fields: Record<string, string | string[]>;
-engine: "fetch" | "playwright" | "obscura";
+engine: "fetch" | "playwright" | "obscura" | "firecrawl";
 statusCode: number;
 image?: string | null;
 siteName?: string | null;
@@ -621,7 +655,7 @@ await visit(start, 0);
 return [...urls].slice(0, maxUrls);
 }
 
-async function extractPageData(url: string, html: string, statusCode: number, engine: "fetch" | "playwright", options: ScrapeOptions): Promise<ScrapeResult> {
+async function extractPageData(url: string, html: string, statusCode: number, engine: "fetch" | "playwright" | "firecrawl", options: ScrapeOptions): Promise<ScrapeResult> {
 if (Buffer.byteLength(html, "utf8") > MAX_RESPONSE_BYTES) {
 throw new ScrapeRequestError("The page exceeded the " + MAX_RESPONSE_BYTES + "-byte limit.");
 }
@@ -840,8 +874,64 @@ async function fetchBrowserPage(url: string, options: ScrapeOptions): Promise<Sc
   }
 }
 
+async function extractFirecrawlPage(
+  page: FirecrawlPageResult,
+  options: ScrapeOptions,
+): Promise<ScrapeResult> {
+  const html = page.rawHtml ?? page.html;
+  if (!html) {
+    throw new ScrapeRequestError("Firecrawl Local returned no HTML for the shared HTML scraper.");
+  }
+
+  const result = await extractPageData(page.url, html, page.statusCode, "firecrawl", options);
+  if (page.title) result.title = page.title;
+  if (page.description) result.description = page.description;
+  if (page.canonicalUrl) result.canonicalUrl = page.canonicalUrl;
+  if (page.image) result.image = page.image;
+  if (page.siteName) result.siteName = page.siteName;
+  if (page.author) result.author = page.author;
+  if (page.publishedAt) result.publishedAt = page.publishedAt;
+  if (options.includeHtml) result.html = page.rawHtml ?? page.html;
+  return result;
+}
+
+function needsRawFirecrawlHtml(options: ScrapeOptions): boolean {
+  return options.includeHtml === true
+    || options.includeStructuredData === true
+    || options.includeArticle === true
+    || options.includeLinks === true
+    || Object.keys(options.selectors ?? {}).length > 0
+    || Boolean(options.linkSelector);
+}
+
+async function fetchFirecrawlPage(url: string, options: ScrapeOptions): Promise<ScrapeResult> {
+  if ((options.method && options.method !== "GET") || (options.body !== undefined && options.body !== null)) {
+    throw new ScrapeRequestError("Firecrawl Local supports GET page scrapes only.");
+  }
+
+  try {
+    const includeRawHtml = needsRawFirecrawlHtml(options);
+    const page = await scrapeWithFirecrawl(url, {
+      timeoutMs: options.timeoutMs,
+      maxResponseBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES,
+      headers: options.headers,
+      cookieJar: options.cookieJar,
+      includeRawHtml,
+      formats: includeRawHtml ? ["rawHtml"] : ["html"],
+    });
+    return await extractFirecrawlPage(page, options);
+  } catch (error) {
+    if (error instanceof FirecrawlBlockedError) throw new ScrapeBlockedError(error.message);
+    if (error instanceof FirecrawlUnavailableError || error instanceof FirecrawlWorkerError) {
+      throw new ScrapeRequestError(error.message);
+    }
+    throw new ScrapeRequestError(error instanceof Error ? error.message : String(error));
+  }
+}
+
 export async function fetchPublicPage(url: string, options: ScrapeOptions = {}): Promise<ScrapeResult> {
 const validated = validatePublicHttpUrl(url);
+if (options.engine === "firecrawl") return fetchFirecrawlPage(validated.toString(), options);
 if (options.engine === "browser") return fetchBrowserPage(validated.toString(), options);
 const response = await fetchResource(validated.toString(), { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
 const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
@@ -862,6 +952,32 @@ throw new ScrapeRequestError("The provider returned invalid JSON for " + respons
 
 export async function fetchMany(urls: string[], options: ScrapeOptions & { concurrency?: number } = {}): Promise<ScrapeManyResult[]> {
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 4, 8));
+  const hasRequestCredentials = options.cookieJar !== undefined
+    || Object.keys(options.headers ?? {}).some(name =>
+      ["authorization", "cookie", "proxy-authorization"].includes(name.toLowerCase()),
+    );
+
+  if (options.engine === "firecrawl" && !hasRequestCredentials) {
+    const many = await scrapeManyWithFirecrawl(urls, {
+      maxConcurrency: concurrency,
+      timeoutMs: options.timeoutMs,
+      headers: options.headers,
+      formats: needsRawFirecrawlHtml(options) ? ["rawHtml"] : ["html"],
+    });
+    return await Promise.all(many.map(async item => {
+      if ("error" in item) return item;
+      try {
+        return { url: item.url, result: await extractFirecrawlPage(item.result, options) };
+      } catch (error) {
+        return {
+          url: item.url,
+          error: error instanceof Error ? error.message : String(error),
+          blocked: error instanceof ScrapeBlockedError,
+        };
+      }
+    }));
+  }
+
   if (options.engine === "browser" && options.browserEngine !== "chromium") {
     try {
       const results = await scrapeManyWithBotasaurus(urls, options);
@@ -930,6 +1046,7 @@ allowedDomains?: string[];
 httpClient?: ScrapeOptions["httpClient"];
 textParser?: ScrapeOptions["textParser"];
 browserEngine?: ScrapeOptions["browserEngine"];
+engine?: ScrapeOptions["engine"];
 cookieJar?: CookieJar;
 selectors?: Record<string, string>;
 includeText?: boolean;
@@ -979,6 +1096,7 @@ fetchImpl: options.fetchImpl,
 httpClient: options.httpClient,
 textParser: options.textParser,
 browserEngine: options.browserEngine,
+engine: options.engine,
 cookieJar: options.cookieJar,
 maxRetryDelayMs: options.maxRetryDelayMs,
 });
@@ -1018,5 +1136,20 @@ return { pages: results.slice(0, maxPages), failures };
 }
 export async function crawlPublicSite(startUrls: string[], options: CrawlOptions = {}): Promise<ScrapeResult[]> {
 return (await crawlPublicSiteDetailed(startUrls, options)).pages;
+}
+
+export async function mapPublicSiteWithFirecrawl(
+  startUrl: string,
+  options: FirecrawlMapOptions = {},
+): Promise<Array<{ url: string; title?: string; description?: string }>> {
+  return mapWithFirecrawl(startUrl, options);
+}
+
+export async function crawlPublicSiteWithFirecrawl(
+  startUrl: string,
+  options: FirecrawlCrawlOptions = {},
+): Promise<FirecrawlJobStatus> {
+  const job = await startCrawlWithFirecrawl(startUrl, options);
+  return waitForFirecrawlJob("crawl", job.id, { timeoutMs: 300000 });
 }
 

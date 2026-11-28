@@ -298,7 +298,7 @@ jobs:
           components: rustfmt, clippy
       - name: Verify Rust formatting
         id: fmt
-        run: cargo fmt --manifest-path web/backend/Cargo.toml -- --check
+        run: cargo fmt --all --manifest-path Cargo.toml -- --check
         continue-on-error: true
       - name: Run Clippy with warnings denied
         id: clippy

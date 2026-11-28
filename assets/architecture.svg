@@ -105,8 +105,8 @@
   <text x="1852" y="715" class="body">Daily tasks</text>
   <text x="1852" y="747" class="body">Release checks</text>
   <text x="1852" y="779" class="body">Scheduled delivery</text>
-  <text x="1852" y="811" class="body">Bounded retries</text>
-  <text x="1852" y="865" class="small">Managed by bot lifecycle.</text>
+  <text x="1852" y="811" class="body">Firecrawl Local scrape engine</text>
+  <text x="1852" y="865" class="small">Optional Firecrawl worker starts on demand.</text>
 
   <path class="dash" d="M1840 526V570H376V608"/>
   <path class="line" d="M1200 526V608"/>

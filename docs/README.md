@@ -10,6 +10,7 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [Media Discovery](MEDIA_DISCOVERY.md) — providers, browsing, relationships, and source attribution.
 - [Media Sources & Scraping](MEDIA_SOURCES.md) — all 64 source targets, access modes, scraper boundaries, webnovel adapters, Timeline evidence and Industry providers.
 - [Botasaurus browser worker](../workers/botasaurus.py) — isolated optional browser worker; see its [container definition](../workers/Dockerfile) and [dependencies](../workers/requirements.txt).
+- [Firecrawl Local integration](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — embedded Rust worker, local v2 endpoints, browser/document support and cloud-off security boundary.
 - [Dashboard](DASHBOARD.md) — Next.js frontend, Rust API, Discord OAuth, private bridge, and deployment.
 - [Data backups](DATA_BACKUPS.md) — backup verification and recovery boundaries.
 - [Interaction and UX guidelines](UX_GUIDELINES.md) — Discord components, loading states, embeds, errors, accessibility, and motion.

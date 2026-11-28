@@ -79,7 +79,7 @@ The complete Lemegeton v3 codebase has one required language stack across its ru
 |:--|:--|
 | **TypeScript** | Discord.js runtime, shared application services, Next.js/React frontend and dashboard bridge. |
 | **JavaScript** | Browser-side picker assets and Node.js build/operations scripts. |
-| **Rust** | Axum dashboard service and the shared native libSQL storage layer. |
+| **Rust** | Axum dashboard service, shared native libSQL storage layer and the isolated Firecrawl Local worker. |
 | **C++** | RocksDB object-store addon. |
 | **Python** | Isolated Botasaurus browser worker used by supported browser-based source adapters. |
 | **WGSL** | Project-owned WGSL modules consumed by Three.js TSL through its native wgslFn function helper. |
@@ -142,7 +142,7 @@ The map below is a responsibility guide to the current v3 tree. It shows the imp
 | **`src/utility/`** | Utility commands and database-specific native storage packages. |
 | **`src/integrations/`** | Message-driven integrations that are not slash-command modules. |
 | **`helpers/`** | Shared media, archive, community, Custom Roles, provider, runtime, dashboard and security services. |
-| **`workers/`** | Optional isolated Botasaurus browser worker; not a second bot runtime. |
+| **`workers/`** | Isolated Botasaurus browser worker and the one-source Rust Firecrawl Local package; neither is a second bot runtime. |
 | **`web/frontend/`** | Next.js App Router, React interface, local assets, design system and browser tests. |
 | **`web/backend/`** | Rust/Axum dashboard service, sessions, API and authorization boundary. |
 | **`tests/`** · **`web/frontend/tests/`** | Bot, provider, storage, UI, component and browser-level test suites. |
@@ -201,14 +201,14 @@ Lemegeton keeps source identity, access method, readiness and provenance separat
 
 The registry and integration-mode map identify whether a source is API-backed, credentialed, licensed, MediaWiki, feed, manual or scraping-based, and whether it is implemented, gated, under review, restricted or retired.
 
-**The scraper is not a universal “fetch any URL” layer.** It validates public destinations, pins DNS, revalidates redirects, and bounds response size/time/concurrency. Cloudflare challenge handling is enabled by default for Botasaurus requests and can be disabled per request; optional Turnstile solving stays disabled until an operator configures a supported provider and API key. Generic access denials, login/paywall gates, IP blocks, and rate limits remain blocked. Source-specific access permissions and reuse terms still govern each source.
+**The scraper is not a universal “fetch any URL” layer.** It validates public destinations, pins DNS, revalidates redirects, and bounds response size/time/concurrency. The optional Firecrawl Local engine is selected explicitly and runs as an embedded Rust library with public-only networking, a token-protected loopback API and all cloud hand-offs disabled. It adds local scrape, map, crawl, batch and job-control operations; optional Chrome enables Firecrawl's own JavaScript rendering and screenshots. Botasaurus remains the separate browser/challenge worker; its Cloudflare handling can be disabled per request, and optional Turnstile solving stays disabled until an operator configures a supported provider and API key. Generic access denials, login/paywall gates, IP blocks, and rate limits remain blocked. Source-specific access permissions and reuse terms still govern each source.
 
 See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targets, the scraping pipeline, webnovel provider states, Timeline order types and Industry provider map. Original source intentions remain in [Command Expansions](Command%20Expansions.md#source-inventory-and-integration-strategy).
 
 ## SOURCE ACCESS AND SCRAPING
 
 <p align="center">
-  <img src="assets/scraping-pipeline.svg" alt="Safe source-access pipeline from source policy and allowlist through DNS-pinned bounded HTTP, optional Botasaurus browser rendering and metadata extraction" width="100%" />
+  <img src="assets/scraping-pipeline.svg" alt="Safe source-access pipeline with DNS-pinned transports, isolated Botasaurus browser support, the embedded local Firecrawl scrape and crawl engine, and metadata provenance" width="100%" />
 </p>
 
 <p align="center">
@@ -276,6 +276,36 @@ cp .env.example .env
 ~~~
 
 Configure the environment in **.env**. At minimum, provide the Discord bot credentials and persistent paths for **LIBSQL_PATH** and **ROCKSDB_PATH**. Configure OAuth values and provider credentials only for the features you intend to enable. Never commit **.env** or production secrets.
+
+### Optional local Firecrawl engine
+
+The Docker image builds and bundles the separate Firecrawl worker automatically. For local development, build its isolated Cargo package from the repository root:
+
+~~~bash
+cargo build --release --package lemegeton-firecrawl-worker
+~~~
+
+The Node bridge starts the worker lazily and gives it only the environment values it needs. It exposes a bearer-token-protected v2 API on an ephemeral loopback port. The Rust engine is constructed with public-only networking; Firecrawl Cloud fallback, search, Alexandria, saved logins and cloud-backed MCP functions remain disabled.
+
+The shared scraper selects this engine explicitly with `fetchPublicPage(url, { engine: "firecrawl" })`. `fetchMany` uses Firecrawl's batch job API when request-scoped credentials are not present. The lower-level Firecrawl functions are also exported through `helpers/integration/web-scraper.ts`:
+
+~~~ts
+import {
+  scrapeWithFirecrawl,
+  mapWithFirecrawl,
+  startCrawlWithFirecrawl,
+  startBatchScrapeWithFirecrawl,
+  getFirecrawlJob,
+  cancelFirecrawlJob,
+  waitForFirecrawlJob,
+} from "./helpers/integration/web-scraper.js";
+~~~
+
+The local engine supports Markdown, cleaned HTML, raw HTML, links, screenshots when Chrome/Chromium is available, and local parsing of supported PDF and Office URLs. Map and crawl use sitemap discovery, path filters, crawl depth and concurrency controls, and robots.txt rules. Crawl and batch jobs are in-memory and expire after one hour. Firecrawl Local's JSON/summary formats and browser action sequences are not implemented locally.
+
+Set `FIRECRAWL_LOCAL_BROWSER=never` to disable its browser integration, or `auto` / `always` to control local Chrome rendering. Install Chrome/Chromium separately and set `FIRECRAWL_CHROME_PATH` when it is not discoverable on `PATH`. Without Chrome, static fetch, map, crawl and document parsing still work; JavaScript rendering and screenshots may return a warning. The default HTTP and Botasaurus/Playwright engines are unchanged.
+
+Firecrawl Local is pinned to **0.1.1** and licensed under **AGPL-3.0**. Embedding this library into the worker creates a combined binary, so review AGPL source and distribution obligations before distributing it. See the [upstream source](https://github.com/firecrawl/firecrawl), the [pinned crate](https://crates.io/crates/firecrawl-local/0.1.1) and the [third-party disclosure](docs/legal/THIRD_PARTY_DISCLOSURE.md).
 
 ### Build and run
 

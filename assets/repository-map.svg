@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <title id="title">Lemegeton v3 repository structure</title>
-  <desc id="desc">A detailed responsibility map of the Lemegeton v3 repository. It separates the TypeScript Discord runtime, shared domain helpers, libSQL and RocksDB storage, optional Botasaurus worker, Next.js and Rust dashboard, documentation, tests and deployment operations.</desc>
+  <desc id="desc">A detailed responsibility map of the Lemegeton v3 repository. It separates the TypeScript Discord runtime, shared domain helpers, libSQL and RocksDB storage, Botasaurus and the isolated Firecrawl Local Rust worker, Next.js and Rust dashboard, and their tests and deployment boundaries. The frontend keeps semantic UI in React/CSS and uses Three.js WebGPU/WGSL only for optional visuals.</desc>
   <defs>
     <style>
       .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#626262;stroke-width:1.5}.inner{fill:#111;stroke:#383838;stroke-width:1}
@@ -58,7 +58,7 @@
   <text x="564" y="556" class="small">Knowledge Atlas · source registry.</text>
   <text x="564" y="602" class="path">helpers/integration/</text>
   <text x="564" y="627" class="small">Provider clients · HTTP policy</text>
-  <text x="564" y="648" class="small">Scraping · translation · Botasaurus.</text>
+  <text x="564" y="648" class="small">Scraping · translation · Botasaurus · Firecrawl.</text>
   <text x="564" y="694" class="path">helpers/archive/</text>
   <text x="564" y="719" class="small">Collections · access · curation</text>
   <text x="564" y="740" class="small">Moderation and visibility.</text>
@@ -87,8 +87,8 @@
   <text x="1034" y="788" class="small">Bot · provider · database</text>
   <text x="1034" y="809" class="small">Native storage · guild isolation.</text>
   <text x="1034" y="855" class="path">workers/</text>
-  <text x="1034" y="880" class="small">Optional isolated Botasaurus</text>
-  <text x="1034" y="901" class="small">browser worker and container.</text>
+  <text x="1034" y="880" class="small">Botasaurus browser worker</text>
+  <text x="1034" y="901" class="small">Rust Firecrawl Local engine.</text>
   <path class="rule" d="M1034 929H1366"/>
   <text x="1034" y="969" class="path">web/picker.*</text>
   <text x="1034" y="994" class="small">Private Custom Roles browser assets</text>

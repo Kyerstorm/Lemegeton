@@ -7,6 +7,7 @@ import {findAtlasGraph,normalizeAtlasCategory,safeAtlasUrl,recordAtlasRelationsh
 import {loadConfig} from "./helpers/runtime/config.js";
 import {configureTranslation,translateGuildUiText} from "./helpers/integration/translation.js";
 import {stopBotasaurusWorker} from "./helpers/integration/botasaurus-bridge.js";
+import {stopFirecrawlWorker} from "./helpers/integration/firecrawl-bridge.js";
 import {configureLogger,logger} from "./helpers/runtime/logger.js";
 import type {FeatureCommand} from "./helpers/commands/command.js";
 import {handleArchiveUploadMessage} from "./helpers/archive/archive.js";
@@ -845,6 +846,7 @@ async function shutdown(signal:NodeJS.Signals):Promise<void>{
  await stopCouncilVotingWorker();
  await stopGitHubTracker();
  await stopBotasaurusWorker().catch(error=>logger.warn("Local Botasaurus worker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
+ await stopFirecrawlWorker().catch(error=>logger.warn("Local Firecrawl worker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
  await stopCustomRolePicker().catch(error=>logger.error("Custom Roles picker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
  await stopDashboardBridge().catch(error=>logger.error("Dashboard bridge shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
  client.destroy();

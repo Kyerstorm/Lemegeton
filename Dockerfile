@@ -22,23 +22,33 @@ WORKDIR /src
 COPY Cargo.toml ./Cargo.toml
 COPY src/utility/database/libsql/rust ./src/utility/database/libsql/rust
 COPY web/backend ./web/backend
+COPY workers/Cargo.toml ./workers/Cargo.toml
+COPY workers/firecrawl.rs ./workers/firecrawl.rs
 COPY --from=bla-native-header /tmp/bla_shield.rs ./web/backend/src/bla_shield.rs
 COPY --from=bla-native-header /tmp/bla_shield.rs ./src/utility/database/libsql/rust/storage/bla_shield.rs
 ENV LEMEGETON_BLA_SHIELD=1
-RUN cargo build --release --package lemegeton-storage-node --package lemegeton-dashboard
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake pkg-config \
+    && rm -rf /var/lib/apt/lists/* \
+    && cargo build --release --package lemegeton-storage-node --package lemegeton-dashboard --package lemegeton-firecrawl-worker
 
 FROM node:24-bookworm-slim AS website-hardening
 WORKDIR /workspace
 ENV BLA_STATE_DIR=/tmp/bla-state
 COPY --from=frontend /src/web/frontend/out ./web/frontend/out
 COPY --from=rust-builder /src/target/release/lemegeton-dashboard ./web/backend/target/release/lemegeton-dashboard
+COPY --from=rust-builder /src/target/release/lemegeton-firecrawl-worker ./workers/lemegeton-firecrawl-worker
 RUN npx --yes bla-agents@3.6.0 --version \
     && npx --yes bla-agents@3.6.0 inspect-release ./web/frontend/out \
     && (npx --yes bla-agents@3.6.0 harden ./web/frontend/out --intensity bankrupt --max-artifacts 512 --apply --json > /tmp/bla-frontend-report.json; front_status=$?; cat /tmp/bla-frontend-report.json; test "$front_status" -eq 0) \
     && REPORT_PATH=/tmp/bla-frontend-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not fully harden/promote the frontend output."); process.exit(1); } console.log(JSON.stringify({target:"frontend/out",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,outputSize:r.outputSize,apply:r.apply},null,2));' \
     && (npx --yes bla-agents@3.6.0 harden ./web/backend/target/release --intensity bankrupt --max-artifacts 512 --apply --json > /tmp/bla-backend-report.json; backend_status=$?; cat /tmp/bla-backend-report.json; test "$backend_status" -eq 0) \
     && REPORT_PATH=/tmp/bla-backend-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not fully harden/promote the Rust dashboard executable."); process.exit(1); } console.log(JSON.stringify({target:"backend/target/release",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,outputSize:r.outputSize,apply:r.apply},null,2));' \
-    && rm -f /tmp/bla-frontend-report.json /tmp/bla-backend-report.json
+    && rm -f /tmp/bla-frontend-report.json /tmp/bla-backend-report.json \
+    && npx --yes bla-agents@3.6.0 inspect-release ./workers/lemegeton-firecrawl-worker \
+    && (npx --yes bla-agents@3.6.0 harden ./workers/lemegeton-firecrawl-worker --intensity maximum --apply --json > /tmp/bla-firecrawl-report.json; firecrawl_status=$?; cat /tmp/bla-firecrawl-report.json; test "$firecrawl_status" -eq 0) \
+    && REPORT_PATH=/tmp/bla-firecrawl-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not harden the Firecrawl worker."); process.exit(1); } console.log(JSON.stringify({target:"firecrawl-worker",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,apply:r.apply},null,2));' \
+    && rm -f /tmp/bla-firecrawl-report.json
 
 
 FROM node:22-bookworm-slim AS bot-builder
@@ -100,13 +110,14 @@ ENV NODE_ENV=production \
     LIBSQL_PATH=/app/data/bot/lemegeton.db \
     ROCKSDB_PATH=/app/data/objects \
     BACKUP_DIRECTORY=/app/data/backups \
-    DASHBOARD_SESSION_DB_PATH=/app/data/dashboard/sessions.sqlite
+    DASHBOARD_SESSION_DB_PATH=/app/data/dashboard/sessions.sqlite \
+    FIRECRAWL_WORKER_BINARY=/app/workers/firecrawl-worker
 RUN apt-get update \
     && apt-get install -y --no-install-recommends bash ca-certificates tar gzip librocksdb7.8 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 lemegeton \
     && useradd --system --uid 10001 --gid 10001 --home-dir /app/runtime-home --shell /usr/sbin/nologin lemegeton \
-    && mkdir -p /app/data/bot /app/data/objects /app/data/backups /app/data/dashboard /app/logs /app/runtime-home /app/target/release /app/scripts
+    && mkdir -p /app/data/bot /app/data/objects /app/data/backups /app/data/dashboard /app/logs /app/runtime-home /app/target/release /app/scripts /app/workers
 WORKDIR /app
 COPY package.json ./package.json
 COPY scripts/start.sh ./scripts/start.sh
@@ -115,8 +126,9 @@ COPY --from=bot-hardened-runtime-check /app/dist ./dist
 COPY --from=bot-hardened-runtime-check /app/build/Release ./build/Release
 COPY --from=website-hardening /workspace/web/backend/target/release/lemegeton-dashboard /app/target/release/lemegeton-dashboard
 COPY --from=website-hardening /workspace/web/frontend/out /app/web/frontend/out
-RUN chmod 0755 /app/scripts/start.sh \
-    && chown -R 10001:10001 /app/data /app/logs /app/runtime-home /app/target /app/web /app/build
+COPY --from=website-hardening /workspace/workers/lemegeton-firecrawl-worker /app/workers/firecrawl-worker
+RUN chmod 0755 /app/scripts/start.sh /app/workers/firecrawl-worker \
+    && chown -R 10001:10001 /app/data /app/logs /app/runtime-home /app/target /app/web /app/build /app/workers
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \

@@ -39,12 +39,12 @@ An `implemented` status does not mean all provider features are connected to eve
 ## Source access and extraction pipeline
 
 <p align="center">
-  <img src="../assets/scraping-pipeline.svg" alt="Source selection, allowlist, URL/DNS validation, bounded requests, optional Botasaurus rendering, metadata extraction and provenance pipeline" width="100%" />
+  <img src="../assets/scraping-pipeline.svg" alt="Source selection, allowlist, URL/DNS validation, bounded requests, isolated Botasaurus and local Firecrawl engines, metadata extraction and provenance pipeline" width="100%" />
 </p>
 
 ### Shared HTTP and browser extraction
 
-The shared TypeScript transport is `helpers/integration/web-scraper.ts`. It supports bounded public HTTP(S) page and JSON reads, batch fetches, sitemap discovery, structured metadata extraction and a bounded public-site crawl.
+The shared TypeScript transport is `helpers/integration/web-scraper.ts`. It supports bounded public HTTP(S) page and JSON reads, batch fetches, sitemap discovery, structured metadata extraction and a bounded public-site crawl. Its selectable engines are the built-in HTTP and browser paths plus the optional local Firecrawl engine.
 
 The primary protections are part of the actual request path:
 
@@ -52,7 +52,7 @@ The primary protections are part of the actual request path:
 - DNS answers are checked for public unicast addresses and pinned for the request. Redirect targets are revalidated and DNS-pinned again.
 - Response bytes, text extraction, selectors, links, timeout, retries, redirects, concurrency and crawl page counts are bounded.
 - Generic 401/403 responses, login/paywall gates, explicit denials, IP/network blocks, and rate limits remain blocked. A detected Cloudflare challenge may use the Botasaurus challenge flow by default for eligible public metadata scrapes; an individual scrape can disable it with `cfBypass: false`. Other CAPTCHA types remain blocked. The optional Turnstile solver runs only when `CAPTCHA_SOLVER_PROVIDER` is `twocaptcha` or `capsolver` and an API key is configured.
-- The shared scraper does **not** fetch or parse `robots.txt`; this does not remove the need to review each source's terms, access restrictions, licence, attribution and permitted reuse.
+- The general TypeScript fetch/crawl path does **not** fetch or parse `robots.txt`; Firecrawl Local's native map/crawl path does. Neither behavior removes the need to review each source's terms, access restrictions, licence, attribution and permitted reuse.
 
 ### Optional browser worker
 
@@ -63,7 +63,18 @@ The browser-rendered path is optional and isolated from the Discord runtime:
 - The TypeScript scraper can fall back to its local Playwright/Chromium route when the Botasaurus worker is unavailable. That fallback does not solve challenges; Cloudflare handling defaults on for Botasaurus requests and can be disabled with `cfBypass: false`.
 - A remote worker must use HTTPS. The local worker can use a private loopback/container HTTP endpoint.
 
-#### Opt-in Cloudflare and Turnstile handling
+#### Optional local Firecrawl engine
+
+- `workers/firecrawl.rs` is the only project-owned Rust source for Firecrawl. The isolated `workers/Cargo.toml` package links the pinned `firecrawl-local` **0.1.1** library directly; it does not shell out to a second CLI executable. The TypeScript bridge starts it lazily and shuts it down with the bot.
+- The worker binds the Firecrawl v2 API to `127.0.0.1` on an ephemeral port and requires a generated 256-bit bearer token. Its Firecrawl engine uses `NetworkPolicy::PublicOnly`; the bridge also rejects local/private URL inputs. The child process receives only the environment values needed for its runtime and optional browser configuration. Cloud credentials and other bot secrets are not inherited.
+- Select the shared HTML engine explicitly with `fetchPublicPage(url, { engine: "firecrawl" })`. `fetchMany` uses Firecrawl's bounded batch endpoint when request-scoped credentials are not present; otherwise it makes separate requests. The existing HTTP and Botasaurus/Playwright engines remain unchanged and remain the defaults.
+- The local v2 API exposes `POST /v2/scrape`, `POST /v2/map`, `POST /v2/crawl`, `POST /v2/batch/scrape`, job status and cancellation routes for crawl/batch jobs, and `GET /health`. The bridge exports `scrapeWithFirecrawl`, `mapWithFirecrawl`, `startCrawlWithFirecrawl`, `startBatchScrapeWithFirecrawl`, `scrapeManyWithFirecrawl`, `getFirecrawlJob`, `cancelFirecrawlJob` and `waitForFirecrawlJob`; the shared scraper also exposes `mapPublicSiteWithFirecrawl` and `crawlPublicSiteWithFirecrawl`.
+- Local scraping supports Markdown, cleaned HTML, raw HTML, extracted links and screenshots when a local Chrome/Chromium installation is available. Supported PDF and Office document URLs are parsed locally through the scrape route. Native map/crawl uses sitemap discovery, path filters, crawl depth/concurrency limits and robots.txt handling. Crawl and batch jobs are held in memory and expire after one hour; stopping the worker ends outstanding jobs.
+- Browser rendering is configurable with `FIRECRAWL_LOCAL_BROWSER=auto|never|always` and `FIRECRAWL_CHROME_PATH`. Chrome is optional: without it, ordinary local fetches still work, but JavaScript rendering and screenshots may return an unsupported-browser warning. JSON/summary scrape formats and browser action sequences are not implemented by the Local engine.
+- Firecrawl Cloud Search, blocked-page fallback, Alexandria providers, sign-in and Cloud-backed MCP tools are deliberately not exposed. They require remote services and would violate this integration's local-only boundary. A blocked or inaccessible page remains a local failure; it is not sent to Firecrawl Cloud.
+- For local development, build the separate worker package from the repository root with `cargo build --release --package lemegeton-firecrawl-worker`. Docker builds and bundles the same worker. The pinned Firecrawl Local crate is AGPL-3.0; see the [upstream repository](https://github.com/firecrawl/firecrawl) and [third-party disclosure](legal/THIRD_PARTY_DISCLOSURE.md). Review licence compatibility before distributing a combined binary.
+
+### Opt-in Cloudflare and Turnstile handling
 
 `cfBypass` defaults to true for Botasaurus requests and can be disabled per request with `cfBypass: false`. Novel Updates explicitly passes `cfBypass: true` on its Botasaurus browser path. It is passed only to the isolated Botasaurus worker; the local Chromium fallback does not solve challenges. The worker uses these bounded settings:
 
@@ -77,7 +88,7 @@ The browser-rendered path is optional and isolated from the Discord runtime:
 
 This path resolves only an eligible Cloudflare/Turnstile anti-bot challenge. It does not authorize access to authenticated, paywalled, private, or otherwise restricted resources, nor does it override source terms, explicit denials, IP/network blocks, or rate limits. Unsupported or unresolved challenges remain blocked.
 
-The optional Python worker is a browser service only. The primary Lemegeton bot runtime remains TypeScript/Node.js.
+The optional Python worker is a browser service only; the single Rust Firecrawl source embeds the pinned Firecrawl Local library as a separate worker package. Neither is a second bot runtime. The primary Lemegeton bot runtime remains TypeScript/Node.js.
 
 ## Webnovel discovery: active, gated and inactive code paths
 
@@ -206,6 +217,7 @@ These feed paths are separate from the four allowlisted webnovel metadata parser
 | Shared HTTP/JSON and browser extraction | `helpers/integration/web-scraper.ts` |
 | Botasaurus bridge and scoped job client | `helpers/integration/botasaurus-bridge.ts` |
 | Isolated browser worker | `workers/botasaurus.py` |
+| Embedded Firecrawl Local worker | `workers/firecrawl.rs` + `workers/Cargo.toml` |
 | Webnovel parser helpers and active provider array | `helpers/integration/webnovel-discovery.ts` |
 | Royal Road story RSS | `helpers/integration/royal-road.ts` |
 | Crossref bibliographic matching | `helpers/integration/crossref.ts` |
