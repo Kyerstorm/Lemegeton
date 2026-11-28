@@ -249,3 +249,37 @@ fn dashboard_guild_routes_accept_only_discord_snowflake_identifiers() {
     assert!(!is_dashboard_snowflake("123456789012345678901"));
     assert!(!is_dashboard_snowflake("1234567890123456x"));
 }
+
+#[test]
+fn every_dashboard_cookie_variant_is_http_only_and_secure_when_configured() {
+    for secure_cookie in [false, true] {
+        let mut config = test_state().config.as_ref().clone();
+        config.secure_cookie = secure_cookie;
+        let state = AppState::new(config);
+        let consent_id = "a".repeat(64);
+        let cookies = [
+            crate::state::oauth_state_cookie("oauth-nonce", &state),
+            crate::state::expired_oauth_state_cookie(&state),
+            crate::state::expired_legacy_oauth_state_cookie(&state),
+            crate::state::token_response_cookie("session-id", &state),
+            crate::state::expired_cookie(&state),
+            crate::state::expired_legacy_session_cookie(&state),
+            crate::state::cookie_consent_cookie(&consent_id, &state),
+            crate::state::expired_legacy_cookie_consent(&state),
+        ];
+
+        for cookie in cookies {
+            let attributes = cookie.split(';').map(str::trim).collect::<Vec<_>>();
+            assert!(
+                attributes.iter().any(|attribute| attribute.eq_ignore_ascii_case("httponly")),
+                "cookie is missing HttpOnly: {cookie}",
+            );
+            if secure_cookie {
+                assert!(
+                    attributes.iter().any(|attribute| attribute.eq_ignore_ascii_case("secure")),
+                    "secure deployment cookie is missing Secure: {cookie}",
+                );
+            }
+        }
+    }
+}

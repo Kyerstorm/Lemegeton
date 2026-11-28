@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
 <title id="title">Source Access &amp; Scraping Pipeline</title>
 <desc id="desc">The implemented source-selection and safe extraction path: registry and allowlist gates, public URL and DNS validation, pinned and bounded network requests, optional Botasaurus browser rendering with Chromium fallback, metadata-only extraction, and provenance. Access challenges stop rather than being bypassed.</desc>
 <defs>

@@ -16,6 +16,11 @@ rating: number | null;
 chapterCount: number | null;
 latestUpdate: string | null;
 latestChapters: string[];
+format?: string | null;
+language?: string | null;
+publicationYear?: number | null;
+originalPublisher?: string | null;
+englishPublisher?: string | null;
 }
 
 type NovelFireItem = {
@@ -81,6 +86,13 @@ rating: typeof values.rating === "number" && Number.isFinite(values.rating) ? va
 chapterCount: typeof values.chapterCount === "number" && Number.isFinite(values.chapterCount) ? values.chapterCount : null,
 latestUpdate: values.latestUpdate ?? null,
 latestChapters,
+...(values.format ? { format: clean(values.format, 80) } : {}),
+...(values.language ? { language: clean(values.language, 40) } : {}),
+...(typeof values.publicationYear === "number" && Number.isSafeInteger(values.publicationYear)
+  ? { publicationYear: values.publicationYear }
+  : {}),
+...(values.originalPublisher ? { originalPublisher: clean(values.originalPublisher, 160) } : {}),
+...(values.englishPublisher ? { englishPublisher: clean(values.englishPublisher, 160) } : {}),
 };
 }
 
@@ -620,54 +632,157 @@ if (!parsed.pathname.toLowerCase().includes("/series/")) return;
 const title = clean(anchor.text() || anchor.attr("title") || parsed.pathname.split("/").filter(Boolean).at(-1)?.replace(/[-_]/g, " "), 256);
 if (!title || seen.has(sourceUrl)) return;
 seen.add(sourceUrl);
-const text = clean(card.text(), 1_800);
+const text = clean(card.find(".search_stats").text(), 1_000);
 const genres = card.find(".search_genre a, .search_genres a, a[href*='/genre/']").map((_, node) => clean($(node).text(), 80) ?? "").get().filter(Boolean);
-const author = clean(card.find(".search_author, .series_author, [class*='author']").first().text(), 160);
-const description = clean(card.find(".search_body, .search_body_nu, .search_desc, .series_synopsis").first().text(), 1_200);
 const chapterMatch = text?.match(/([\d,]+)\s+chapters?/i);
 const chapterCount = chapterMatch ? Number(chapterMatch[1]!.replace(/,/g, "")) : null;
+const ratingText = clean(card.find(".search_ratings").text(), 40)?.match(/\((\d+(?:\.\d+)?)\)/)?.[1];
+const rating = ratingText ? Number(ratingText) : null;
+const latestUpdate = clean(card.find(".search_stats span").filter((_, node) =>
+  $(node).find('i[title="Last Updated"]').length > 0,
+).text(), 40);
 const record = makeRecord("Novel Updates", {
 title,
 sourceUrl: sourceUrl.replace(/#.*$/, ""),
-description,
-image: card.find("img").first().attr("data-src") || card.find("img").first().attr("src"),
-author,
-status: clean(card.find(".search_status, .series_status, [class*='status']").first().text(), 80),
+description: null,
+image: null,
+author: null,
+status: null,
 genres,
+rating: rating !== null && Number.isFinite(rating) ? rating : null,
 chapterCount: chapterCount !== null && Number.isFinite(chapterCount) ? chapterCount : null,
+latestUpdate,
 });
 if (record) records.push(record);
 });
 return records.slice(0, 10);
 }
 
-export async function searchNovelUpdates(query: string): Promise<WebNovelMedia[]> {
-const url = new URL("https://www.novelupdates.com/series-finder/");
-url.searchParams.set("sf", "1");
-url.searchParams.set("sh", query);
-url.searchParams.set("sort", "sdate");
-url.searchParams.set("order", "desc");
-let page: ScrapeResult;
-try {
-page = await fetchPublicPage(url.toString(), { includeHtml: true, includeText: false, timeoutMs: 8_000, retries: 0 });
-} catch (error) {
-if (error instanceof ScrapeBlockedError) throw error;
-const fallback = new URL("https://www.novelupdates.com/");
-fallback.searchParams.set("s", query);
-fallback.searchParams.set("post_type", "series");
-page = await fetchPublicPage(fallback.toString(), { includeHtml: true, includeText: false, timeoutMs: 8_000, retries: 0 });
+export function parseNovelUpdatesDetails(
+  html: string,
+  sourceUrl: string,
+  fallback?: WebNovelMedia,
+): WebNovelMedia | null {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(sourceUrl);
+  } catch {
+    return null;
+  }
+  if (parsedUrl.protocol !== "https:"
+    || !["novelupdates.com", "www.novelupdates.com"].includes(parsedUrl.hostname)
+    || !parsedUrl.pathname.startsWith("/series/")) {
+    return null;
+  }
+
+  const $ = load(html);
+  const title = clean($(".seriestitlenu").first().text(), 256) ?? fallback?.title;
+  if (!title) return null;
+  const genres = $("#seriesgenre a.genre").map((_, node) => clean($(node).text(), 80) ?? "").get().filter(Boolean);
+  const author = $("#showauthors a").map((_, node) => clean($(node).text(), 160) ?? "").get().filter(Boolean).join(", ");
+  const format = clean($("#showtype a").first().text(), 80);
+  const language = $("#showtype").text().match(/\(([^)]+)\)/)?.[1]?.trim() ?? null;
+  const yearText = clean($("#edityear").text(), 8);
+  const publicationYear = yearText && /^\d{4}$/.test(yearText) ? Number(yearText) : null;
+  const publisher = (selector: string) => $(selector).find("a").map((_, node) => clean($(node).text(), 160) ?? "").get().filter(Boolean).join(", ");
+  const ratingText = $('meta[property="ratingValue"]').attr("content");
+  const rating = ratingText ? Number(ratingText) : null;
+
+  return makeRecord("Novel Updates", {
+    title,
+    sourceUrl: parsedUrl.toString(),
+    description: null,
+    image: null,
+    author: author || null,
+    status: clean($("#editstatus").text(), 80) ?? fallback?.status ?? null,
+    genres: genres.length ? genres : fallback?.genres ?? [],
+    rating: rating !== null && Number.isFinite(rating) ? rating : fallback?.rating ?? null,
+    chapterCount: fallback?.chapterCount ?? null,
+    latestUpdate: fallback?.latestUpdate ?? null,
+    format,
+    language,
+    publicationYear,
+    originalPublisher: publisher("#showopublisher") || null,
+    englishPublisher: publisher("#showepublisher") || null,
+  });
 }
-let results = parseNovelUpdatesSearch(page.html ?? "", page.url);
-if (!results.length) {
-try {
-const browserPage = await fetchPublicPage(page.url, { engine: "browser", includeHtml: true, includeText: false, timeoutMs: 15_000, retries: 0 });
-results = parseNovelUpdatesSearch(browserPage.html ?? "", browserPage.url);
-} catch (error) {
-if (error instanceof ScrapeBlockedError) throw error;
-// Static response is still useful when no browser runtime is configured.
+
+interface NovelUpdatesFetchOptions {
+  engine?: "browser";
+  timeoutMs: number;
+  fetchImpl?: typeof fetch;
 }
+
+async function fetchNovelUpdatesPage(url: string, options: NovelUpdatesFetchOptions): Promise<ScrapeResult> {
+  const requestOptions = {
+    includeHtml: true,
+    includeText: false,
+    timeoutMs: options.timeoutMs,
+    retries: 0,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+  };
+
+  try {
+    return await fetchPublicPage(url, {
+      ...requestOptions,
+      ...(options.engine ? { engine: options.engine, cfBypass: true } : {}),
+    });
+  } catch (error) {
+    if (options.engine || !(error instanceof ScrapeBlockedError)
+      || !/Cloudflare challenge response/i.test(error.message)) {
+      throw error;
+    }
+
+    return fetchPublicPage(url, {
+      ...requestOptions,
+      engine: "browser",
+      cfBypass: true,
+    });
+  }
 }
-return results;
+
+export interface NovelUpdatesSearchOptions {
+  fetchImpl?: typeof fetch;
+}
+
+export async function searchNovelUpdates(
+  query: string,
+  options: NovelUpdatesSearchOptions = {},
+): Promise<WebNovelMedia[]> {
+  const url = new URL("https://www.novelupdates.com/series-finder/");
+  url.searchParams.set("sf", "1");
+  url.searchParams.set("sh", query);
+  url.searchParams.set("sort", "sdate");
+  url.searchParams.set("order", "desc");
+  let page: ScrapeResult;
+  try {
+    page = await fetchNovelUpdatesPage(url.toString(), { timeoutMs: 8_000, fetchImpl: options.fetchImpl });
+  } catch (error) {
+    if (error instanceof ScrapeBlockedError) throw error;
+    const fallback = new URL("https://www.novelupdates.com/");
+    fallback.searchParams.set("s", query);
+    fallback.searchParams.set("post_type", "series");
+    page = await fetchNovelUpdatesPage(fallback.toString(), { timeoutMs: 8_000, fetchImpl: options.fetchImpl });
+  }
+
+  let results = parseNovelUpdatesSearch(page.html ?? "", page.url);
+  if (!results.length && page.engine === "fetch") {
+    try {
+      const browserPage = await fetchNovelUpdatesPage(page.url, { engine: "browser", timeoutMs: 15_000 });
+      results = parseNovelUpdatesSearch(browserPage.html ?? "", browserPage.url);
+    } catch (error) {
+      if (error instanceof ScrapeBlockedError) throw error;
+      // Static response is still useful when no browser runtime is configured.
+    }
+  }
+  const details = await Promise.allSettled(results.slice(0, 4).map(async item => {
+    const detailPage = await fetchNovelUpdatesPage(item.sourceUrl, { timeoutMs: 10_000, fetchImpl: options.fetchImpl });
+    return parseNovelUpdatesDetails(detailPage.html ?? "", item.sourceUrl, item) ?? item;
+  }));
+  return results.slice(0, 4).map((item, index) => {
+    const detail = details[index];
+    return detail?.status === "fulfilled" ? detail.value : item;
+  });
 }
 
 export interface WebNovelSearchProvider {
@@ -677,6 +792,7 @@ search: (query: string) => Promise<WebNovelMedia[]>;
 }
 
 const WEBNOVEL_SEARCH_PROVIDERS: WebNovelSearchProvider[] = [
+  { name: "Novel Updates", sourceId: "novel-updates", search: searchNovelUpdates },
   { name: "NovelFire", sourceId: "novelfire", search: searchNovelFire },
   { name: "Noveli.to", sourceId: "noveli-to", search: searchNoveliTo },
   { name: "Novel Archive", sourceId: "novel-archive", search: searchNovelArchive },
@@ -699,9 +815,12 @@ export class WebNovelDiscoveryClient {
     const normalized = query.trim().replace(/\s+/g, " ");
     if (normalized.length < 2) return { results: [], unavailableProviders: [], disabledProviders: [] };
 
-    const providers = this.providers.filter(provider => provider.sourceId && this.allowedSourceIds.includes(provider.sourceId));
+    const providers = this.providers.filter(provider =>
+      provider.sourceId && (provider.sourceId === "novel-updates" || this.allowedSourceIds.includes(provider.sourceId)),
+    );
     const disabledProviders = this.providers
-      .filter(provider => !provider.sourceId || !this.allowedSourceIds.includes(provider.sourceId))
+      .filter(provider => !provider.sourceId
+        || (provider.sourceId !== "novel-updates" && !this.allowedSourceIds.includes(provider.sourceId)))
       .map(provider => provider.name);
     const settled = await Promise.allSettled(providers.map(provider => provider.search(normalized)));
     const unavailableProviders = settled.flatMap((result, index) =>

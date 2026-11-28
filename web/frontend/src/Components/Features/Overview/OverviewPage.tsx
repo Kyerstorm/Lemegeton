@@ -4,7 +4,7 @@ import { CommandSummary } from "./CommandSummary";
 import { ActivitySummary } from "./ActivitySummary";
 import { ServerSummary } from "./ServerSummary";
 import { Icon } from "../../Icons";
-import { Button, InView, Particles, SectionHeading, Skeleton, SlidingNumber } from "../../UI";
+import { Button, InView, Particles, SectionHeading, Skeleton, OdometerNumber } from "../../UI";
 import { SectionError } from "../../Feedback/SectionError";
 import { gatewayStatusDescription } from "./format";
 import type { Page } from "../../Layout/navigation";
@@ -171,32 +171,32 @@ export function OverviewPage({
             <time>{updatedAt ? "UPDATED " + new Date(updatedAt).toLocaleTimeString() : "STATUS SYNCED"}</time>
           </div>
 
-          <InView className="overview-enter" variants={{ hidden: { opacity: 0, y: 18, filter: "blur(5px)" }, visible: { opacity: 1, y: 0, filter: "blur(0px)" } }} transition={{ duration: 0.45, ease: "easeOut" }}>
-          <div className="metric-grid">
+          <InView className="overview-enter" variants={{ hidden: { opacity: 0, y: 6, filter: "blur(2px)" }, visible: { opacity: 1, y: 0, filter: "blur(0px)" } }} transition={{ duration: 0.16, ease: "easeOut" }}>
+          <div className="metric-grid motion-stagger" data-enter="true">
             <article className="metric">
               <div className="metric-label"><span>SERVER MEMBERS</span></div>
-              <strong className="metric-value">{memberCount == null ? "—" : <SlidingNumber value={memberCount} />}</strong>
+              <strong className="metric-value">{memberCount == null ? "—" : <OdometerNumber value={memberCount} />}</strong>
               <p>Selected Discord server</p>
             </article>
             <article className="metric">
               <div className="metric-label"><span>BOT GUILDS</span></div>
-              <strong className="metric-value">{guildCount == null ? "—" : <SlidingNumber value={guildCount} />}</strong>
+              <strong className="metric-value">{guildCount == null ? "—" : <OdometerNumber value={guildCount} />}</strong>
               <p>Connected Discord servers</p>
             </article>
             <article className="metric">
               <div className="metric-label"><span>REGISTERED COMMANDS</span></div>
-              <strong className="metric-value"><SlidingNumber value={registeredCommands} /></strong>
+              <strong className="metric-value"><OdometerNumber value={registeredCommands} /></strong>
               <p>Commands available to configure</p>
             </article>
             <article className="metric">
               <div className="metric-label"><span>GATEWAY LATENCY</span></div>
-              <strong className="metric-value">{latency == null ? "—" : <><SlidingNumber value={latency} /><small> ms</small></>}</strong>
+              <strong className="metric-value">{latency == null ? "—" : <><OdometerNumber value={latency} /><small> ms</small></>}</strong>
               <p>{runtimeOnline ? "Current Discord gateway" : "Live latency unavailable"}</p>
             </article>
           </div>
           </InView>
 
-          <InView className="overview-enter" variants={{ hidden: { opacity: 0, y: 18, filter: "blur(5px)" }, visible: { opacity: 1, y: 0, filter: "blur(0px)" } }} transition={{ duration: 0.5, ease: "easeOut" }}>
+          <InView className="overview-enter" variants={{ hidden: { opacity: 0, y: 6, filter: "blur(2px)" }, visible: { opacity: 1, y: 0, filter: "blur(0px)" } }} transition={{ duration: 0.18, ease: "easeOut" }}>
           <div className="content-grid">
             <BotStatusCard
               bot={bot}

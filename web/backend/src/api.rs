@@ -2,7 +2,7 @@ use axum::{extract::{Path, Query, State}, http::{header, HeaderMap, HeaderValue,
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, time::Instant};
-use crate::state::{authorized_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
+use crate::state::{authorized_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
 
 mod atlas;
 mod commands;
@@ -70,9 +70,9 @@ pub async fn save_cookie_preferences(
     })).into_response();
     response.headers_mut().insert(header::SET_COOKIE, cookie);
     if state.config.secure_cookie {
-        response.headers_mut().append(header::SET_COOKIE, HeaderValue::from_static(
-            "lemegeton_cookie_consent=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure",
-        ));
+        let legacy = HeaderValue::from_str(&expired_legacy_cookie_consent(&state))
+            .map_err(|_| ApiError::new(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "Could not clear the legacy cookie preference."))?;
+        response.headers_mut().append(header::SET_COOKIE, legacy);
     }
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)

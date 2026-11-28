@@ -1,3 +1,5 @@
+export type SceneRenderer = "webgpu" | "webgl";
+
 export const SCENE_CONFIG = {
   desktopMinWidth: 801,
   camera: { position: [0, 0, 5.3] as [number, number, number], fov: 38 },

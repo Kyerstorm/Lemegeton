@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1250" viewBox="0 0 2400 1250" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1250" viewBox="0 0 2400 1250" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
 <title id="title">RSS &amp; Feed Integrations / Three Separate Paths</title><desc id="desc">Three RSS/XML feed adapters have distinct scope and access requirements: Comic Book Herald is a non-commercial, allowlist- and confirmation-gated editorial feed; Royal Road is a user-selected story-specific feed; SoundCloud feeds are release polling after credentialed identity resolution.</desc><defs><style>
 .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#626262;stroke-width:1.5}.inner{fill:#111;stroke:#3e3e3e;stroke-width:1}
 .rule{stroke:#3b3b3b;stroke-width:1}.line{fill:none;stroke:#e6e6e6;stroke-width:2;marker-end:url(#arrow)}

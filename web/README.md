@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub>NEXT.JS · REACT · TYPESCRIPT · THREE.JS · RUST · AXUM</sub>
+  <sub>NEXT.JS · REACT · TYPESCRIPT · THREE.JS · WEBGPU · WGSL · RUST · AXUM</sub>
 </p>
 
 <p align="center">
@@ -57,13 +57,13 @@ The `ThemeProvider` currently exposes **monochrome only**. Components consume th
 
 | Token | Value | Use |
 |:--|:--|:--|
-| Background | `#050505` | Page canvas |
-| Surface | `#0b0b0b` | Cards and panels |
-| Raised surface | `#111111` | Raised controls and nested surfaces |
-| Hover surface | `#181818` | Hovered surfaces |
-| Border | `#2a2a2a` | Main boundaries |
-| Primary text | `#f5f5f5` | Headings and primary content |
-| Muted text | `#9a9a9a` | Supporting copy |
+| Background | `oklch(0.09 0 0)` | Page canvas |
+| Surface | `oklch(0.13 0 0)` | Cards and panels |
+| Raised surface | `oklch(0.18 0 0)` | Raised controls and nested surfaces |
+| Hover surface | `oklch(0.22 0 0)` | Hovered surfaces |
+| Border | `oklch(0.28 0 0)` | Main boundaries |
+| Primary text | `oklch(0.97 0 0)` | Headings and primary content |
+| Muted text | `oklch(0.68 0 0)` | Supporting copy |
 | Status | Tokenised success, warning and danger | State communication; never colour alone |
 
 ### Typography and local assets
@@ -75,21 +75,23 @@ Fonts are served from `frontend/public/fonts/`; the dashboard does not need a re
 - **DejaVu Sans** provides numeric and fallback coverage.
 - **Geist Pixel** supplies restrained pixel/Braille-adjacent accents, not long-form body text.
 
-The shared scale is caption 10px, small 12px, body 14px and responsive headings from 29px to 42px. Use the typography exports and CSS variables rather than hard-coding a new type scale.
+The shared scale is caption 10px, small 12px, body 14px and responsive headings from 29px to 42px. Typography tokens enable kerning, preserve deliberate tracking and leading, constrain long reading lines to roughly 68 characters, and use tabular numerals for values. Align icons and glyphs by optical centre rather than blindly centring their bounding boxes. Use the typography exports and CSS variables rather than hard-coding a new type scale.
 
 ### Layout, icons and controls
 
-The token set defines 8px compact spacing, 12px control spacing, 20px section spacing and 36px page spacing. Standard corner radii are 7px, 10px and 14px, with a pill shape reserved for status-like elements. The minimum interactive target is 44px.
+The token set defines 8px compact spacing, 12px control spacing, 20px section spacing and 36px page spacing. Standard corner radii are 7px, 10px and 14px, with a pill shape reserved for status-like elements. The minimum interactive target is 44px and coarse-pointer controls expand to 48px. Fixed surfaces account for safe-area insets.
 
 Icons are first-party inline SVGs from `Components/Icons/`. Use the typed `Icon` component and its registry; do not introduce emoji glyphs or unrelated icon packs into dashboard UI.
 
-### Motion, responsive behavior and WebGL
+### Motion, responsive behavior and WebGPU
 
-Shared motion durations are 140ms, 180ms and 260ms. Motion should clarify focus, activation or state change rather than decorate every element. The interface respects `prefers-reduced-motion`.
+Shared motion uses 120ms fast, 160ms standard and 220ms deliberate transitions, with a 240ms whole-number odometer that rounds incoming values and never renders decimal places. Enter/exit uses ease-out; moving UI uses ease-in-out. Buttons press to 0.97 without moving on keyboard activation. Routine UI and key presses do not animate, touch has no hover states, and related entry groups may use short capped stagger. The interface respects `prefers-reduced-motion`.
 
 The responsive system has explicit layouts for desktop, tablet and narrow mobile widths. The sidebar becomes a mobile navigation drawer, content grids collapse, and controls retain usable touch targets. Verify at narrow widths rather than assuming desktop layout will scale down correctly.
 
-Three.js/React Three Fiber visuals are optional enhancements. They are client-side, are not required for dashboard operation, and must retain the static fallback when WebGL is unavailable or motion should be reduced.
+The Three scene runtime is WebGPU-first. React Three Fiber creates Three's `WebGPURenderer`; project-owned WGSL source modules are loaded by the small local `wgsl-loader.cjs` and passed directly to Three TSL's built-in `wgslFn`. No Vercel vgpu package or external shader-transpilation framework is used. Three retains ownership of geometry, scene state, lighting, material composition and render lifecycle. The shader module and loader stay under `Components/Three/` with the renderer and scene code.
+
+The renderer is selected after checking for a secure WebGPU context and a usable adapter. When WebGPU is unavailable or renderer initialisation fails, the scene switches to a regular Three.js material on WebGL2. When WebGL2 is unavailable or reduced motion is requested, the static SVG fallback is used; on narrow viewports, the nonessential scene is hidden. Pixel ratio is capped, and rendering pauses while the document is hidden. The GPU scene is also mounted as a restrained, pointer-transparent visual layer behind the authenticated dashboard. CSS and semantic HTML continue to own layout, text, controls, focus, selection and accessibility; the canvas is decorative and never replaces an interactive surface.
 
 ### Practical design rules
 
@@ -121,7 +123,7 @@ The interface is separated by responsibility. Routes own page entry points; the 
 | `Components/UI/` · `Components/Forms/` | Shared controls, fields, save/reset flows and form sections. |
 | `Components/Icons/` | Typed icon component, registry and SVG glyphs. |
 | `Components/Feedback/` · `Components/Hooks/` | Loading, empty, error, success and offline states; focus and interaction hooks. |
-| `Components/Three/` | Optional WebGL scene, shader materials, scene lifecycle and fallback. |
+| `Components/Three/` | WebGPU-first Three.js visual engine, project-owned WGSL modules, native TSL `wgslFn` materials, renderer selection, geometry, scene disposal and WebGL2/static fallbacks. |
 | `frontend/src/Lib/` · `Types/` | API client, route helpers, validation and dashboard contracts. |
 | `frontend/tests/` | Component, unit and Playwright browser tests. |
 | `backend/src/` | Axum routes, API handlers, auth/session lifecycle, security, shared store and static UI serving. |

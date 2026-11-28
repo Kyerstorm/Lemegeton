@@ -32,22 +32,21 @@
   <p>
     <img src="https://img.shields.io/badge/TypeScript-111111?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
     <img src="https://img.shields.io/badge/JavaScript-111111?style=flat-square&logo=javascript&logoColor=white" alt="JavaScript">
+    <img src="https://img.shields.io/badge/WGSL-111111?style=flat-square" alt="WGSL">
     <img src="https://img.shields.io/badge/Rust-111111?style=flat-square&logo=rust&logoColor=white" alt="Rust">
     <img src="https://img.shields.io/badge/C%2B%2B-111111?style=flat-square&logo=cplusplus&logoColor=white" alt="C++">
-    <img src="https://img.shields.io/badge/Python_Worker-111111?style=flat-square&logo=python&logoColor=white" alt="Python worker">
+    <img src="https://img.shields.io/badge/Python-111111?style=flat-square&logo=python&logoColor=white" alt="Python">
     <img src="https://img.shields.io/badge/SQL-111111?style=flat-square" alt="SQL">
     <img src="https://img.shields.io/badge/CSS-111111?style=flat-square&logo=css3&logoColor=white" alt="CSS">
     <img src="https://img.shields.io/badge/HTML-111111?style=flat-square&logo=html5&logoColor=white" alt="HTML">
     <img src="https://img.shields.io/badge/Shell-111111?style=flat-square&logo=gnubash&logoColor=white" alt="Shell">
-  </p>
-
-  <p>
     <img src="https://img.shields.io/badge/Next.js-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js">
     <img src="https://img.shields.io/badge/React-111111?style=flat-square&logo=react&logoColor=white" alt="React">
+    <img src="https://img.shields.io/badge/Three.js-111111?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js">
+    <img src="https://img.shields.io/badge/WebGPU-111111?style=flat-square" alt="WebGPU">
     <img src="https://img.shields.io/badge/Axum-111111?style=flat-square" alt="Axum">
     <img src="https://img.shields.io/badge/Docker-111111?style=flat-square&logo=docker&logoColor=white" alt="Docker">
     <img src="https://img.shields.io/badge/GitHub_Actions-111111?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions">
-  </p>
 
   <p>
     <img src="https://img.shields.io/badge/libSQL-Database-111111?style=flat-square" alt="libSQL">
@@ -71,6 +70,24 @@ The project is organised around three connected activities:
 | Discover | Share | Participate |
 |:--|:--|:--|
 | Search media across supported providers, compare records and explore source-backed relationships. | Build community archives, submit and curate entries, and contribute links or media with clear provenance. | Join daily activities, rankings, sessions, tournaments and group games. |
+
+## REQUIRED LANGUAGE STACK
+
+The complete Lemegeton v3 codebase has one required language stack across its runtime, storage, browser and automation boundaries. These are implemented parts of the repository, not optional language alternatives.
+
+| Language | Required responsibility |
+|:--|:--|
+| **TypeScript** | Discord.js runtime, shared application services, Next.js/React frontend and dashboard bridge. |
+| **JavaScript** | Browser-side picker assets and Node.js build/operations scripts. |
+| **Rust** | Axum dashboard service and the shared native libSQL storage layer. |
+| **C++** | RocksDB object-store addon. |
+| **Python** | Isolated Botasaurus browser worker used by supported browser-based source adapters. |
+| **WGSL** | Project-owned WGSL modules consumed by Three.js TSL through its native wgslFn function helper. |
+| **SQL** | libSQL schema, migrations and parameterised data operations. |
+| **HTML and CSS** | Browser document assets, accessible dashboard layout, responsive styling and design-system presentation. |
+| **Shell** | CI, build, deployment and operational scripts. |
+
+The dashboard uses React and semantic HTML for controls and CSS for layout, typography, responsive behavior and accessibility. Three.js/WebGPU renders its decorative visual layer; it does not replace the browser interface or its accessibility semantics.
 
 ## COMMANDS
 
@@ -142,7 +159,7 @@ The dashboard uses a single monochrome theme, local typography, a first-party SV
   <img src="assets/web-visual-system.svg" alt="Lemegeton web visual system showing monochrome design tokens, local typefaces, spacing, radii, controls, responsive behavior and motion rules" width="100%" />
 </p>
 
-The frontend is organised around the App Router, a dashboard shell and feature-owned screens. Its component map separates layout, design tokens, forms, iconography, reusable UI, feedback states and optional WebGL visuals.
+The frontend is organised around the App Router, a dashboard shell and feature-owned screens. Its component map separates layout, design tokens, forms, iconography, reusable UI and feedback states from the Three.js WebGPU visual engine. The `Three/` directory owns scene construction, geometry, materials, WGSL modules, renderer selection, resource disposal and fallback; `DesignSystem/` owns conventional UI styling, typography, tokens, responsive rules and motion.
 
 <p align="center">
   <img src="assets/web-interface-map.svg" alt="Lemegeton web interface map showing route entry points, dashboard shell, feature components, design system, browser API client and Rust backend" width="100%" />
@@ -176,7 +193,7 @@ Lemegeton keeps source identity, access method, readiness and provenance separat
 |:--|:--|
 | Anime and manga | AniList, Kitsu, MangaDex and Shikimori; other catalogue targets have separate credential or review requirements. |
 | Books and novels | Google Books, Open Library, BookBrainz and Crossref ISBN matching. |
-| Webnovels | Four metadata parsers are terms-review gated behind `MEDIA_SOURCE_SCRAPE_ALLOWLIST`; Royal Road provides story-specific RSS metadata. Novel Updates and ScribbleHub are not active search providers. |
+| Webnovels | Novel Updates metadata search is always included, with a targeted Botasaurus Cloudflare-challenge retry; four additional parsers remain `MEDIA_SOURCE_SCRAPE_ALLOWLIST`-gated. Mature-labelled entries are filtered. Royal Road provides story-specific RSS metadata; ScribbleHub remains inactive. |
 | Film and television | TMDB, with additional TV/database sources explicitly marked as credential, licence or review dependent. |
 | Video games | IGDB and Steam. |
 | Music | MusicBrainz, plus credentialed Last.fm, setlist.fm, Spotify, YouTube Data API and SoundCloud integrations. |
@@ -184,7 +201,7 @@ Lemegeton keeps source identity, access method, readiness and provenance separat
 
 The registry and integration-mode map identify whether a source is API-backed, credentialed, licensed, MediaWiki, feed, manual or scraping-based, and whether it is implemented, gated, under review, restricted or retired.
 
-**The scraper is not a universal “fetch any URL” layer.** It validates public destinations, pins DNS, revalidates redirects, bounds response size/time/concurrency and stops on detected access challenges. Browser-rendered work uses an isolated optional Botasaurus worker with Chromium fallback. Source-specific access permissions and reuse terms remain separate requirements.
+**The scraper is not a universal “fetch any URL” layer.** It validates public destinations, pins DNS, revalidates redirects, and bounds response size/time/concurrency. Cloudflare challenge handling is enabled by default for Botasaurus requests and can be disabled per request; optional Turnstile solving stays disabled until an operator configures a supported provider and API key. Generic access denials, login/paywall gates, IP blocks, and rate limits remain blocked. Source-specific access permissions and reuse terms still govern each source.
 
 See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targets, the scraping pipeline, webnovel provider states, Timeline order types and Industry provider map. Original source intentions remain in [Command Expansions](Command%20Expansions.md#source-inventory-and-integration-strategy).
 
@@ -195,7 +212,7 @@ See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targe
 </p>
 
 <p align="center">
-  <img src="assets/webnovel-discovery.svg" alt="Webnovel discovery source states showing four gated parsers and inactive Novel Updates and ScribbleHub helpers" width="100%" />
+  <img src="assets/webnovel-discovery.svg" alt="Novel Updates always-on metadata discovery with Cloudflare retry, four allowlist-gated webnovel parsers, and inactive ScribbleHub helper" width="100%" />
 </p>
 
 <p align="center">
@@ -244,6 +261,7 @@ See the [Web README](web/README.md) and [Dashboard & Deployment Guide](docs/DASH
 - Node.js 22.9 or later and npm.
 - Rust stable and Cargo.
 - A C/C++ build toolchain and RocksDB development headers for the native storage addon.
+- Python 3.12 for the isolated Botasaurus browser worker.
 - A Discord application with a bot token and the required application settings.
 - Provider credentials only for integrations that require them.
 - Dashboard OAuth configuration only when deploying the optional dashboard.

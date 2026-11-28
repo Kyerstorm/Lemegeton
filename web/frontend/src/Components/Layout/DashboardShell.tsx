@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SceneLoader } from "../Three/SceneLoader";
 import { InView, ScrollProgress } from "../UI";
 
 export interface DashboardShellProps {
@@ -14,6 +15,7 @@ export interface DashboardShellProps {
 export function DashboardShell({ pageKey, sidebar, topbar, mobileNavigation, overlays, footer, children }: DashboardShellProps) {
   return (
     <div className="app-shell">
+      <div className="visual-engine-layer" aria-hidden="true"><SceneLoader /></div>
       {sidebar}
       {mobileNavigation}
       <main className="main">
@@ -28,7 +30,7 @@ export function DashboardShell({ pageKey, sidebar, topbar, mobileNavigation, ove
             hidden: { opacity: 0, y: 6 },
             visible: { opacity: 1, y: 0 },
           }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
         >
           {children}
         </InView>

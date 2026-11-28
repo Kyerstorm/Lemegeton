@@ -280,6 +280,10 @@ pub fn expired_legacy_session_cookie(state: &AppState) -> String {
     let secure = if state.config.secure_cookie { "; Secure" } else { "" };
     format!("lemegeton_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}")
 }
+pub fn expired_legacy_cookie_consent(state: &AppState) -> String {
+    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
+    format!("lemegeton_cookie_consent=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}")
+}
 pub fn cookie_consent_cookie(consent_id: &str, state: &AppState) -> String {
     let secure = if state.config.secure_cookie { "; Secure" } else { "" };
     let name = cookie_consent_cookie_name(state);

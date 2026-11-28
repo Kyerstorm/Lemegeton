@@ -1,17 +1,35 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
+import { WebGPURenderer } from "three/webgpu";
 import type { Group } from "three";
-import { useReducedMotion } from "../Hooks/useReducedMotion";
 import { MonochromeScene } from "./MonochromeScene";
 import { disposeScene } from "./DisposeScene";
-import { SCENE_CONFIG } from "./SceneConfig";
+import { SCENE_CONFIG, type SceneRenderer } from "./SceneConfig";
 import { WebGLFallback } from "./WebGLFallback";
 
-export function SceneCanvas() {
+const createWebGPURenderer = async (props: unknown) => {
+  const renderer = new WebGPURenderer({
+    ...(props as ConstructorParameters<typeof WebGPURenderer>[0]),
+    alpha: true,
+    antialias: true,
+    powerPreference: "low-power",
+  });
+  await renderer.init();
+  return renderer;
+};
+
+export function SceneCanvas({ renderer }: { renderer: SceneRenderer }) {
   const scene = useRef<Group>(null);
-  const reducedMotion = useReducedMotion();
+  const [pageVisible, setPageVisible] = useState(true);
+
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(!document.hidden);
+    updateVisibility();
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
 
   useEffect(() => {
     const mountedScene = scene.current;
@@ -20,16 +38,18 @@ export function SceneCanvas() {
 
   return (
     <Canvas
-      frameloop={reducedMotion ? "demand" : "always"}
+      frameloop={pageVisible ? "always" : "never"}
       dpr={[SCENE_CONFIG.dpr[0], SCENE_CONFIG.dpr[1]]}
       camera={{ position: [...SCENE_CONFIG.camera.position], fov: SCENE_CONFIG.camera.fov }}
-      gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
+      gl={renderer === "webgpu"
+        ? createWebGPURenderer
+        : { alpha: true, antialias: true, powerPreference: "low-power" }}
       fallback={<WebGLFallback />}
     >
-      <ambientLight intensity={0.8} />
-      <pointLight position={[3, 3, 4]} intensity={18} color="#ffffff" />
+      <ambientLight intensity={0.55} />
+      <pointLight position={[3, 3, 4]} intensity={3} color="#ffffff" />
       <group ref={scene} dispose={null}>
-        <MonochromeScene />
+        <MonochromeScene renderer={renderer} />
       </group>
     </Canvas>
   );

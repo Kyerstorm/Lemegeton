@@ -51,7 +51,7 @@ The primary protections are part of the actual request path:
 - URL validation rejects embedded credentials, local/internal hostnames, private or reserved addresses and non-standard ports.
 - DNS answers are checked for public unicast addresses and pinned for the request. Redirect targets are revalidated and DNS-pinned again.
 - Response bytes, text extraction, selectors, links, timeout, retries, redirects, concurrency and crawl page counts are bounded.
-- 401/403 responses and detected CAPTCHA/challenge pages become blocked results. A blocked source is not routed through an evasion path.
+- Generic 401/403 responses, login/paywall gates, explicit denials, IP/network blocks, and rate limits remain blocked. A detected Cloudflare challenge may use the Botasaurus challenge flow by default for eligible public metadata scrapes; an individual scrape can disable it with `cfBypass: false`. Other CAPTCHA types remain blocked. The optional Turnstile solver runs only when `CAPTCHA_SOLVER_PROVIDER` is `twocaptcha` or `capsolver` and an API key is configured.
 - The shared scraper does **not** fetch or parse `robots.txt`; this does not remove the need to review each source's terms, access restrictions, licence, attribution and permitted reuse.
 
 ### Optional browser worker
@@ -60,37 +60,51 @@ The browser-rendered path is optional and isolated from the Discord runtime:
 
 - `helpers/integration/botasaurus-bridge.ts` manages local, remote, automatic or disabled worker mode and scopes jobs by guild and user.
 - `workers/botasaurus.py` runs the separate browser worker. Obscura is the preferred browser engine; Chromium is the configured fallback.
-- The TypeScript scraper can fall back to its local Playwright/Chromium route when the Botasaurus worker is unavailable. Access challenges remain blocked.
+- The TypeScript scraper can fall back to its local Playwright/Chromium route when the Botasaurus worker is unavailable. That fallback does not solve challenges; Cloudflare handling defaults on for Botasaurus requests and can be disabled with `cfBypass: false`.
 - A remote worker must use HTTPS. The local worker can use a private loopback/container HTTP endpoint.
+
+#### Opt-in Cloudflare and Turnstile handling
+
+`cfBypass` defaults to true for Botasaurus requests and can be disabled per request with `cfBypass: false`. Novel Updates explicitly passes `cfBypass: true` on its Botasaurus browser path. It is passed only to the isolated Botasaurus worker; the local Chromium fallback does not solve challenges. The worker uses these bounded settings:
+
+| Variable | Default | Enforced range |
+|:--|--:|:--:|
+| `BOTASAURUS_CF_CHALLENGE_WAIT_MS` | `30000` ms | `5000..120000` ms |
+| `BOTASAURUS_CF_CHALLENGE_POLL_MS` | `1000` ms | `500..5000` ms |
+| `CAPTCHA_SOLVER_TIMEOUT_MS` | `120000` ms | `30000..300000` ms |
+
+`CAPTCHA_SOLVER_PROVIDER` is unset by default, which disables external solving. Set it to `twocaptcha` or `capsolver` and provide `CAPTCHA_SOLVER_API_KEY` to enable the optional Cloudflare Turnstile solver. The selected solver receives the public challenge page URL, Turnstile site key, and operator API credential; its returned token is used transiently by the worker. Do not include sensitive query parameters in challenge URLs, persist solver tokens, or log API keys. Review the selected solver's privacy terms and processing role before enabling it.
+
+This path resolves only an eligible Cloudflare/Turnstile anti-bot challenge. It does not authorize access to authenticated, paywalled, private, or otherwise restricted resources, nor does it override source terms, explicit denials, IP/network blocks, or rate limits. Unsupported or unresolved challenges remain blocked.
 
 The optional Python worker is a browser service only. The primary Lemegeton bot runtime remains TypeScript/Node.js.
 
 ## Webnovel discovery: active, gated and inactive code paths
 
 <p align="center">
-  <img src="../assets/webnovel-discovery.svg" alt="Actual webnovel provider state: four terms-review allowlist-gated parsers, inactive Novel Updates and ScribbleHub parser helpers, and separate Royal Road story RSS" width="100%" />
+  <img src="../assets/webnovel-discovery.svg" alt="Novel Updates always-on metadata discovery with Cloudflare retry, four allowlist-gated webnovel parsers, inactive ScribbleHub helper, and separate Royal Road RSS" width="100%" />
 </p>
 
-### Four registered metadata parsers
+### Five registered metadata search providers
 
 The `WEBNOVEL_SEARCH_PROVIDERS` array currently contains:
 
 | Provider | Parser route | Registry status |
 |:--|:--|:--|
+| Novel Updates | Series-finder HTML; targeted Cloudflare challenge retry through Botasaurus | `needs-review` |
 | NovelFire | HTML search/details and JSON chapter metadata | `terms-review` |
 | Novel Archive | JSON search and details | `terms-review` |
 | Wuxia Click | Server-rendered `__NEXT_DATA__` search/details | `terms-review` |
 | Noveli.to | Paginated JSON search/details | `terms-review` |
 
-These providers are disabled by default. Discovery requests only providers whose source IDs are explicitly present in `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. The current scope is metadata and canonical source links only; chapter contents are not retrieved or redistributed.
+Novel Updates is always included in webnovel discovery and does not require `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. The other four providers remain disabled unless their IDs are explicitly allowlisted. Novel Updates retries a request through Botasaurus only after a Cloudflare-specific challenge is identified, or when its static result requires browser rendering; that request sets `cfBypass: true`. Generic CAPTCHA challenges, authentication gates, paywalls, denials, rate limits and other blocked responses remain blocked. Return factual catalogue fields and canonical source links only; do not extract synopsis text, reviews, artwork or chapter contents. Mature/adult-labelled entries are filtered before they can appear in member-facing search results.
 
 ### Related code that is not active discovery
 
-- **Novel Updates:** a parser and search helper exist, but the registry status is `needs-review` and Novel Updates is not in `WEBNOVEL_SEARCH_PROVIDERS`.
 - **ScribbleHub:** parser/search helper code exists, but ScribbleHub is not one of the 64 registry entries and is not in `WEBNOVEL_SEARCH_PROVIDERS`.
 - **Royal Road:** a separate integration reads the public RSS feed for an explicitly supplied fiction ID or supported URL. It is story-specific, not a global search or trending catalogue.
 
-Do not describe any of these three paths as active webnovel title-search providers.
+Do not describe either path as an active webnovel title-search provider.
 
 ## Timeline evidence and order types
 

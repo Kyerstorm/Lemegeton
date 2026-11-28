@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1480" viewBox="0 0 2400 1480" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1480" viewBox="0 0 2400 1480" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
 <title id="title">Timeline / Order Types &amp; Evidence</title>
 <desc id="desc">The current Timeline model keeps in-universe, publication, release, adaptation and continuity sequences distinct. Events retain date precision, region, platform, continuity and source provenance; provider release data is never silently converted into fictional-world chronology.</desc>
 <defs>

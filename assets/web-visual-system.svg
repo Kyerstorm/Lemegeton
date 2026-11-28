@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1560" viewBox="0 0 2400 1560" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1560" viewBox="0 0 2400 1560" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <title id="title">Lemegeton web visual system</title>
-  <desc id="desc">The implemented dashboard design system: a monochrome theme with tokenised surfaces, local Geist and DejaVu typography, consistent spacing and radii, first-party SVG icons, 44 pixel interaction targets, responsive layouts and reduced-motion behavior.</desc>
+  <desc id="desc">The implemented dashboard design system: OKLCH monochrome tokens, local Geist and DejaVu typography, tabular whole-number odometers, consistent spacing and radii, first-party SVG icons, 44px standard and 48px touch targets, responsive layouts and reduced-motion behavior. Motion tokens are 120/160/220ms with a 240ms odometer.</desc>
   <defs>
     <style>
       .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#5a5a5a;stroke-width:1.5}.inner{fill:#111;stroke:#393939;stroke-width:1}
@@ -28,20 +28,21 @@
   <text x="96" y="238" class="eyebrow">01 / COLOUR TOKENS</text>
   <text x="96" y="278" class="heading">One monochrome theme, semantic status colours</text>
   <path class="rule" d="M96 298H1102"/>
-  <rect x="96" y="326" width="140" height="112" rx="8" fill="#050505" stroke="#555"/>
-  <text x="96" y="470" class="label">Background</text><text x="96" y="496" class="mono">#050505</text>
-  <rect x="256" y="326" width="140" height="112" rx="8" fill="#0b0b0b" stroke="#555"/>
-  <text x="256" y="470" class="label">Surface</text><text x="256" y="496" class="mono">#0b0b0b</text>
-  <rect x="416" y="326" width="140" height="112" rx="8" fill="#111111" stroke="#555"/>
-  <text x="416" y="470" class="label">Raised</text><text x="416" y="496" class="mono">#111111</text>
-  <rect x="576" y="326" width="140" height="112" rx="8" fill="#181818" stroke="#555"/>
-  <text x="576" y="470" class="label">Hover</text><text x="576" y="496" class="mono">#181818</text>
-  <rect x="736" y="326" width="140" height="112" rx="8" fill="#2a2a2a" stroke="#777"/>
-  <text x="736" y="470" class="label">Border</text><text x="736" y="496" class="mono">#2a2a2a</text>
-  <rect x="896" y="326" width="140" height="112" rx="8" fill="#f5f5f5" stroke="#777"/>
-  <text x="896" y="470" class="label">Text</text><text x="896" y="496" class="mono">#f5f5f5</text>
-  <text x="96" y="555" class="small">Muted copy: #9a9a9a · softer copy: #c9c9c9 · accent: #ffffff</text>
-  <text x="96" y="586" class="small">Status tokens: success #b8dfc2 · warning #e7cf98 · danger #efaaaa</text>
+  <rect x="96" y="326" width="140" height="112" rx="8" fill="#020202" stroke="#555"/>
+  <text x="96" y="470" class="label">Background · OKLCH</text><text x="96" y="496" class="mono">#020202</text>
+  <rect x="256" y="326" width="140" height="112" rx="8" fill="#040404" stroke="#555"/>
+  <text x="256" y="470" class="label">Surface · OKLCH</text><text x="256" y="496" class="mono">#040404</text>
+  <rect x="416" y="326" width="140" height="112" rx="8" fill="#070707" stroke="#555"/>
+  <text x="416" y="470" class="label">Raised · OKLCH</text><text x="416" y="496" class="mono">#070707</text>
+  <rect x="576" y="326" width="140" height="112" rx="8" fill="#0b0b0b" stroke="#555"/>
+  <text x="576" y="470" class="label">Hover · OKLCH</text><text x="576" y="496" class="mono">#0b0b0b</text>
+  <rect x="736" y="326" width="140" height="112" rx="8" fill="#121212" stroke="#777"/>
+  <text x="736" y="470" class="label">Border · OKLCH</text><text x="736" y="496" class="mono">#121212</text>
+  <rect x="896" y="326" width="140" height="112" rx="8" fill="#f6f6f6" stroke="#777"/>
+  <text x="896" y="470" class="label">Text · OKLCH</text><text x="896" y="496" class="mono">#f6f6f6</text>
+  <text x="96" y="555" class="small">Muted: oklch(0.68 0 0) · subtle: oklch(0.84 0 0) · accent: oklch(1 0 0)</text>
+  <text x="96" y="586" class="small">Status: success oklch(0.84 0.07 150) · warning oklch(0.86 0.07 90) · danger oklch(0.78 0.09 25)</text>
+  <text x="96" y="612" class="small">OKLCH L: 0.09 background · 0.13 surface · 0.18 raised · 0.22 hover · 0.28 border · 0.97 text (C = 0).</text>
 
   <rect class="panel" x="1164" y="194" width="1172" height="432" rx="12"/>
   <text x="1196" y="238" class="eyebrow">02 / TYPOGRAPHY</text>
@@ -91,16 +92,17 @@
   <text x="1308" y="825" class="small" text-anchor="middle">Disabled</text>
   <text x="826" y="895" class="body">Default · hover · focus · pressed · loading · disabled</text>
   <text x="826" y="933" class="body">Empty · success · error · offline · partial / degraded</text>
-  <text x="826" y="981" class="small">Minimum target: 44px · Focus ring remains visible · No colour-only meaning</text>
+  <text x="826" y="981" class="small">Targets: 44px standard · 48px touch · 0.97 press · tabular whole digits</text>
 
   <rect class="panel" x="1524" y="658" width="812" height="370" rx="12"/>
   <text x="1556" y="702" class="eyebrow">05 / MOTION AND RESPONSIVE RULES</text>
   <text x="1556" y="742" class="heading">Small, purposeful movement</text>
   <path class="rule" d="M1556 762H2304"/>
-  <text x="1556" y="808" class="mono">140ms</text><text x="1688" y="808" class="body">Fast</text>
-  <text x="1556" y="850" class="mono">180ms</text><text x="1688" y="850" class="body">Normal</text>
-  <text x="1556" y="892" class="mono">260ms</text><text x="1688" y="892" class="body">Slow</text>
-  <text x="1556" y="950" class="small">Reduced-motion preference disables or minimises nonessential motion.</text>
+  <text x="1556" y="808" class="mono">120ms</text><text x="1688" y="808" class="body">Fast</text>
+  <text x="1556" y="850" class="mono">160ms</text><text x="1688" y="850" class="body">Normal</text>
+  <text x="1556" y="892" class="mono">220ms</text><text x="1688" y="892" class="body">Slow</text>
+  <text x="1556" y="930" class="mono">240ms</text><text x="1688" y="930" class="body">Whole-number odometer</text>
+  <text x="1556" y="965" class="small">Reduced-motion preference disables or minimises nonessential motion.</text>
   <path class="rule" d="M1930 790V984"/>
   <text x="1960" y="808" class="label">Responsive checkpoints</text>
   <text x="1960" y="850" class="body">1250 · 960 · 760 · 480px</text>

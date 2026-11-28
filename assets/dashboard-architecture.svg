@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1320" viewBox="0 0 2000 1320" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1320" viewBox="0 0 2000 1320" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <title id="title">Lemegeton dashboard request and data flow</title>
-  <desc id="desc">Browser requests pass through a statically exported Next.js frontend and the Rust Axum security boundary. Rust validates OAuth sessions, CSRF, rate limits and guild permissions before approved operations reach the private bot bridge. Bot and Rust share libSQL, while RocksDB stores private media objects.</desc>
+  <desc id="desc">Browser requests pass through a statically exported Next.js frontend and the Rust Axum security boundary. Rust validates OAuth sessions, CSRF, rate limits and guild permissions before approved operations reach the private bot bridge. Bot and Rust share libSQL, while RocksDB stores private media objects. A restrained WebGPU scene is decorative; React and CSS retain all text, controls and accessibility.</desc>
   <defs>
     <style>
       .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#686868;stroke-width:1.5}.inner{fill:#111;stroke:#414141;stroke-width:1}
@@ -35,6 +35,7 @@
   <text x="96" y="465" class="mono">/user-id/guild-id/</text>
   <text x="96" y="512" class="body">Guild tools · Atlas · public policy</text>
   <text x="96" y="550" class="small">No bot token, DB credential or bridge secret.</text>
+  <text x="96" y="570" class="small">Decorative WebGPU layer · DOM/CSS owns all controls.</text>
 
   <path class="line" d="M464 408H520"/>
   <rect class="panel" x="520" y="240" width="450" height="338" rx="12"/>

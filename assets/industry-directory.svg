@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1380" viewBox="0 0 2400 1380" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1380" viewBox="0 0 2400 1380" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
 <title id="title">Industry Directory / Provider Evidence Map</title>
 <desc id="desc">The Industry directory uses source-backed organization records from AniList, IGDB, TMDB, MusicBrainz, Wikidata, Google Books and BookBrainz. Provider identities stay separate until reviewed; guild correction and identity-link queues do not turn an association into proof of ownership.</desc>
 <defs>

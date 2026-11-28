@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1520" viewBox="0 0 2400 1520" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1520" viewBox="0 0 2400 1520" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <title id="title">Lemegeton web interface and source map</title>
-  <desc id="desc">A visual map of the Lemegeton dashboard from Next.js route entry points through the React dashboard shell, feature components, design system, forms, icons and feedback, to the Rust Axum API and private bot bridge.</desc>
+  <desc id="desc">A visual map of the Lemegeton dashboard from Next.js routes through the React shell, feature components, design system, integer OdometerNumber metrics, keyboard-operable server combobox, Three.js WebGPU/WGSL visual layer and WebGL2/SVG fallbacks, to the Rust Axum API and private bot bridge.</desc>
   <defs>
     <style>
       .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#5d5d5d;stroke-width:1.5}.inner{fill:#111;stroke:#3d3d3d;stroke-width:1}
@@ -91,9 +91,9 @@
   <text x="1956" y="626" class="eyebrow">BEHAVIOR AND VISUALS</text>
   <text x="1956" y="666" class="heading">Hooks/ · Feedback/ · Three/</text>
   <path class="rule" d="M1956 686H2304"/>
-  <text x="1956" y="728" class="path">Focus · reduced motion · dirty state</text>
-  <text x="1956" y="765" class="path">Loading · empty · error · offline</text>
-  <text x="1956" y="802" class="path">WebGL scene · shaders · fallback</text>
+  <text x="1956" y="728" class="path">Odometer · focus · reduced motion</text>
+  <text x="1956" y="765" class="path">Combobox · loading · error · offline</text>
+  <text x="1956" y="802" class="path">WebGPU/WGSL · WebGL2 · SVG fallback</text>
   <text x="1956" y="855" class="body">Interaction recovery and optional visuals.</text>
   <text x="1956" y="883" class="small">No WebGL dependency for core tasks.</text>
 

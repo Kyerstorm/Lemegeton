@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1510" viewBox="0 0 2200 1510" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1510" viewBox="0 0 2200 1510" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <title id="title">Lemegeton v3 system architecture</title>
   <desc id="desc">Current v3 architecture: Discord enters the TypeScript bot, command modules call shared helpers, provider adapters and the shared libSQL and private RocksDB stores. An optional Next.js and Rust dashboard uses a private bridge to the same bot and database.</desc>
   <defs>
