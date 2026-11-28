@@ -1,13 +1,6 @@
-export interface ImageDimensions {
-  width: number;
-  height: number;
-}
 
-export interface RoleIconImageHeader extends ImageDimensions {
-  format: "png" | "jpeg";
-}
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const MAX_IMAGE_SIDE = 8192;
 const MAX_IMAGE_PIXELS = 16_000_000;
 const MAX_HEADER_BYTES = 256 * 1024;
@@ -15,13 +8,13 @@ const MIN_CROP = 16;
 const HEIC_MESSAGE = "iPhone HEIC photos aren't supported. Save it as JPEG or PNG (or take a screenshot) and try again.";
 const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"]);
 
-function formatSize(bytes: number): string {
+function formatSize(bytes){
   return bytes >= 1_048_576
     ? `${(bytes / 1_048_576).toFixed(1).replace(/\.0$/, "")} MB`
     : `${Math.max(1, Math.floor(bytes / 1_024))} KB`;
 }
 
-function exifOrientation(bytes: Uint8Array, view: DataView, start: number, end: number): number {
+function exifOrientation(bytes, view, start, end){
   const signature = [0x45, 0x78, 0x69, 0x66, 0, 0];
   if (end - start < 16 || !signature.every((byte, index) => bytes[start + index] === byte)) return 0;
 
@@ -45,14 +38,14 @@ function exifOrientation(bytes: Uint8Array, view: DataView, start: number, end: 
   return 0;
 }
 
-function pngDimensions(bytes: Uint8Array, view: DataView): ImageDimensions | null {
+function pngDimensions(bytes, view){
   if (bytes.length < 24 || String.fromCharCode(...bytes.subarray(12, 16)) !== "IHDR") return null;
   const width = view.getUint32(16);
   const height = view.getUint32(20);
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-function jpegDimensions(bytes: Uint8Array, view: DataView): ImageDimensions | null {
+function jpegDimensions(bytes, view){
   let rotated = false;
   let offset = 2;
 
@@ -94,7 +87,7 @@ function jpegDimensions(bytes: Uint8Array, view: DataView): ImageDimensions | nu
   return null;
 }
 
-function isHeif(bytes: Uint8Array): boolean {
+function isHeif(bytes){
   if (bytes.length < 12 || String.fromCharCode(...bytes.subarray(4, 8)) !== "ftyp") return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const boxSize = view.getUint32(0);
@@ -107,7 +100,7 @@ function isHeif(bytes: Uint8Array): boolean {
     && brands.some(brand => HEIF_BRANDS.has(brand));
 }
 
-export function roleIconDimensionError(width: number, height: number): string | null {
+export function roleIconDimensionError(width, height){
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
     return "I couldn't read that image. It may be damaged.";
   }
@@ -118,7 +111,7 @@ export function roleIconDimensionError(width: number, height: number): string | 
     return `This image is ${width}x${height} px (${millions} million pixels); the limit is 16 million pixels. Try a 12 MP photo or a screenshot.`;
   }
 
-  let message: string;
+  let message;
   if (width > MAX_IMAGE_SIDE && height > MAX_IMAGE_SIDE) {
     message = `This image is ${width}x${height} px; the limit is ${MAX_IMAGE_SIDE} px per side.`;
   } else if (height > MAX_IMAGE_SIDE) {
@@ -133,10 +126,10 @@ export function roleIconDimensionError(width: number, height: number): string | 
 
 /** Validates image bytes and dimensions before handing a blob to the browser decoder. */
 export function validateRoleIconImageHeader(
-  bytes: Uint8Array,
-  fileSize: number,
-  maxBytes: number,
-): RoleIconImageHeader {
+  bytes,
+  fileSize,
+  maxBytes,
+){
   if (!Number.isSafeInteger(fileSize) || fileSize < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     throw new TypeError("Invalid image size limits.");
   }
@@ -164,10 +157,10 @@ export function validateRoleIconImageHeader(
 }
 
 export function isValidRoleIconCrop(
-  crop: { x: number; y: number; size: number } | null | undefined,
-  width: number,
-  height: number,
-): crop is { x: number; y: number; size: number } {
+  crop,
+  width,
+  height,
+){
   return crop !== null && crop !== undefined
     && [crop.x, crop.y, crop.size].every(Number.isSafeInteger)
     && crop.size >= MIN_CROP

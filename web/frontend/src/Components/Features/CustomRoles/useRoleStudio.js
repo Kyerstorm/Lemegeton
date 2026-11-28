@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { mountCustomRolePicker } from "./picker";
 
 export function useRoleStudio() {
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef(null);
 
   useEffect(() => {
     if (!root.current) return;

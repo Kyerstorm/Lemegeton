@@ -1,6 +1,5 @@
-import type { JSX } from "react";
 
-export function RoleNameEditor(): JSX.Element {
+export function RoleNameEditor() {
   return (
     <div id="panel-name" role="tabpanel" aria-labelledby="tab-name" tabIndex={0} className="hidden">
                 <div className="field">

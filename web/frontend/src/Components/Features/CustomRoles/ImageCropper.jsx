@@ -1,6 +1,5 @@
-import type { JSX } from "react";
 
-export function ImageCropper(): JSX.Element {
+export function ImageCropper() {
   return (
     <div id="crop" className="mode-panel hidden">
                     <h2>

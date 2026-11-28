@@ -1,8 +1,7 @@
 import { ImageUploader } from "./ImageUploader";
 import { ImageCropper } from "./ImageCropper";
-import type { JSX } from "react";
 
-export function RoleIconEditor(): JSX.Element {
+export function RoleIconEditor() {
   return (
     <div id="panel-icon" role="tabpanel" aria-labelledby="tab-icon" tabIndex={0} className="hidden">
                 <p>

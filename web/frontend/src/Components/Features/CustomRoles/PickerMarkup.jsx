@@ -1,10 +1,9 @@
-import type { JSX } from "react";
 import { RolePreview } from "./RolePreview";
 import { ColorPicker } from "./ColorPicker";
 import { RoleIconEditor } from "./RoleIconEditor";
 import { RoleNameEditor } from "./RoleNameEditor";
 
-export function PickerMarkup(): JSX.Element {
+export function PickerMarkup() {
   return (
     <main className="picker-shell">
       <header className="picker-topbar">

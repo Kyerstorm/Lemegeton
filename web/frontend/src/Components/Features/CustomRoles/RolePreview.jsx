@@ -1,6 +1,5 @@
-import type { JSX } from "react";
 
-export function RolePreview(): JSX.Element {
+export function RolePreview() {
   return (
     <section className="card" aria-labelledby="preview-title">
               <h2 id="preview-title">

@@ -1,6 +1,5 @@
-import type { JSX } from "react";
 
-export function GradientEditor(): JSX.Element {
+export function GradientEditor() {
   return (
     <div id="panel-gradient" className="mode-panel hidden">
                   <div id="gradient-bar" className="gradient-bar" aria-hidden="true">

@@ -1,6 +1,6 @@
 export const PICKER_STYLES = String.raw`
 /* Custom role color picker theme.
-   Every color, radius, font, spacing and size the picker uses is defined here, and PickerStyles.tsx
+   Every color, radius, font, spacing and size the picker uses is defined here, and PickerStyles.js
    only refers to these variables. To restyle the page, edit this file only.
 
    Not covered here (on purpose):

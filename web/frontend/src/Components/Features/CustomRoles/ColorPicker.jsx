@@ -1,7 +1,6 @@
 import { GradientEditor } from "./GradientEditor";
-import type { JSX } from "react";
 
-export function ColorPicker(): JSX.Element {
+export function ColorPicker() {
   return (
     <div id="panel-color" role="tabpanel" aria-labelledby="tab-color" tabIndex={0}>
                 <fieldset className="segmented">

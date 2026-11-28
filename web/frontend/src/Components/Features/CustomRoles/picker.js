@@ -1,5 +1,5 @@
 // Custom role color picker page.
-import { clamp, contrast, duration, formatSize, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, type HSV } from "./picker-utils";
+import { clamp, contrast, duration, formatSize, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from "./picker-utils";
 import { isValidRoleIconCrop, roleIconDimensionError, validateRoleIconImageHeader } from "./UploadValidation";
 //
 // - The link token arrives after '#', so it's never sent to a server in a URL. It's moved
@@ -12,88 +12,7 @@ import { isValidRoleIconCrop, roleIconDimensionError, validateRoleIconImageHeade
 // Preserves the original picker interactions while mounting inside the static Next route.
 // The token remains in the URL fragment/session storage and is sent only in Authorization.
 
-type PickerMode = "solid" | "gradient" | "holographic";
-type ColorKey = "primary" | "secondary";
-type SaveKind = PickerMode | "name";
-type PickerPart = "color" | "name" | "icon";
-
-interface Crop {
-  x: number;
-  y: number;
-  size: number;
-}
-
-type RoleIcon =
-  | { type: "image"; url: string; crop?: Crop | null; has_source?: boolean }
-  | { type: "emoji"; value: string }
-  | null;
-
-interface PickerState {
-  role: {
-    mode: PickerMode;
-    primary: string | null;
-    secondary: string | null;
-    name: string;
-    icon: RoleIcon;
-  };
-  user: { name: string; avatar_url?: string | null };
-  guild: {
-    gradient?: boolean;
-    preview_enhanced?: boolean;
-    icons?: boolean;
-    preview_icons?: boolean;
-  };
-  icon_source_max: number;
-  name_max?: number;
-  next_change_at: number | null;
-}
-
-interface PickerReply {
-  ok?: boolean;
-  message?: string;
-  error?: string;
-  state?: PickerState;
-  notes?: string[];
-  retry_at?: number;
-  colors?: string[];
-  expires_at?: number | string;
-  max_expires_at?: number | string;
-}
-
-interface PickerRequestOptions {
-  body?: Record<string, unknown>;
-  form?: FormData;
-  method?: string;
-}
-
-interface ColorField {
-  key: ColorKey;
-  sync(fromThisField: boolean): void;
-  close(focusButton?: boolean): void;
-  setError(message: string): void;
-  pop: HTMLElement;
-  button: HTMLButtonElement;
-  container: HTMLElement;
-  fromHex(value: string): void;
-}
-
-interface PickerEdit {
-  mode: PickerMode;
-  primary: string | null;
-  secondary: string | null;
-  name: string;
-}
-
-interface IconEdit {
-  blob: Blob | null;
-  url: string | null;
-  img: HTMLImageElement | null;
-  w: number;
-  h: number;
-  crop: Crop | null;
-  emoji: string;
-}
-export function mountCustomRolePicker(root: HTMLElement): () => void {
+export function mountCustomRolePicker(root) {
 
   const STORAGE_KEY = "customRolePickerToken";
   const HEX_HELP = "Enter a hex color like #FF66AA.";
@@ -113,7 +32,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     try { window.sessionStorage.removeItem(STORAGE_KEY); } catch (e) { /* storage blocked */ }
   };
   const token = readToken();
-  const cleanups: Array<() => void> = [];
+  const cleanups= [];
 
   // A newer link opened in this same tab only changes the part after '#', which doesn't
   // reload the page. Store the new token and reload so the page uses it.
@@ -128,48 +47,48 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   // ------------------------------------------------------------------ helpers
 
-  const $ = <T extends HTMLElement = HTMLElement>(id: string): T => root.querySelector<T>("#" + id)!;
-  const all = <T extends Element = HTMLElement>(selector: string, scope: ParentNode = root): T[] => Array.from(scope.querySelectorAll<T>(selector));
-  const show = (el: Element, visible: boolean): void => {
+  const $ = (id) => root.querySelector("#" + id);
+  const all = (selector, scope = root) => Array.from(scope.querySelectorAll(selector));
+  const show = (el, visible)=> {
     el.classList.toggle("hidden", !visible);
   };
-  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", attrs: Record<string, string> = {}): HTMLElementTagNameMap[K] => {
+  const make = (tag, className = "", attrs = {}) => {
     const el = document.createElement(tag);
     if (className) { el.className = className; }
     Object.entries(attrs || {}).forEach(([key, value]) => el.setAttribute(key, value));
     return el;
   };
   let uid = 0;
-  const nextId = (prefix: string): string => `${prefix}-${++uid}`;
+  const nextId = (prefix)=> `${prefix}-${++uid}`;
 
-  // Color conversion and contrast helpers live in picker-utils.ts.
+  // Color conversion and contrast helpers live in picker-utils.js.
 
-  const themeColor = (name: string): string | null => normalizeHex(getComputedStyle(document.documentElement).getPropertyValue(name));
+  const themeColor = (name)=> normalizeHex(getComputedStyle(document.documentElement).getPropertyValue(name));
 
   // ------------------------------------------------------------------ state
 
   let disposed = false;
-  let expiryTimer: number | undefined;
-  let saved: PickerState | null = null;            // the role as the server last reported it
-  const edit: PickerEdit = { mode: "solid", primary: null, secondary: null, name: "" };
+  let expiryTimer;
+  let saved= null;            // the role as the server last reported it
+  const edit= { mode: "solid", primary: null, secondary: null, name: "" };
   let modesAllowed = false;    // Gradient/Holographic selectable (server has them, or the test switch)
   let iconsUsable = false;     // Role Icon tab usable (server has Role Icons, or the test switch)
   let busy = false;
   let writable = true;
   let expiresAt = 0;           // closes this soon without use (the server resets it on every successful call)
   let maxExpiresAt = 0;        // and this at the latest
-  let nextChangeAt: number | null = null;
-  let palette: string[] = [];
-  const fields: ColorField[] = [];
+  let nextChangeAt= null;
+  let palette= [];
+  const fields= [];
 
   // A role icon being prepared: an image (the original file, never re-encoded here) with its crop
   // square in the image's own pixels, and/or an emoji. Which one is pending depends on the
   // "Icon from" switch.
-  const iconEdit: IconEdit = { blob: null, url: null, img: null, w: 0, h: 0, crop: null, emoji: "" };
-  let previewUrl: string | null = null;       // data: URL of the current crop, for the preview cards
+  const iconEdit= { blob: null, url: null, img: null, w: 0, h: 0, crop: null, emoji: "" };
+  let previewUrl= null;       // data: URL of the current crop, for the preview cards
 
   const savedEdit = () => {
-    const role = saved!.role;
+    const role = saved.role;
     return {
       mode: role.mode,
       primary: role.primary ? normalizeHex(role.primary) : null,
@@ -185,12 +104,12 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     return false;
   };
   const nameDirty = () => saved !== null && edit.name.trim() !== savedEdit().name;
-  const iconSource = (): "upload" | "link" | "emoji" => {
-    const checked = root.querySelector<HTMLInputElement>('input[name="icon-source"]:checked');
+  const iconSource = ()=> {
+    const checked = root.querySelector('input[name="icon-source"]:checked');
     const value = checked?.value;
     return value === "link" || value === "emoji" ? value : "upload";
   };
-  const iconPending = (): "emoji" | "image" | null => {
+  const iconPending = ()=> {
     if (iconSource() === "emoji") { return iconEdit.emoji ? "emoji" : null; }
     return iconEdit.url ? "image" : null;
   };
@@ -198,28 +117,28 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   // ------------------------------------------------------------------ banners and problems
 
-  const fatal = (title: string, text: string): void => {
+  const fatal = (title, text)=> {
     $("problem-title").textContent = title;
     $("problem-text").textContent = text;
     show($("loading"), false);
     show($("app"), false);
     show($("problem"), true);
   };
-  const lockPage = (title: string, text: string): void => {
+  const lockPage = (title, text)=> {
     writable = false;
     $("banner-access-title").textContent = title;
     $("banner-access-text").textContent = text;
     show($("banner-access"), true);
     refreshButtons();
   };
-  const expired = (message?: string): void => {
+  const expired = (message)=> {
     forgetToken();
     lockPage("This link expired", message || "Run /custom-role in Discord and press Color picker for a new one. Your edits are still shown below.");
   };
 
   // ------------------------------------------------------------------ API
 
-  const noteExpiry = (expires: string | number | null, latest: string | number | null): void => {
+  const noteExpiry = (expires, latest)=> {
     if (expires) {
       expiresAt = Number(expires);
       maxExpiresAt = Number(latest) || maxExpiresAt;
@@ -227,10 +146,10 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   };
 
   // options: {body} = JSON POST, {form} = multipart POST, {method} = e.g. DELETE
-  const request = (path: string, options: PickerRequestOptions = {}): Promise<Response> => {
+  const request = (path, options= {})=> {
     const opts = options || {};
     const headers = new Headers({ Authorization: "Bearer " + token });
-    const init: RequestInit = {
+    const init= {
       headers,
       credentials: "omit",
       cache: "no-store",
@@ -251,17 +170,17 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       return response;
     });
   };
-  const readJson = async (response: Response): Promise<{ status: number; body: PickerReply }> => {
-    const body = await response.json().catch(() => ({})) as PickerReply;
+  const readJson = async (response)=> {
+    const body = await response.json().catch(() => ({}));
     noteExpiry(body.expires_at ?? null, body.max_expires_at ?? null);
     return { status: response.status, body };
   };
-  const api = (path: string, options: PickerRequestOptions = {}): Promise<{ status: number; body: PickerReply }> => request(path, options).then(readJson);
+  const api = (path, options= {})=> request(path, options).then(readJson);
 
   // ------------------------------------------------------------------ color fields
 
-  function makeColorField(container: HTMLElement): ColorField {
-    const key = container.dataset.colorField as ColorKey; // "primary" or "secondary"
+  function makeColorField(container){
+    const key = container.dataset.colorField; // "primary" or "secondary"
     const label = container.dataset.label || "Color";
     const ids = { label: nextId("lbl"), hex: nextId("hex"), error: nextId("err"), pop: nextId("pop") };
     let hsv = { h: 0, s: 0, v: 1 };
@@ -301,7 +220,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     pop.append(body, actions);
     container.append(title, row, error, pop);
 
-    const setError = (message: string): void => {
+    const setError = (message)=> {
       error.textContent = message || "";
       show(error, Boolean(message));
       hex.setAttribute("aria-invalid", message ? "true" : "false");
@@ -321,7 +240,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     };
 
     // Called when the color changed somewhere else (palette, reset, the other field, typing here).
-    const sync = (fromThisField: boolean): void => {
+    const sync = (fromThisField)=> {
       const value = edit[key];
       if (value && !fromThisField) {
         const next = rgbToHsv(hexToRgb(value));
@@ -335,7 +254,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
     const fromHsv = () => setColor(key, rgbToHex(hsvToRgb(hsv)), field);
 
-    const open = (visible: boolean): void => {
+    const open = (visible)=> {
       show(pop, visible);
       button.setAttribute("aria-expanded", visible ? "true" : "false");
       if (visible) {
@@ -344,13 +263,13 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
         square.focus();
       }
     };
-    const close = (focusButton = false): void => {
+    const close = (focusButton = false)=> {
       if (pop.classList.contains("hidden")) { return; }
       open(false);
       if (focusButton) { button.focus(); }
     };
 
-    const pointTo = (event: PointerEvent): void => {
+    const pointTo = (event)=> {
       const rect = square.getBoundingClientRect();
       hsv.s = clamp((event.clientX - rect.left) / rect.width, 0, 1);
       hsv.v = 1 - clamp((event.clientY - rect.top) / rect.height, 0, 1);
@@ -372,7 +291,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     square.addEventListener("pointercancel", () => { dragging = false; });
     square.addEventListener("keydown", (event) => {
       const step = event.shiftKey ? 0.1 : 0.01;
-      const moves: Record<string, ["s" | "v", number]> = { ArrowLeft: ["s", -step], ArrowRight: ["s", step], ArrowDown: ["v", -step], ArrowUp: ["v", step] };
+      const moves= { ArrowLeft: ["s", -step], ArrowRight: ["s", step], ArrowDown: ["v", -step], ArrowUp: ["v", step] };
       const move = moves[event.key];
       if (!move) { return; }
       event.preventDefault();
@@ -389,9 +308,9 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       if (value) { hex.value = value; setError(""); } else if (hex.value.trim()) { setError(HEX_HELP); }
     });
 
-    const field: ColorField = {
+    const field= {
       key, sync, close, setError, pop, button, container,
-      fromHex: (value: string): void => {
+      fromHex: (value)=> {
         const next = rgbToHsv(hexToRgb(value));
         if (next.s === 0 || next.v === 0) { next.h = hsv.h; }
         hsv = next;
@@ -402,7 +321,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   // setColor: the one way a color changes. source = the field that made the change (or null).
-  function setColor(key: ColorKey, value: string | null, source: ColorField | null, typed = false): void {
+  function setColor(key, value, source, typed = false){
     edit[key] = value;
     fields.forEach((f) => {
       if (f.key !== key) { return; }
@@ -419,7 +338,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   // ------------------------------------------------------------------ preview
 
-  function styleName(el: HTMLElement): void {
+  function styleName(el){
     el.classList.remove("gradient-text", "holo-text");
     el.style.color = "";
     el.style.backgroundImage = "";
@@ -435,14 +354,14 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   // The icon shown next to the name: what's being prepared, or else the saved one.
   function renderPreviewIcon() {
-    let icon: RoleIcon = saved!.role.icon;
+    let icon= saved.role.icon;
     const pending = iconPending();
     if (pending === "image" && previewUrl) {
       icon = { type: "image", url: previewUrl };
     } else if (pending === "emoji") {
       icon = { type: "emoji", value: iconEdit.emoji };
     }
-    all<HTMLImageElement>("[data-icon-img]").forEach((img) => {
+    all("[data-icon-img]").forEach((img) => {
       if (icon?.type === "image") img.src = icon.url;
       show(img, icon?.type === "image");
     });
@@ -479,11 +398,11 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       ? `linear-gradient(90deg, ${edit.primary}, ${edit.secondary})` : "";
 
     // Readability on Discord's two themes
-    const colors: Array<string | null> = edit.mode === "solid" ? [edit.primary] : edit.mode === "gradient" ? [edit.primary, edit.secondary] : [];
+    const colors= edit.mode === "solid" ? [edit.primary] : edit.mode === "gradient" ? [edit.primary, edit.secondary] : [];
     const dark = themeColor("--cr-preview-dark-bg");
     const light = themeColor("--cr-preview-light-bg");
-    const hard: string[] = [];
-    colors.filter((color): color is string => Boolean(color)).forEach((c) => {
+    const hard= [];
+    colors.filter((color)=> Boolean(color)).forEach((c) => {
       if (dark && contrast(c, dark) < 3) { hard.push("dark"); }
       if (light && contrast(c, light) < 3) { hard.push("light"); }
     });
@@ -495,13 +414,13 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     show(note, themes.length > 0);
 
     const dirty = isDirty();
-    $<HTMLButtonElement>("reset").disabled = !dirty;
+    $("reset").disabled = !dirty;
     $("dirty-note").textContent = dirty ? "You have unsaved changes." : "No unsaved changes.";
     refreshButtons();
   }
 
   function showIcon() {
-    const icon = saved!.role.icon;
+    const icon = saved.role.icon;
     const current = $("icon-current");
     current.textContent = "";
     if (icon && icon.type === "image") {
@@ -519,8 +438,8 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   // ------------------------------------------------------------------ style switch and palette
 
   function showMode() {
-    all<HTMLInputElement>('input[name="mode"]').forEach((input) => { input.checked = input.value === edit.mode; });
-    (["solid", "gradient", "holographic"] as const).forEach((mode) => show($(`panel-${mode}`), edit.mode === mode));
+    all('input[name="mode"]').forEach((input) => { input.checked = input.value === edit.mode; });
+    (["solid", "gradient", "holographic"]).forEach((mode) => show($(`panel-${mode}`), edit.mode === mode));
     show($("palette"), edit.mode !== "holographic");
     $("palette-primary-legend").textContent = edit.mode === "gradient" ? "Primary" : "Color";
     show($("palette-secondary"), edit.mode === "gradient" && palette.length > 0);
@@ -528,9 +447,9 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   function buildPalette() {
-    (["primary", "secondary"] as const).forEach((key: ColorKey) => {
+    (["primary", "secondary"]).forEach((key) => {
       const group = $(`palette-${key}`);
-      const grid = group.querySelector<HTMLElement>(".swatches");
+      const grid = group.querySelector(".swatches");
       if (!grid) return;
       grid.textContent = "";
       palette.forEach((color) => {
@@ -550,8 +469,8 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   function updatePalette() {
-    (["primary", "secondary"] as const).forEach((key: ColorKey) => {
-      all<HTMLInputElement>(`input[name="palette-${key}"]`).forEach((input) => { input.checked = input.value === edit[key]; });
+    (["primary", "secondary"]).forEach((key) => {
+      all(`input[name="palette-${key}"]`).forEach((input) => { input.checked = input.value === edit[key]; });
     });
   }
 
@@ -566,19 +485,19 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     Object.assign(iconEdit, { blob: null, url: null, img: null, w: 0, h: 0, crop: null });
     previewUrl = null;
     show($("crop"), false);
-    $<HTMLImageElement>("crop-img").removeAttribute("src");
-    $<HTMLImageElement>("crop-preview").removeAttribute("src");
+    $("crop-img").removeAttribute("src");
+    $("crop-preview").removeAttribute("src");
   }
 
   // Check a chosen or downloaded image like the server will, then open it in the crop editor.
-  async function loadImageBlob(blob: Blob, crop: Crop | null = null): Promise<void> {
+  async function loadImageBlob(blob, crop= null){
     const head = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
-    validateRoleIconImageHeader(head, blob.size, saved!.icon_source_max);
+    validateRoleIconImageHeader(head, blob.size, saved.icon_source_max);
     const url = URL.createObjectURL(blob);
     const probe = new Image();
     try {
       // load/error events, not decode(): decode() can wait forever in a hidden or background tab.
-      await new Promise<void>((resolve, reject) => {
+      await new Promise((resolve, reject) => {
         probe.addEventListener("load", () => resolve(), { once: true });
         probe.addEventListener("error", () => reject(new Error("Image load failed.")), { once: true });
         probe.src = url;
@@ -603,14 +522,14 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
         ? { x: crop.x, y: crop.y, size: crop.size }
         : { x: Math.floor((w - side) / 2), y: Math.floor((h - side) / 2), size: side },
     });
-    $<HTMLImageElement>("crop-img").src = url;
-    $<HTMLInputElement>("crop-zoom").max = String(Math.max(1, Math.min(10, side / MIN_CROP)));
+    $("crop-img").src = url;
+    $("crop-zoom").max = String(Math.max(1, Math.min(10, side / MIN_CROP)));
     show($("crop"), true);
     layoutCrop();
     updatePreview();
   }
 
-  function clampCrop(): void {
+  function clampCrop(){
     const c = iconEdit.crop;
     if (!c) return;
     const side = Math.min(iconEdit.w, iconEdit.h);
@@ -619,21 +538,21 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     c.y = clamp(c.y, 0, iconEdit.h - c.size);
   }
 
-  function stageScale(): number {
+  function stageScale(){
     const crop = iconEdit.crop;
     if (!crop) return 1;
     return ($("crop-stage").clientWidth || 240) / crop.size;
   }
 
-  function layoutCrop(): void {
+  function layoutCrop(){
     if (!iconEdit.url || !iconEdit.crop) { return; }
     clampCrop();
     const scale = stageScale();
-    const img = $<HTMLImageElement>("crop-img");
+    const img = $("crop-img");
     img.style.width = `${iconEdit.w * scale}px`;
     img.style.height = `${iconEdit.h * scale}px`;
     img.style.transform = `translate(${-iconEdit.crop.x * scale}px, ${-iconEdit.crop.y * scale}px)`;
-    $<HTMLInputElement>("crop-zoom").value = String(Math.min(iconEdit.w, iconEdit.h) / iconEdit.crop.size);
+    $("crop-zoom").value = String(Math.min(iconEdit.w, iconEdit.h) / iconEdit.crop.size);
     const c = iconEdit.crop;
     $("crop-stage").setAttribute("aria-label",
       `Crop area: ${Math.round(c.size)} by ${Math.round(c.size)} pixels from the ${iconEdit.w} by ${iconEdit.h} image`);
@@ -641,7 +560,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   // A short timer, not requestAnimationFrame: frames pause in hidden or throttled tabs.
-  function schedulePreview(): void {
+  function schedulePreview(){
     if (disposed || previewFrame) { return; }
     previewFrame = window.setTimeout(() => {
       previewFrame = 0;
@@ -655,23 +574,23 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       const c = iconEdit.crop;
       ctx.drawImage(iconEdit.img, c.x, c.y, c.size, c.size, 0, 0, PREVIEW_SIDE, PREVIEW_SIDE);
       previewUrl = canvas.toDataURL("image/png");
-      $<HTMLImageElement>("crop-preview").src = previewUrl;
+      $("crop-preview").src = previewUrl;
       updatePreview();
     }, 30);
   }
 
-  function moveCrop(dx: number, dy: number): void {
+  function moveCrop(dx, dy){
     if (!iconEdit.crop) return;
     iconEdit.crop.x += dx;
     iconEdit.crop.y += dy;
     layoutCrop();
   }
 
-  function zoomCrop(zoom: number): void {
+  function zoomCrop(zoom){
     const c = iconEdit.crop;
     if (!c) return;
     const side = Math.min(iconEdit.w, iconEdit.h);
-    const size = side / clamp(zoom, 1, Number($<HTMLInputElement>("crop-zoom").max));
+    const size = side / clamp(zoom, 1, Number($("crop-zoom").max));
     const cx = c.x + c.size / 2;
     const cy = c.y + c.size / 2;
     c.size = size;
@@ -682,7 +601,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   function setupCropEditor() {
     const stage = $("crop-stage");
-    let drag: { x: number; y: number } | null = null;
+    let drag= null;
     stage.addEventListener("pointerdown", (event) => {
       if (!iconEdit.url) { return; }
       drag = { x: event.clientX, y: event.clientY };
@@ -700,31 +619,31 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     stage.addEventListener("wheel", (event) => {
       if (!iconEdit.url) { return; }
       event.preventDefault();
-      zoomCrop(Number($<HTMLInputElement>("crop-zoom").value) * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
+      zoomCrop(Number($("crop-zoom").value) * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
     }, { passive: false });
     stage.addEventListener("keydown", (event) => {
       if (!iconEdit.url) { return; }
       const step = (iconEdit.crop?.size || 0) * (event.shiftKey ? 0.1 : 0.02);
       // Arrow keys move the image (so the crop square moves the other way).
-      const moves: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      const moves= { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
       const movement = moves[event.key];
       if (movement) {
         event.preventDefault();
         moveCrop(...movement);
       } else if (event.key === "+" || event.key === "=") {
         event.preventDefault();
-        zoomCrop(Number($<HTMLInputElement>("crop-zoom").value) * 1.1);
+        zoomCrop(Number($("crop-zoom").value) * 1.1);
       } else if (event.key === "-" || event.key === "_") {
         event.preventDefault();
-        zoomCrop(Number($<HTMLInputElement>("crop-zoom").value) / 1.1);
+        zoomCrop(Number($("crop-zoom").value) / 1.1);
       }
     });
-    $<HTMLInputElement>("crop-zoom").addEventListener("input", () => { if (iconEdit.url) { zoomCrop(Number($<HTMLInputElement>("crop-zoom").value)); } });
+    $("crop-zoom").addEventListener("input", () => { if (iconEdit.url) { zoomCrop(Number($("crop-zoom").value)); } });
     window.addEventListener("resize", layoutCrop);
     cleanups.push(() => window.removeEventListener("resize", layoutCrop));
   }
 
-  function handleFile(file: File | null | undefined): void {
+  function handleFile(file){
     if (!file) { return; }
     setStatus("icon-load-status", true, "Checking the image…");
     loadImageBlob(file).then(() => {
@@ -733,7 +652,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   // A non-image reply from the icon endpoints: show why (and lock the page if access ended).
-  function iconLoadProblem(status: number, body: PickerReply): void {
+  function iconLoadProblem(status, body){
     const message = body.message || "Something went wrong. Try again in a moment.";
     if (status === 401) { expired(message); } else if (status === 403 && body && body.error === "not_allowed") {
       lockPage("You can't change this role right now", message);
@@ -741,7 +660,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     setStatus("icon-load-status", false, message);
   }
 
-  function loadFromServer(button: HTMLButtonElement, path: string, options: PickerRequestOptions, crop: Crop | null, success: string): void {
+  function loadFromServer(button, path, options, crop, success){
     if (busy || !writable) { return; }
     busy = true;
     const label = button.textContent;
@@ -779,12 +698,12 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   function setupIconTab() {
-    all<HTMLElement>("[data-source-max]").forEach((el) => { el.textContent = formatSize(saved!.icon_source_max); });
+    all("[data-source-max]").forEach((el) => { el.textContent = formatSize(saved.icon_source_max); });
     show($("icon-tools"), iconsUsable);
     show($("icon-unavailable"), !iconsUsable);
-    all<HTMLInputElement>('input[name="icon-source"]').forEach((input) => input.addEventListener("change", showIconSource));
+    all('input[name="icon-source"]').forEach((input) => input.addEventListener("change", showIconSource));
 
-    const fileInput = $<HTMLInputElement>("icon-file");
+    const fileInput = $("icon-file");
     fileInput.addEventListener("change", () => {
       handleFile(fileInput.files && fileInput.files[0]);
       fileInput.value = "";
@@ -798,17 +717,17 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       handleFile(event.dataTransfer && event.dataTransfer.files[0]);
     });
 
-    $<HTMLButtonElement>("icon-load").addEventListener("click", () => {
-      const url = $<HTMLInputElement>("icon-url").value.trim();
+    $("icon-load").addEventListener("click", () => {
+      const url = $("icon-url").value.trim();
       if (!url) { setStatus("icon-load-status", false, "Paste a link first."); return; }
-      loadFromServer($<HTMLButtonElement>("icon-load"), "icon/fetch", { body: { url } }, null,
+      loadFromServer($("icon-load"), "icon/fetch", { body: { url } }, null,
         "Loaded. Drag and zoom to crop it, then press Set icon.");
     });
-    $<HTMLInputElement>("icon-url").addEventListener("keydown", (event) => {
-      if (event.key === "Enter") { event.preventDefault(); $<HTMLButtonElement>("icon-load").click(); }
+    $("icon-url").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); $("icon-load").click(); }
     });
 
-    const emojiInput = $<HTMLInputElement>("emoji-input");
+    const emojiInput = $("emoji-input");
     emojiInput.addEventListener("input", () => {
       iconEdit.emoji = emojiInput.value.trim();
       let note = "";
@@ -820,16 +739,16 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       updatePreview();
     });
 
-    $<HTMLButtonElement>("edit-crop").addEventListener("click", () => {
-      const icon = saved!.role.icon;
-      $<HTMLInputElement>("source-upload").checked = true;
+    $("edit-crop").addEventListener("click", () => {
+      const icon = saved.role.icon;
+      $("source-upload").checked = true;
       showIconSource();
       const crop = icon?.type === "image" ? icon.crop ?? null : null;
-      loadFromServer($<HTMLButtonElement>("edit-crop"), "icon/source", {}, crop,
+      loadFromServer($("edit-crop"), "icon/source", {}, crop,
         "Loaded your current icon. Adjust the crop, then press Set icon.");
     });
-    $<HTMLButtonElement>("set-icon").addEventListener("click", () => {
-      const button = $<HTMLButtonElement>("set-icon");
+    $("set-icon").addEventListener("click", () => {
+      const button = $("set-icon");
       if (iconSource() === "emoji") {
         if (!iconEdit.emoji) { setStatus("status-icon", false, "Type or paste an emoji first."); return; }
         submit(button, "status-icon", "icon/emoji", { body: { emoji: iconEdit.emoji } }, "icon");
@@ -847,8 +766,8 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       form.append("crop", JSON.stringify({ x, y, size }));
       submit(button, "status-icon", "icon", { form }, "icon");
     });
-    $<HTMLButtonElement>("remove-icon").addEventListener("click", () => {
-      submit($<HTMLButtonElement>("remove-icon"), "status-icon", "icon", { method: "DELETE" }, "icon");
+    $("remove-icon").addEventListener("click", () => {
+      submit($("remove-icon"), "status-icon", "icon", { method: "DELETE" }, "icon");
     });
     setupCropEditor();
     showIconSource();
@@ -861,11 +780,11 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   function refreshButtons() {
-    all<HTMLButtonElement>("[data-set]").forEach((button) => {
+    all("[data-set]").forEach((button) => {
       button.disabled = busy || !writable || cooling();
     });
     const icon = saved?.role.icon;
-    all<HTMLButtonElement>("[data-icon-action]").forEach((button) => {
+    all("[data-icon-action]").forEach((button) => {
       const changes = button.id === "set-icon" || button.id === "remove-icon";
       let off = busy || !writable || (changes && cooling());
       if (button.id !== "remove-icon" && !iconsUsable) { off = true; }
@@ -875,7 +794,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     });
   }
 
-  function setStatus(id: string, ok: boolean, message: string, notes: string[] = []): void {
+  function setStatus(id, ok, message, notes= []){
     const el = $(id);
     el.className = "status " + (ok ? "status-ok" : "status-error");
     el.textContent = message || "";
@@ -886,7 +805,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     });
   }
 
-  function applySaved(state: PickerState, part: PickerPart): void {
+  function applySaved(state, part){
     saved = state;
     nextChangeAt = state.next_change_at;
     const fresh = savedEdit();
@@ -896,12 +815,12 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       edit.secondary = fresh.secondary || edit.secondary;
     } else if (part === "name") {
       edit.name = fresh.name;
-      $<HTMLInputElement>("name-input").value = fresh.name;
+      $("name-input").value = fresh.name;
       updateNameCount();
     } else if (part === "icon") {
       clearIconImage();
       iconEdit.emoji = "";
-      $<HTMLInputElement>("emoji-input").value = "";
+      $("emoji-input").value = "";
       setStatus("icon-load-status", true, "");
     }
     fields.forEach((f) => f.sync(false));
@@ -913,7 +832,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   // Send a change and show the result. part = what the reply's state should refresh.
-  function submit(button: HTMLButtonElement, statusId: string, path: string, options: PickerRequestOptions, part: PickerPart): void {
+  function submit(button, statusId, path, options, part){
     if (busy || !writable) { return; }
     busy = true;
     const label = button.textContent;
@@ -933,7 +852,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
         const err = $("name-error");
         err.textContent = reply.ok ? "" : message;
         show(err, !reply.ok);
-        $<HTMLInputElement>("name-input").setAttribute("aria-invalid", reply.ok ? "false" : "true");
+        $("name-input").setAttribute("aria-invalid", reply.ok ? "false" : "true");
       }
       if (reply.ok && reply.state) { applySaved(reply.state, part); }
     }).catch(() => {
@@ -946,9 +865,9 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     });
   }
 
-  function save(kind: SaveKind, button: HTMLButtonElement): void {
+  function save(kind, button){
     if (kind === "name") {
-      submit(button, "status-name", "name", { body: { name: $<HTMLInputElement>("name-input").value } }, "name");
+      submit(button, "status-name", "name", { body: { name: $("name-input").value } }, "name");
       return;
     }
     if (kind === "holographic") {
@@ -956,21 +875,21 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       return;
     }
     const statusId = `status-${kind}`;
-    const needed: ColorKey[] = kind === "gradient" ? ["primary", "secondary"] : ["primary"];
-    const missing = needed.filter((key): key is ColorKey => !edit[key]);
+    const needed= kind === "gradient" ? ["primary", "secondary"] : ["primary"];
+    const missing = needed.filter((key)=> !edit[key]);
     if (missing.length) {
       fields.filter((f) => missing.includes(f.key) && !f.container.closest(".hidden")).forEach((f) => f.setError(HEX_HELP));
       setStatus(statusId, false, kind === "gradient" ? "Pick both colors first." : "Pick a color first.");
       return;
     }
-    const body: Record<string, unknown> = { mode: kind, primary: edit.primary };
+    const body= { mode: kind, primary: edit.primary };
     if (kind === "gradient") { body.secondary = edit.secondary; }
     submit(button, statusId, "color", { body }, "color");
   }
 
   // ------------------------------------------------------------------ timers
 
-  let cooldownTimer: number | undefined;
+  let cooldownTimer;
   function tickCooldown() {
     if (disposed) return;
     window.clearTimeout(cooldownTimer);
@@ -1007,7 +926,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   function setupTabs() {
     const tabs = all('[role="tab"]');
-    const select = (tab: HTMLElement, focus: boolean): void => {
+    const select = (tab, focus)=> {
       tabs.forEach((t) => {
         const on = t === tab;
         t.setAttribute("aria-selected", on ? "true" : "false");
@@ -1022,7 +941,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => select(tab, false));
       tab.addEventListener("keydown", (event) => {
-        const moves: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+        const moves= { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
         const nextIndex = moves[event.key];
         if (nextIndex === undefined) { return; }
         event.preventDefault();
@@ -1032,19 +951,19 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
   }
 
   function updateNameCount() {
-    const input = $<HTMLInputElement>("name-input");
+    const input = $("name-input");
     $("name-count").textContent = `${input.value.length}/${input.maxLength} characters`;
   }
 
   function reset() {
     Object.assign(edit, savedEdit());
-    $<HTMLInputElement>("name-input").value = edit.name;
-    $<HTMLInputElement>("name-input").setAttribute("aria-invalid", "false");
+    $("name-input").value = edit.name;
+    $("name-input").setAttribute("aria-invalid", "false");
     show($("name-error"), false);
     updateNameCount();
     clearIconImage();
     iconEdit.emoji = "";
-    $<HTMLInputElement>("emoji-input").value = "";
+    $("emoji-input").value = "";
     setStatus("icon-load-status", true, "");
     fields.forEach((f) => { f.setError(""); f.sync(false); });
     showMode();
@@ -1055,7 +974,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
 
   // ------------------------------------------------------------------ start
 
-  function render(data: { state: PickerState }): void {
+  function render(data){
     saved = data.state;
     nextChangeAt = saved.next_change_at;
     Object.assign(edit, savedEdit());
@@ -1067,18 +986,18 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     show($("banner-debug"), Boolean(guild.preview_enhanced));
     show($("banner-debug-icons"), Boolean(guild.preview_icons));
     show($("mode-hint"), !guild.gradient);
-    ["gradient", "holographic"].forEach((mode) => { $<HTMLInputElement>(`mode-${mode}`).disabled = !modesAllowed; });
+    ["gradient", "holographic"].forEach((mode) => { $(`mode-${mode}`).disabled = !modesAllowed; });
 
-    all<HTMLImageElement>("[data-avatar]").forEach((img) => {
+    all("[data-avatar]").forEach((img) => {
       if (state.user.avatar_url) { img.src = state.user.avatar_url; }
     });
     const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     all("[data-time]").forEach((el) => { el.textContent = `Today at ${time}`; });
 
-    all<HTMLElement>("[data-color-field]").forEach((container) => fields.push(makeColorField(container)));
+    all("[data-color-field]").forEach((container) => fields.push(makeColorField(container)));
     fields.forEach((f) => f.sync(false));
 
-    const nameInput = $<HTMLInputElement>("name-input");
+    const nameInput = $("name-input");
     nameInput.maxLength = state.name_max || 100;
     nameInput.value = edit.name;
     updateNameCount();
@@ -1090,7 +1009,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       updatePreview();
     });
 
-    all<HTMLInputElement>('input[name="mode"]').forEach((input) => input.addEventListener("change", () => {
+    all('input[name="mode"]').forEach((input) => input.addEventListener("change", () => {
       const value = input.value;
       if (input.checked && (value === "solid" || value === "gradient" || value === "holographic")) {
         edit.mode = value;
@@ -1099,21 +1018,21 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
         updatePreview();
       }
     }));
-    all<HTMLButtonElement>("[data-set]").forEach((button) => button.addEventListener("click", () => {
+    all("[data-set]").forEach((button) => button.addEventListener("click", () => {
       const kind = button.dataset.set;
       if (kind === "solid" || kind === "gradient" || kind === "holographic" || kind === "name") {
         save(kind, button);
       }
     }));
     $("reset").addEventListener("click", reset);
-    const handleOutsidePointerDown = (event: PointerEvent): void => {
+    const handleOutsidePointerDown = (event)=> {
       const target = event.target;
       if (!(target instanceof Node)) return;
       fields.forEach((f) => {
         if (!f.pop.contains(target) && !f.button.contains(target)) { f.close(false); }
       });
     };
-    const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
+    const handleBeforeUnload = (event)=> {
       if (isDirty()) { event.preventDefault(); event.returnValue = ""; }
     };
     document.addEventListener("pointerdown", handleOutsidePointerDown);
@@ -1136,7 +1055,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
       show($("palette-loading"), false);
       const statusEl = $("palette-status");
       if (status === 200 && body.ok && body.colors?.length) {
-        palette = body.colors.map(normalizeHex).filter((color): color is string => Boolean(color));
+        palette = body.colors.map(normalizeHex).filter((color)=> Boolean(color));
         statusEl.textContent = "Pick one to fill in the color, then press Set.";
       } else {
         statusEl.textContent = (body && body.message) || "Couldn't read colors from your avatar.";
@@ -1151,7 +1070,7 @@ export function mountCustomRolePicker(root: HTMLElement): () => void {
     });
   }
 
-  function start(): void {
+  function start(){
     if (!token) {
       fatal("No link found", "Open this page from the Color picker button in /custom-role in Discord.");
       return;

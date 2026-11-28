@@ -1,16 +1,9 @@
-export type RGB = readonly [red: number, green: number, blue: number];
 
-export interface HSV {
-  h: number;
-  s: number;
-  v: number;
-}
-
-export function duration(seconds: number): string {
+export function duration(seconds){
   let remaining = Math.max(0, Math.round(seconds));
-  const parts: string[] = [];
+  const parts= [];
 
-  const units: ReadonlyArray<readonly [number, string]> = [
+  const units= [
     [86_400, "d"],
     [3_600, "h"],
     [60, "m"],
@@ -27,18 +20,18 @@ export function duration(seconds: number): string {
   return parts.join(" ") || "0s";
 }
 
-export function formatSize(bytes: number): string {
+export function formatSize(bytes){
   return bytes >= 1_048_576
     ? `${(bytes / 1_048_576).toFixed(1).replace(/\.0$/, "")} MB`
     : `${Math.max(1, Math.floor(bytes / 1_024))} KB`;
 }
 
-export function clamp(value: number, low: number, high: number): number {
+export function clamp(value, low, high){
   return Math.min(high, Math.max(low, value));
 }
 
 // Match the bot's accepted #RRGGBB, RRGGBB, #RGB and RGB formats.
-export function normalizeHex(input: unknown): string | null {
+export function normalizeHex(input){
   let value = String(input || "").trim().replace(/^#/, "");
 
   if (/^[0-9a-f]{3}$/i.test(value)) {
@@ -51,7 +44,7 @@ export function normalizeHex(input: unknown): string | null {
   return "#" + (value === "000000" ? "010101" : value);
 }
 
-export function hexToRgb(hex: string): RGB {
+export function hexToRgb(hex){
   return [
     Number.parseInt(hex.slice(1, 3), 16),
     Number.parseInt(hex.slice(3, 5), 16),
@@ -59,7 +52,7 @@ export function hexToRgb(hex: string): RGB {
   ];
 }
 
-export function rgbToHex([red, green, blue]: RGB): string | null {
+export function rgbToHex([red, green, blue]){
   return normalizeHex(
     [red, green, blue]
       .map(channel => Math.round(channel).toString(16).padStart(2, "0"))
@@ -67,7 +60,7 @@ export function rgbToHex([red, green, blue]: RGB): string | null {
   );
 }
 
-export function rgbToHsv([red, green, blue]: RGB): HSV {
+export function rgbToHsv([red, green, blue]){
   const r = red / 255;
   const g = green / 255;
   const b = blue / 255;
@@ -91,8 +84,8 @@ export function rgbToHsv([red, green, blue]: RGB): HSV {
   return { h, s: max ? difference / max : 0, v: max };
 }
 
-export function hsvToRgb({ h, s, v }: HSV): RGB {
-  const channel = (offset: number): number => {
+export function hsvToRgb({ h, s, v }){
+  const channel = (offset)=> {
     const k = (offset + h / 60) % 6;
     return (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255;
   };
@@ -100,14 +93,14 @@ export function hsvToRgb({ h, s, v }: HSV): RGB {
   return [channel(5), channel(3), channel(1)];
 }
 
-function linearize(channel: number): number {
+function linearize(channel){
   const normalized = channel / 255;
   return normalized <= 0.03928
     ? normalized / 12.92
     : ((normalized + 0.055) / 1.055) ** 2.4;
 }
 
-export function luminance(hex: string): number {
+export function luminance(hex){
   const [red, green, blue] = hexToRgb(hex);
 
   return (
@@ -117,7 +110,7 @@ export function luminance(hex: string): number {
   );
 }
 
-export function contrast(first: string, second: string): number {
+export function contrast(first, second){
   const firstLuminance = luminance(first);
   const secondLuminance = luminance(second);
   const high = Math.max(firstLuminance, secondLuminance);

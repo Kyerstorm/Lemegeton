@@ -1,6 +1,5 @@
-import type { JSX } from "react";
 
-export function ImageUploader(): JSX.Element {
+export function ImageUploader() {
   return (
     <div className="image-uploader">
     <fieldset className="segmented">
