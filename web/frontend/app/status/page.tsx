@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { StatusPage } from "../../src/Components/Features/Status/StatusPage";
+import { StatusStyles } from "../../src/Components/Features/Status/status";
 
 export const metadata: Metadata = {
   title: "System status | Lemegeton",
@@ -9,5 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function StatusPageRoute() {
-  return <StatusPage />;
+  return (
+    <>
+      <StatusStyles />
+      <StatusPage />
+    </>
+  );
 }

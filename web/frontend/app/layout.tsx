@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "../src/Components/DesignSystem/fonts.css";
-import "../src/Components/Features/Status/status.css";
 import { AppProviders } from "../src/Components/Providers/AppProviders";
 
 export const metadata: Metadata = {

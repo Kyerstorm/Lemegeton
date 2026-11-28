@@ -1,3 +1,4 @@
+const statusStyles = String.raw`
 
 .status-page {
   position:relative;
@@ -589,4 +590,10 @@
   color:#a0a0a0;
   font-size:11px;
   line-height:1.6;
+}
+
+`;
+
+export function StatusStyles() {
+  return <style>{statusStyles}</style>;
 }
