@@ -70,3 +70,8 @@ A green CI result is necessary but does not prove production OAuth configuration
 ## Branch protection
 
 Require only the final `Final CI status (after every check)` status check for this workflow. The individual jobs intentionally retain step-level findings without publishing an early failing job conclusion; the final gate evaluates every job's recorded outcome after all checks finish. Update old required checks that referenced the deleted workflows to this final check. Repository branch-protection settings are not changed by this commit.
+
+
+## Repository scripts tooling
+
+Run `npm run doctor`, `npm run verify`, and the focused `npm run *:audit` commands to inspect the repository. `npm run release:preflight` runs the local release checks; `npm run test:scripts` runs the isolated tooling tests. Worker health checks require explicit loopback URLs. Storage acceptance verifies SHA-256 entries in a supplied `BACKUP_MANIFEST` and never writes to live stores. Cleanup is preview-only unless both `--apply` and `--yes` are supplied, and is restricted to `.cache`, `coverage`, and `tmp`.

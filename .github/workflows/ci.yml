@@ -35,6 +35,9 @@ jobs:
       - name: Install root dependencies
         continue-on-error: true
         run: npm install --no-audit --no-fund
+      - name: Test repository scripts tooling
+        run: npm run test:scripts
+        continue-on-error: true
       - name: Type-check bot and tests
         continue-on-error: true
         run: npm run typecheck

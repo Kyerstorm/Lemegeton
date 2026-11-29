@@ -14,7 +14,20 @@
     "start": "node --env-file-if-exists=.env dist/bot.js",
     "deploy:commands": "node --env-file-if-exists=.env dist/src/deploy-commands.js",
     "stats": "node scripts/repo-stats.mjs --update-readme",
-    "build:native": "node src/utility/database/build-native.mjs"
+    "build:native": "node src/utility/database/build-native.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "env:audit": "node scripts/audit.mjs env",
+    "verify": "node scripts/verify.mjs",
+    "docs:audit": "node scripts/audit.mjs docs",
+    "media:audit": "node scripts/audit.mjs media",
+    "deployment:audit": "node scripts/audit.mjs deployment",
+    "license:audit": "node scripts/audit.mjs license",
+    "performance:audit": "node scripts/audit.mjs performance",
+    "clean": "node scripts/clean.mjs",
+    "release:preflight": "node scripts/release-preflight.mjs",
+    "acceptance:workers": "node scripts/acceptance/workers.mjs",
+    "acceptance:storage-restore": "node scripts/acceptance/storage-restore.mjs",
+    "test:scripts": "node --test tests/scripts-tooling.test.mjs"
   },
   "dependencies": {
     "discord.js": "14.27.0",
