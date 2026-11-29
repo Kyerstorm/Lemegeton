@@ -51,8 +51,8 @@
   <p>
     <img src="https://img.shields.io/badge/libSQL-Database-111111?style=flat-square" alt="libSQL">
     <img src="https://img.shields.io/badge/RocksDB-Object_Storage-111111?style=flat-square" alt="RocksDB">
-    <a href="docs/LICENSE">
-      <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License">
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-Apache--2.0-111111?style=flat-square" alt="Apache License 2.0">
     </a>
   </p>
 </div>
@@ -339,6 +339,14 @@ Tests use isolated local storage where appropriate. CI does not replace live acc
 
 Contributors should read [AGENTS.md](AGENTS.md), [Contributing](CONTRIBUTING.md) and the [CI guide](docs/CI.md) before making changes.
 
+## LICENSING AND ATTRIBUTION
+
+Original Lemegeton source code is licensed under the [Apache License, Version 2.0](LICENSE). The accompanying [NOTICE](NOTICE) records project attribution and must be preserved as required by Section 4(d) when redistributing covered source code or derivative works.
+
+Apache-2.0 requires preservation of applicable copyright, licence and NOTICE material; it does not impose a separate requirement to add a README credit. A downstream project may additionally identify Lemegeton and link to [the original repository](https://github.com/Kyerstorm/Lemegeton) as a clear attribution practice.
+
+Third-party dependencies, fonts, icons, media, trademarks, provider data and user submissions are not relicensed by the project licence. Their original terms continue to apply; consult [the third-party licence register](docs/legal/OPEN_SOURCE_LICENSES.md).
+
 ## PRIVACY, TERMS AND POLICIES
 
 These documents describe the project's current policy set. Hosted operators must still provide deployment-specific contact details, configure their providers and retention practices, and verify their own legal and operational responsibilities.
@@ -373,7 +381,7 @@ Lemegeton does not sell personal data. The privacy notice explains that informat
 | [CI and Verification](docs/CI.md) | Automated checks and live acceptance. |
 | [Issue Reference Format](docs/ISSUE_REFERENCE_FORMAT.md) | Diagnostic issue-reference contract. |
 | [Contributing](CONTRIBUTING.md) | Development setup and change expectations. |
-| [MIT Licence](docs/LICENSE) | Project source-code licence. |
+| [Apache License 2.0](LICENSE) | Project source-code licence. |
 
 <div align="center">
   <a href="https://github.com/Kyerstorm/Lemegeton"><img src="https://img.shields.io/github/stars/Kyerstorm/Lemegeton?style=flat-square&label=stars&color=111111" alt="GitHub stars" /></a>

@@ -17,6 +17,8 @@ Start with the repository [README](../README.md) for the product overview and qu
 
 ## Legal, privacy, and security
 
+- [Apache License 2.0](../LICENSE) and [project NOTICE](../NOTICE) — licence and attribution for original Lemegeton source code.
+
 - [Legal & Privacy index](legal/README.md) — public policies and internal procedures.
 - [Privacy Policy](legal/PRIVACY_POLICY.md) — data processing, storage, and privacy rights.
 - [Terms of Service](legal/TERMS_OF_SERVICE.md) — service conditions.
@@ -33,7 +35,6 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [VPS deployment](../deploy/vps/README.md) — systemd, Nginx, TLS, and runtime configuration.
 - [GitHub Activity Tracker](GITHUB_TRACKER.md) — moderator-only activity command, grouped commit summaries and announcement configuration.
 - [Issue reference format](ISSUE_REFERENCE_FORMAT.md) — SHA-512-derived diagnostic reference contract.
-- [MIT License](LICENSE) — software licence.
 
 ## Historical references
 
