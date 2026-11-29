@@ -1,6 +1,6 @@
 import { useDialogFocus } from "../Hooks/useDialogFocus";
 import { Icon } from "../Icons";
-import { LogoTraceLoader } from "../UI/LogoTraceLoader";
+import { BrandMark } from "../Brand/BrandMark";
 import { Watcher } from "../UI";
 import { PAGES, type Page } from "./navigation";
 
@@ -46,7 +46,7 @@ export function Sidebar({
       tabIndex={-1}
     >
       <div className="sidebar-brand-row">
-        <a className="brand" href="/" aria-label="Lemegeton dashboard home"><span className="brand-mark"><LogoTraceLoader size={33} strokeWidth={16} loading={false} isComplete ariaLabel="Lemegeton logo" /></span><span className="brand-copy"><strong>LEMEGETON</strong><small className="brand-tagline">MULTI-GUILD CONTROL</small></span></a>
+        <a className="brand" href="/" aria-label="Lemegeton dashboard home"><BrandMark size={33} /><span className="brand-copy"><strong>LEMEGETON</strong><small className="brand-tagline">MULTI-GUILD CONTROL</small></span></a>
         <Watcher size={30} shape="Circle" eyes="Dots" eyeScale={0.85} follow={55} bounce={25} within=".app-shell" />
       </div>
       <div className="sidebar-rule" />

@@ -1,15 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1250" viewBox="0 0 2400 1250" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
-<title id="title">RSS &amp; Feed Integrations / Three Separate Paths</title><desc id="desc">Three RSS/XML feed adapters have distinct scope and access requirements: Comic Book Herald is a non-commercial, allowlist- and confirmation-gated editorial feed; Royal Road is a user-selected story-specific feed; SoundCloud feeds are release polling after credentialed identity resolution.</desc><defs><style>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1250" viewBox="0 0 2400 1250" role="img" aria-labelledby="feed-integrations-title feed-integrations-description" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<title id="feed-integrations-title">RSS &amp; Feed Integrations / Three Separate Paths</title><desc id="feed-integrations-description">Three RSS/XML feed adapters have distinct scope and access requirements: Comic Book Herald is a non-commercial, allowlist- and confirmation-gated editorial feed; Royal Road is a user-selected story-specific feed; SoundCloud feeds are release polling after credentialed identity resolution.</desc><defs><style>
 .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#626262;stroke-width:1.5}.inner{fill:#111;stroke:#3e3e3e;stroke-width:1}
-.rule{stroke:#3b3b3b;stroke-width:1}.line{fill:none;stroke:#e6e6e6;stroke-width:2;marker-end:url(#arrow)}
+.rule{stroke:#3b3b3b;stroke-width:1}.line{fill:none;stroke:#e6e6e6;stroke-width:2;marker-end:url(#feed-integrations-arrow)}
 .eyebrow{fill:#a1a1a1;font:600 15px Arial,sans-serif;letter-spacing:3px}.title{fill:#fff;font:700 43px Arial,sans-serif;letter-spacing:4px}
 .heading{fill:#f4f4f4;font:700 23px Arial,sans-serif}.sub{fill:#eee;font:700 16px Arial,sans-serif;letter-spacing:1px}
 .body{fill:#c4c4c4;font:15px Arial,sans-serif}.small{fill:#929292;font:13px Arial,sans-serif}
 .mono{fill:#fff;font:700 14px 'SFMono-Regular',Consolas,monospace}.name{fill:#ededed;font:14px Arial,sans-serif}
 .pill{fill:#151515;stroke:#686868;stroke-width:1}.pillmuted{fill:#101010;stroke:#454545;stroke-width:1}
 .pilltext{fill:#ddd;font:600 10px Arial,sans-serif;letter-spacing:.25px}.count{fill:#fff;font:700 15px 'SFMono-Regular',Consolas,monospace}
-</style><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#e6e6e6"/></marker></defs>
+
+      /* Editorial diagram system: quiet surfaces, hairline structure, clear labels. */
+      text { font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-kerning: normal; }
+      .bg { fill: #050505; }
+      .panel { fill: #0b0b0b; stroke: #494949; stroke-width: 1.15; }
+      .inner { fill: #101010; stroke: #363636; stroke-width: 0.9; }
+      .rule { stroke: #343434; stroke-width: 0.8; }
+      .line { fill: none; stroke: #d3d3d3; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+      .dash, .link, .connector { fill: none; stroke: #858585; stroke-width: 1.2; stroke-dasharray: 4 4; stroke-linecap: round; stroke-linejoin: round; }
+      .eyebrow { fill: #969696; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 13px; font-weight: 500; letter-spacing: 2px; }
+      .title { fill: #f3f3f3; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 42px; font-weight: 500; letter-spacing: -1.3px; }
+      .heading { fill: #ededed; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 23px; font-weight: 600; letter-spacing: -0.2px; }
+      .sub { fill: #dedede; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 16px; font-weight: 500; letter-spacing: 0; }
+      .body { fill: #bdbdbd; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 15px; font-weight: 400; }
+      .small { fill: #909090; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 13px; font-weight: 400; }
+      .tiny { fill: #7d7d7d; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 11px; font-weight: 400; letter-spacing: 1px; }
+      .mono, .path, .index, .count, .value { fill: #e7e7e7; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
+      .mono, .path { font-size: 14px; }
+      .index { fill: #858585; font-size: 13px; }
+      .count, .value { fill: #f0f0f0; font-size: 15px; }
+      .name, .label, .sample, .roottext { fill: #e7e7e7; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-weight: 500; }
+      .label { font-size: 16px; }
+      .name { font-size: 14px; }
+      .sample { font-size: 36px; font-weight: 600; }
+      .tag, .pill, .pill-muted, .pillmuted { fill: #111111; stroke: #414141; stroke-width: 0.8; }
+      .tagtext, .pilltext { fill: #cbcbcb; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.3px; }
+      .root { fill: #141414; stroke: #757575; stroke-width: 1.15; }
+      .roottext { font-size: 20px; letter-spacing: 1px; }
+      .swatchline { stroke: #505050; stroke-width: 0.8; }
+      .pulse { animation: none; opacity: 0.55; }
+      marker path, marker polygon { fill: #c8c8c8; stroke: none; }
+
+    </style><marker id="feed-integrations-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#e6e6e6"/></marker></defs>
 <rect class="bg" width="2400" height="1250"/><text x="64" y="62" class="eyebrow" text-anchor="start">LEMEGETON / MEDIA SYSTEM</text><text x="64" y="119" class="title" text-anchor="start">RSS &amp; FEED INTEGRATIONS / THREE SEPARATE PATHS</text><path class="rule" d="M64 154H2336"/>
 
 <text x="64" y="210" class="eyebrow" text-anchor="start">01 / CURRENT FEED ADAPTERS</text>

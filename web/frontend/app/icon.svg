@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">Lemegeton</title>
-  <rect x="1" y="1" width="62" height="62" rx="15" fill="#080808" stroke="#777777" stroke-width="1"/>
-  <path d="M18 13h9v29h21v8H18z" fill="#F5F5F5"/>
-  <circle cx="49" cy="47" r="3.4" fill="#F5F5F5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="icon-title icon-description" color-interpolation="sRGB" shape-rendering="geometricPrecision">
+  <title id="icon-title">Lemegeton</title>
+  <desc id="icon-description">The monochrome Lemegeton L mark used by the dashboard app.</desc>
+  <rect x="1" y="1" width="62" height="62" rx="12" fill="#080808" stroke="#4d4d4d" stroke-width="1"/>
+  <path d="M18 13h9v29h21v8H18z" fill="#f5f5f5"/>
+  <circle cx="49" cy="47" r="3.4" fill="#f5f5f5"/>
 </svg>

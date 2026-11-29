@@ -7,21 +7,13 @@ import { useReducedMotion } from "../../Hooks/useReducedMotion";
 import { HowItWorksNavigation } from "./HowItWorksNavigation";
 import {
   BrandLoop,
-  BranchFlow,
-  Converge,
-  DataFlow,
+  EditorialDiagram,
   Flowlist,
   FluxCTA,
   HowItWorksSignature,
   LaunchHero,
-  Nexus,
-  Origin,
-  PathFlow,
-  Pipeline,
   Resolve,
   ScrollProgress,
-  SpotlightGrid,
-  Stream,
 } from "../../UI";
 
 function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
@@ -59,8 +51,6 @@ export function HowItWorksPage() {
       <HowItWorksNavigation />
 
       <section className="hiw-hero">
-        <SpotlightGrid />
-        <PathFlow />
         <LaunchHero
           title="More than a bot."
           emphasis="A connected system."
@@ -96,8 +86,8 @@ export function HowItWorksPage() {
         <SectionHeading index="02" eyebrow="THE BOT RUNTIME" title="One runtime. Multiple servers." copy="Discord interactions enter one discord.js client. The command registry dispatches each request to a feature handler, while shared helpers, integrations and storage do the work behind it." />
         <Reveal>
           <div className="hiw-diagram-frame">
-            <div className="hiw-diagram-topline"><span>FIG. 01 / REQUEST & DATA FLOW</span><span>REACTVIBE · DATA FLOW</span></div>
-            <DataFlow />
+            <div className="hiw-diagram-topline"><span>FIG. 01 / REQUEST & DATA FLOW</span><span>DIAGRAM DESIGN · RUNTIME</span></div>
+            <EditorialDiagram kind="runtime" />
           </div>
         </Reveal>
         <div className="hiw-two-column">
@@ -119,8 +109,8 @@ export function HowItWorksPage() {
         <SectionHeading index="03" eyebrow="COMMAND ARCHITECTURE" title="A small surface. Deep feature environments." copy="Related actions live together instead of multiplying top-level commands. Each feature command opens the tools relevant to its own job." />
         <Reveal>
           <div className="hiw-branch-frame">
-            <div className="hiw-diagram-topline"><span>FIG. 02 / COMMAND DISPATCH</span><span>REACTVIBE · BRANCH FLOW</span></div>
-            <BranchFlow />
+            <div className="hiw-diagram-topline"><span>FIG. 02 / COMMAND DISPATCH</span><span>DIAGRAM DESIGN · COMMANDS</span></div>
+            <EditorialDiagram kind="commands" />
           </div>
         </Reveal>
         <div className="hiw-standalone">
@@ -133,8 +123,8 @@ export function HowItWorksPage() {
         <SectionHeading index="04" eyebrow="OPTIONAL WEB DASHBOARD" title="A control plane — not a second bot." copy="The dashboard is a separate browser interface for authorised server managers. Its backend is the security boundary, and it shares the bot’s authoritative storage rather than creating a parallel database." />
         <div className="hiw-dashboard-grid">
           <Reveal className="hiw-dashboard-copy">
-            <div className="hiw-diagram-topline"><span>FIG. 03 / DASHBOARD REQUEST PATH</span><span>REACTVIBE · PIPELINE</span></div>
-            <Pipeline />
+            <div className="hiw-diagram-topline"><span>FIG. 03 / DASHBOARD REQUEST PATH</span><span>DIAGRAM DESIGN · SECURITY</span></div>
+            <EditorialDiagram kind="dashboard" />
           </Reveal>
           <Reveal className="hiw-dashboard-aside">
             <div className="hiw-dashboard-mark"><Icon name="shield-check" size={24} /></div>
@@ -146,8 +136,8 @@ export function HowItWorksPage() {
         </div>
         <Reveal>
           <div className="hiw-origin-frame">
-            <div className="hiw-diagram-topline"><span>FIG. 04 / SERVICE FAN-OUT</span><span>REACTVIBE · ORIGIN</span></div>
-            <Origin />
+            <div className="hiw-diagram-topline"><span>FIG. 04 / SERVICE FAN-OUT</span><span>DIAGRAM DESIGN · SERVICES</span></div>
+            <EditorialDiagram kind="services" />
             <p className="hiw-diagram-note">The runtime coordinates shared helpers, provider integrations and the two storage layers. Each request uses only the path it needs.</p>
           </div>
         </Reveal>
@@ -157,8 +147,8 @@ export function HowItWorksPage() {
         <SectionHeading index="05" eyebrow="PROVIDERS & DATA" title="Many sources. Clear provenance." copy="Provider-specific request logic stays at the integration boundary. Results remain attributed to their source, and similar titles are not silently promoted into confirmed adaptations or franchise links." />
         <Reveal>
           <div className="hiw-provider-frame">
-            <div className="hiw-diagram-topline"><span>FIG. 05 / MEDIA PROVIDER CONVERGENCE</span><span>REACTVIBE · CONVERGE</span></div>
-            <Converge />
+            <div className="hiw-diagram-topline"><span>FIG. 05 / MEDIA PROVIDER CONVERGENCE</span><span>DIAGRAM DESIGN · PROVIDERS</span></div>
+            <EditorialDiagram kind="providers" />
           </div>
         </Reveal>
         <div className="hiw-storage-grid">
@@ -177,8 +167,7 @@ export function HowItWorksPage() {
         </div>
         <Reveal>
           <div className="hiw-stream-frame">
-            <div className="hiw-diagram-topline"><span>FIG. 06 / CONNECTED STACK</span><span>REACTVIBE · STREAM</span></div>
-            <Stream className="hiw-stream-provider" density={6} />
+            <div className="hiw-diagram-topline"><span>FIG. 06 / CONNECTED STACK</span><span>STACK / IMPLEMENTED LAYERS</span></div>
             <BrandLoop items={["TypeScript", "discord.js", "Next.js", "React", "Rust", "Axum", "libSQL", "RocksDB"]} />
           </div>
         </Reveal>
@@ -188,8 +177,8 @@ export function HowItWorksPage() {
         <SectionHeading index="06" eyebrow="KNOWLEDGE ATLAS" title="Explore relationships, not just titles." copy="The Knowledge Atlas is part of /discover. It presents source-backed and community-reviewed connections while keeping relationship types and evidence distinguishable." />
         <Reveal>
           <div className="hiw-atlas-frame">
-            <div className="hiw-diagram-topline"><span>FIG. 07 / RELATIONSHIP EXPLORATION</span><span>REACTVIBE · NEXUS</span></div>
-            <Nexus />
+            <div className="hiw-diagram-topline"><span>FIG. 07 / RELATIONSHIP EXPLORATION</span><span>DIAGRAM DESIGN · RELATIONSHIPS</span></div>
+            <EditorialDiagram kind="atlas" />
             <p className="hiw-diagram-note">Illustrative network only. Live relationships depend on returned metadata, evidence and community-reviewed records.</p>
           </div>
         </Reveal>

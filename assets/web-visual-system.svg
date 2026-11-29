@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1560" viewBox="0 0 2400 1560" role="img" aria-labelledby="title desc" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
-  <title id="title">Lemegeton web visual system</title>
-  <desc id="desc">The implemented dashboard design system: OKLCH monochrome tokens, local Geist and DejaVu typography, tabular whole-number odometers, consistent spacing and radii, first-party SVG icons, 44px standard and 48px touch targets, responsive layouts and reduced-motion behavior. Motion tokens are 120/160/220ms with a 240ms odometer.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1560" viewBox="0 0 2400 1560" role="img" aria-labelledby="web-visual-system-title web-visual-system-description" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <title id="web-visual-system-title">Lemegeton web visual system</title>
+  <desc id="web-visual-system-description">The implemented dashboard design system: OKLCH monochrome tokens, local Geist and DejaVu typography, tabular whole-number odometers, consistent spacing and radii, first-party SVG icons, 44px standard and 48px touch targets, responsive layouts and reduced-motion behavior. Motion tokens are 120/160/220ms with a 240ms odometer.</desc>
   <defs>
     <style>
       .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#5a5a5a;stroke-width:1.5}.inner{fill:#111;stroke:#393939;stroke-width:1}
@@ -16,6 +16,38 @@
       .sample{fill:#f5f5f5;font:700 37px Arial,sans-serif}
       .tiny{fill:#898989;font:12px Arial,sans-serif;letter-spacing:1px}
       .swatchline{stroke:#777;stroke-width:1}
+    
+      /* Editorial diagram system: quiet surfaces, hairline structure, clear labels. */
+      text { font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-kerning: normal; }
+      .bg { fill: #050505; }
+      .panel { fill: #0b0b0b; stroke: #494949; stroke-width: 1.15; }
+      .inner { fill: #101010; stroke: #363636; stroke-width: 0.9; }
+      .rule { stroke: #343434; stroke-width: 0.8; }
+      .line { fill: none; stroke: #d3d3d3; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+      .dash, .link, .connector { fill: none; stroke: #858585; stroke-width: 1.2; stroke-dasharray: 4 4; stroke-linecap: round; stroke-linejoin: round; }
+      .eyebrow { fill: #969696; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 13px; font-weight: 500; letter-spacing: 2px; }
+      .title { fill: #f3f3f3; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 42px; font-weight: 500; letter-spacing: -1.3px; }
+      .heading { fill: #ededed; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 23px; font-weight: 600; letter-spacing: -0.2px; }
+      .sub { fill: #dedede; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 16px; font-weight: 500; letter-spacing: 0; }
+      .body { fill: #bdbdbd; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 15px; font-weight: 400; }
+      .small { fill: #909090; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 13px; font-weight: 400; }
+      .tiny { fill: #7d7d7d; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 11px; font-weight: 400; letter-spacing: 1px; }
+      .mono, .path, .index, .count, .value { fill: #e7e7e7; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
+      .mono, .path { font-size: 14px; }
+      .index { fill: #858585; font-size: 13px; }
+      .count, .value { fill: #f0f0f0; font-size: 15px; }
+      .name, .label, .sample, .roottext { fill: #e7e7e7; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-weight: 500; }
+      .label { font-size: 16px; }
+      .name { font-size: 14px; }
+      .sample { font-size: 36px; font-weight: 600; }
+      .tag, .pill, .pill-muted, .pillmuted { fill: #111111; stroke: #414141; stroke-width: 0.8; }
+      .tagtext, .pilltext { fill: #cbcbcb; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.3px; }
+      .root { fill: #141414; stroke: #757575; stroke-width: 1.15; }
+      .roottext { font-size: 20px; letter-spacing: 1px; }
+      .swatchline { stroke: #505050; stroke-width: 0.8; }
+      .pulse { animation: none; opacity: 0.55; }
+      marker path, marker polygon { fill: #c8c8c8; stroke: none; }
+
     </style>
   </defs>
   <rect class="bg" width="2400" height="1560"/>

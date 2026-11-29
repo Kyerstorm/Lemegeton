@@ -65,6 +65,8 @@ export { BrandLoop } from "./HowItWorksBrandLoop";
 export type { BrandLoopProps } from "./HowItWorksBrandLoop";
 export { Converge } from "./HowItWorksConverge";
 export type { ConvergeProps, ConvergeSource } from "./HowItWorksConverge";
+export { EditorialDiagram } from "./EditorialDiagram";
+export type { EditorialDiagramKind } from "./EditorialDiagram";
 export { DataFlow } from "./HowItWorksDataFlow";
 export type { DataFlowProps, DataFlowNode } from "./HowItWorksDataFlow";
 export { Flowlist } from "./HowItWorksFlowlist";

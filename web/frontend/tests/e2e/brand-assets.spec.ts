@@ -11,6 +11,12 @@ test("the former Garden route redirects and its wordmark lives in Overview", asy
   const wordmark = page.locator(".overview-brand-art img[alt=\"Lemegeton typed botanical wordmark\"]");
   await expect(wordmark).toBeVisible();
   await expect(wordmark).toHaveAttribute("src", "/brand/lemegeton-garden.gif");
+
+  const sidebarMark = page.locator(".sidebar-brand-row .brand-mark img");
+  await expect(sidebarMark).toBeVisible();
+  await expect(sidebarMark).toHaveAttribute("src", "/brand/mark-dark.svg");
+  await expect(sidebarMark).toHaveAttribute("alt", "");
+  await expect(page.locator(".sidebar-brand-row .logo-trace-loader")).toHaveCount(0);
 });
 
 test("the animated Garden wordmark GIF is an exported brand asset", async ({ request }) => {
@@ -54,4 +60,20 @@ test("reduced-motion preference uses a static wordmark fallback", async ({ page 
   await page.goto(`/${dashboardFixture.userId}/${dashboardFixture.guildId}/`);
   await expect(page.locator(".overview-brand-static")).toHaveText("LEMEGETON");
   await expect(page.locator(".overview-brand-art img")).toHaveCount(0);
+});
+
+
+test("the public systems guide renders the editorial SVG diagrams", async ({ page }) => {
+  await page.goto("/how-it-works");
+
+  for (const title of [
+    "Lemegeton runtime architecture",
+    "Lemegeton command architecture",
+    "Dashboard request and authority flow",
+    "Lemegeton shared runtime services",
+    "Provider integration boundaries",
+    "Knowledge Atlas relationships",
+  ]) {
+    await expect(page.getByRole("img", { name: title })).toBeVisible();
+  }
 });

@@ -1075,6 +1075,141 @@ const styles = String.raw`
     transition-duration:.01ms !important;
   }
 }
+
+/* Diagram Design adaptation: quiet monochrome surfaces and explicit geometry. */
+.hiw-page {
+  --hiw-line: #343434;
+  --hiw-line-soft: #252525;
+  background: #050505;
+}
+.hiw-nav {
+  border-bottom-color: #303030;
+  background: #050505;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.hiw-hero {
+  background: #050505;
+}
+.hiw-launch-glow,
+.hiw-live-mark,
+.hiw-spotlight,
+.hiw-pathflow {
+  display: none !important;
+}
+.hiw-activity-grid {
+  grid-template-columns: 1.15fr 1fr .95fr;
+  gap: 16px;
+}
+.hiw-activity-card,
+.hiw-side-note,
+.hiw-storage-card,
+.hiw-dashboard-copy,
+.hiw-dashboard-aside,
+.hiw-diagram-frame,
+.hiw-branch-frame,
+.hiw-provider-frame,
+.hiw-origin-frame,
+.hiw-atlas-frame {
+  border: 1px solid #303030;
+  border-radius: 6px;
+  background: #0a0a0a;
+  box-shadow: none;
+}
+.hiw-activity-card {
+  min-height: 220px;
+  transition: border-color .16s ease, background .16s ease;
+}
+.hiw-activity-card:hover {
+  border-color: #777;
+  background: #101010;
+  transform: none;
+}
+.hiw-activity-icon,
+.hiw-node-icon,
+.hiw-note-icon,
+.hiw-dashboard-mark {
+  border-radius: 6px;
+  background: #111;
+  box-shadow: none;
+}
+.hiw-diagram-topline {
+  min-height: 44px;
+  padding: 0 16px;
+  border-bottom-color: #303030;
+  color: #858585;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+.hiw-editorial-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 20px 24px;
+  scrollbar-color: #555 #111;
+  scrollbar-width: thin;
+}
+.hiw-editorial-scroll:focus-visible {
+  outline: 1px solid #bdbdbd;
+  outline-offset: -2px;
+}
+.hiw-editorial-svg {
+  display: block;
+  width: 100%;
+  min-width: 1000px;
+  max-width: 1000px;
+  height: auto;
+  margin: 0 auto;
+}
+.hiw-diagram-note {
+  padding: 0 16px 16px;
+  color: #858585;
+  font-size: 10px;
+}
+.hiw-button,
+.hiw-nav-cta,
+.hiw-brand .brand-mark {
+  border-radius: 6px;
+}
+.hiw-button:hover,
+.hiw-nav-cta:hover {
+  transform: none;
+}
+.hiw-glow-layer,
+.hiw-launch-glow {
+  display: none !important;
+}
+.hiw-flow-node,
+.hiw-branch-node,
+.hiw-origin-node,
+.hiw-converge-source,
+.hiw-converge-core,
+.hiw-converge-output,
+.hiw-nexus-node,
+.hiw-nexus-center,
+.hiw-pipeline-card,
+.hiw-pipeline-destination {
+  border-radius: 6px;
+  box-shadow: none;
+}
+@media (max-width: 700px) {
+  .hiw-activity-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .hiw-activity-card {
+    min-height: 176px;
+  }
+  .hiw-editorial-scroll {
+    padding: 14px 12px;
+  }
+  .hiw-editorial-svg {
+    min-width: 1000px;
+    max-width: none;
+    margin: 0;
+  }
+}
+
 `;
 
 export function HowItWorksStyles() {
