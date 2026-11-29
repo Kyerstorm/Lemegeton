@@ -14,9 +14,9 @@ test("the former Garden route redirects and its wordmark lives in Overview", asy
 
   const sidebarMark = page.locator(".sidebar-brand-row .brand-mark img");
   await expect(sidebarMark).toBeVisible();
-  await expect(sidebarMark).toHaveAttribute("src", "/brand/mark-dark.svg");
-  await expect(sidebarMark).toHaveAttribute("alt", "");
-  await expect(page.locator(".sidebar-brand-row .logo-trace-loader")).toHaveCount(0);
+  await expect(sidebarMark).toHaveAttribute("src", "/brand/lemegeton-garden.gif");
+  await expect(sidebarMark).toHaveAttribute("alt", "Lemegeton");
+  await expect(page.locator(".sidebar-brand-row .brand-copy")).toHaveCount(0);
 });
 
 test("the animated Garden wordmark GIF is an exported brand asset", async ({ request }) => {
@@ -63,17 +63,15 @@ test("reduced-motion preference uses a static wordmark fallback", async ({ page 
 });
 
 
-test("the public systems guide renders the editorial SVG diagrams", async ({ page }) => {
+
+test("the public systems guide renders the existing React diagrams", async ({ page }) => {
   await page.goto("/how-it-works");
 
-  for (const title of [
-    "Lemegeton runtime architecture",
-    "Lemegeton command architecture",
-    "Dashboard request and authority flow",
-    "Lemegeton shared runtime services",
-    "Provider integration boundaries",
-    "Knowledge Atlas relationships",
-  ]) {
-    await expect(page.getByRole("img", { name: title })).toBeVisible();
-  }
+  await expect(page.locator(".hiw-data-diagram")).toBeVisible();
+  await expect(page.locator(".hiw-branch")).toBeVisible();
+  await expect(page.locator(".hiw-pipeline")).toBeVisible();
+  await expect(page.locator(".hiw-origin")).toBeVisible();
+  await expect(page.locator(".hiw-converge")).toBeVisible();
+  await expect(page.locator(".hiw-nexus")).toBeVisible();
+  await expect(page.locator(".hiw-editorial-svg")).toHaveCount(0);
 });

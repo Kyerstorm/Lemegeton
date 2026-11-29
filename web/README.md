@@ -93,12 +93,6 @@ The Three scene runtime is WebGPU-first. React Three Fiber creates Three's `WebG
 
 The renderer is selected after checking for a secure WebGPU context and a usable adapter. When WebGPU is unavailable or renderer initialisation fails, the scene switches to a regular Three.js material on WebGL2. When WebGL2 is unavailable or reduced motion is requested, the static SVG fallback is used; on narrow viewports, the nonessential scene is hidden. Pixel ratio is capped, and rendering pauses while the document is hidden. The GPU scene is also mounted as a restrained, pointer-transparent visual layer behind the authenticated dashboard. CSS and semantic HTML continue to own layout, text, controls, focus, selection and accessibility; the canvas is decorative and never replaces an interactive surface.
 
-### Editorial system diagrams
-
-The public `/how-it-works` route renders its technical diagrams through `frontend/src/Components/UI/EditorialDiagram.tsx`. These are native, accessible inline SVGs rather than decorative paths placed behind unrelated cards. Diagram nodes use a 4px-aligned layout, 6px corners, restrained 1px boundaries, local Geist/Geist Mono typography and orthogonal connectors with rounded 8px bends. Connectors are drawn before nodes; each SVG owns a prefixed title, description and arrow marker ID.
-
-Keep each diagram focused on one flow, use a small number of clearly named nodes, and preserve distinct connector ports. Avoid diagonal edges, animated particles, glow filters, shadows, background grids and gradients. On narrow screens the SVG remains at its readable 1000px design width inside a keyboard-scrollable region instead of shrinking labels into illegibility. The dashboard and public site share `BrandMark`, which consumes the monochrome SVG from `frontend/public/brand/mark-dark.svg`.
-
 ### Practical design rules
 
 - Use the existing tokens for colour, spacing, radii, type and motion.

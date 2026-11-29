@@ -5346,17 +5346,6 @@ body {
   }
 }
 
-.brand-mark {
-  border-color: #363636;
-  border-radius: 6px;
-  background: #0b0b0b;
-  box-shadow: none;
-  color: inherit;
-}
-.brand-mark img {
-  display: block;
-  object-fit: contain;
-}
 
 `;
 

@@ -46,7 +46,7 @@ export function Sidebar({
       tabIndex={-1}
     >
       <div className="sidebar-brand-row">
-        <a className="brand" href="/" aria-label="Lemegeton dashboard home"><BrandMark size={33} /><span className="brand-copy"><strong>LEMEGETON</strong><small className="brand-tagline">MULTI-GUILD CONTROL</small></span></a>
+        <a className="brand" href="/" aria-label="Lemegeton dashboard home"><BrandMark size={36} /></a>
         <Watcher size={30} shape="Circle" eyes="Dots" eyeScale={0.85} follow={55} bounce={25} within=".app-shell" />
       </div>
       <div className="sidebar-rule" />
