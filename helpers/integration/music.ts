@@ -12,6 +12,13 @@ import { isFeatureEnabled } from "../runtime/settings.js";
 
 export type MusicProvider = "spotify" | "youtube" | "soundcloud";
 
+export interface MusicAlbumSearchResult {
+  provider: "spotify" | "soundcloud";
+  title: string;
+  artist: string;
+  url: string;
+}
+
 export interface MusicRelease {
   provider: MusicProvider;
   release_id: string;
@@ -380,6 +387,31 @@ export class MusicRuntime {
     const result = await this.spotifyGet("/search", { q: target, type: "artist", limit: "1" });
     const items = result?.artists?.items;
     return Array.isArray(items) && typeof items[0]?.id === "string" ? items[0].id : null;
+  }
+
+  async searchAlbums(query: string): Promise<MusicAlbumSearchResult[]> {
+    const term = query.trim().replace(/\s+/g, " ").slice(0, 100);
+    if (term.length < 2) return [];
+    const [spotify, soundcloud] = await Promise.all([
+      this.spotifyGet("/search", { q: "album:" + term, type: "album", limit: "10" }).catch(() => null),
+      this.soundcloudGet("/search/albums", { q: term, limit: "10" }).catch(() => null),
+    ]);
+    const results: MusicAlbumSearchResult[] = [];
+    const spotifyItems = Array.isArray(spotify?.albums?.items) ? spotify.albums.items : [];
+    for (const item of spotifyItems) {
+      const title = cleanMusicText(item?.name, 200);
+      const artist = cleanMusicText(item?.artists?.[0]?.name, 200);
+      const url = typeof item?.external_urls?.spotify === "string" ? item.external_urls.spotify : "";
+      if (title && artist && url) results.push({ provider: "spotify", title, artist, url });
+    }
+    const soundcloudItems = Array.isArray(soundcloud?.collection) ? soundcloud.collection : [];
+    for (const item of soundcloudItems) {
+      const title = cleanMusicText(item?.title, 200);
+      const artist = cleanMusicText(item?.user?.username, 200);
+      const url = typeof item?.permalink_url === "string" ? item.permalink_url : "";
+      if (title && artist && url) results.push({ provider: "soundcloud", title, artist, url });
+    }
+    return results.slice(0, 20);
   }
 
   private async youtubeGet(endpoint: string, params: Record<string, string>): Promise<Record<string, any> | null> {

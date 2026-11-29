@@ -33,7 +33,7 @@ import {GitHubCommand} from "./standalone/github.js";
 
 export function createCommandRegistry(config:BotConfig):FeatureCommand[]{
  const commands:FeatureCommand[]=[
-  new DiscoverCommand(config),new TimelineCommand(config),new IndustryCommand(config),new IdentifyCommand(config),new ExchangeCommand(config),new RelayCommand(),new WorkshopCommand(),new CapsuleCommand(),new CouncilCommand(),new ExpeditionCommand(config),new CasebookCommand(config),new ArchiveCommand(),new CommunityCommand(config),
+  new DiscoverCommand(config),new TimelineCommand(config),new IndustryCommand(config),new IdentifyCommand(config),new ExchangeCommand(config),new RelayCommand(),new WorkshopCommand(),new CapsuleCommand(),new CouncilCommand(),new ExpeditionCommand(config),new CasebookCommand(config),new ArchiveCommand(config),new CommunityCommand(config),
   new PlayCommand(),new ProfileCommand(config),new CustomRoleCommand(),new SettingsCommand(config),new MusicCommand(config),new LanguageCommand(),
   new HelpCommand(),new PrivacyCommand(),new FeedbackCommand(config.botFeedbackChannelId),new LogCommand(config.botModeratorGuildId,config.adminDiscordId),new PlannedCommand(config.botModeratorGuildId),new BotModeratorsCommand(config.botModeratorGuildId,config.adminDiscordId),new TimestampCommand(),new InviteCommand(config),new ConvertLinksCommand(config),new AdminLoginCommand(config),new GitHubCommand(config),
  ];

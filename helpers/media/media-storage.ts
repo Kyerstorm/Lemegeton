@@ -130,6 +130,7 @@ const ALLOWED_BY_CATEGORY: Record<string, ReadonlySet<string>> = {
   soundtracks: new Set(["audio", "video"]),
   scenes: new Set(["image", "video"]),
   "recommendation-board": new Set(),
+  "album-links": new Set(["image"]),
   theories: new Set(["image", "video"]),
 };
 

@@ -6,6 +6,8 @@ import {
   ChannelSelectMenuBuilder,
   ChannelType,
   EmbedBuilder,
+  FileUploadBuilder,
+  LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionsBitField,
@@ -24,6 +26,8 @@ import {
   type RoleSelectMenuInteraction,
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import type { BotConfig } from "../../helpers/runtime/config.js";
+import { findAlbumLinks } from "../../helpers/integration/album-links.js";
 import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
@@ -92,6 +96,7 @@ import {
   readArchiveAsset,
   storeArchiveUpload,
   classifyArchiveUpload,
+  stripArchiveImageMetadata,
   getArchiveUploadMaxBytes,
 } from "../../helpers/media/media-storage.js";
 import { cleanText, isGuildManager, isValidHttpsUrl, safeDisplay } from "../../helpers/security/security.js";
@@ -272,6 +277,33 @@ function soundtrackSearchModal(): ModalBuilder {
   );
 }
 
+function albumLinksModal(): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId("archive:album-links")
+    .setTitle("Album Links")
+    .addLabelComponents(
+      new LabelBuilder().setLabel("Album Cover").setFileUploadComponent(
+        new FileUploadBuilder().setCustomId("album_cover").setRequired().setMinValues(1).setMaxValues(1),
+      ),
+      new LabelBuilder().setLabel("Album Name").setTextInputComponent(
+        new TextInputBuilder().setCustomId("album_name").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(200),
+      ),
+    );
+}
+
+function albumLinkRows(links: Array<{ platform: string; url: string }>): ActionRowBuilder<ButtonBuilder>[] {
+  const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+  for (let offset = 0; offset < links.length && rows.length < 5; offset += 5) {
+    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      links.slice(offset, offset + 5).map(link => new ButtonBuilder()
+        .setLabel(link.platform)
+        .setStyle(ButtonStyle.Link)
+        .setURL(link.url)),
+    ));
+  }
+  return rows;
+}
+
 function reportModal(entryId: string): ModalBuilder {
   return new ModalBuilder()
     .setCustomId(`archive:report:${entryId}`)
@@ -317,6 +349,7 @@ function archiveHome(): { embeds: EmbedBuilder[]; components: ActionRowBuilder<B
   const row3 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId("archive:category-index").setLabel("Category index").setEmoji(emoji.stats).setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId("archive:soundtrack-search").setLabel("Soundtrack discovery").setEmoji(emoji.soundtrack).setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId("archive:album-links").setLabel("Album Links").setEmoji(emoji.music).setStyle(ButtonStyle.Secondary),
   );
   return { embeds: [embed], components: [row1, row2, row3] };
 }
@@ -348,6 +381,8 @@ function entrySelect(entries: ArchiveEntry[]): ActionRowBuilder<StringSelectMenu
 }
 
 export class ArchiveCommand implements FeatureCommand {
+  constructor(private readonly config: BotConfig) {}
+
   readonly data = new SlashCommandBuilder()
     .setName("archive")
     .setDescription("Browse, contribute to and curate the Community Archive")
@@ -850,6 +885,7 @@ export class ArchiveCommand implements FeatureCommand {
         return true;
       case "category-index": await this.showCategoryIndex(interaction); return true;
       case "soundtrack-search": await interaction.showModal(soundtrackSearchModal()); return true;
+      case "album-links": await interaction.showModal(albumLinksModal()); return true;
       case "collection-feature":
         if (!value || !/^\d+$/.test(value)) return false;
         await interaction.showModal(archiveCollectionSpotlightModal(value, scope === "global" ? "global" : "server"));
@@ -1023,6 +1059,43 @@ export class ArchiveCommand implements FeatureCommand {
     const [prefix, action, category, visibility] = interaction.customId.split(":");
     if (prefix !== "archive") return false;
     try {
+      if (action === "album-links") {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const albumName = cleanText(interaction.fields.getTextInputValue("album_name"), 200);
+        if (!albumName) throw new Error("Enter an album name.");
+        const uploaded = interaction.fields.getUploadedFiles("album_cover", true).first();
+        if (!uploaded) throw new Error("Upload one album cover image.");
+        const upload = {
+          name: uploaded.name,
+          contentType: uploaded.contentType ?? "application/octet-stream",
+          bytes: await downloadArchiveUpload(uploaded.url),
+        };
+        const classification = classifyArchiveUpload("album-links", upload);
+        if (classification.kind !== "image") throw new Error("Album covers must be image files.");
+        const coverBytes = await stripArchiveImageMetadata(upload.bytes, classification.contentType);
+        const coverName = "album-cover" + classification.extension;
+        const result = await findAlbumLinks(albumName, this.config, {
+          guildId: interaction.guildId,
+          userId: interaction.user.id,
+        });
+        const embed = new EmbedBuilder()
+          .setColor(EMBED_COLOURS.primary)
+          .setTitle(safeDisplay(result.title, 250))
+          .setImage("attachment://" + coverName)
+          .setFooter({ text: "Album links · Verified album-specific destinations" });
+        if (result.artist) embed.setDescription("Artist · " + safeDisplay(result.artist, 250));
+        const rows = albumLinkRows(result.links);
+        await interaction.editReply({
+          content: result.links.length
+            ? "Verified " + result.links.length + " album destinations for **" + safeDisplay(result.title, 200) + "**."
+            : "No matching album pages could be verified for **" + safeDisplay(result.title, 200) + "**. No generic platform homepages were added.",
+          embeds: [embed],
+          files: [new AttachmentBuilder(coverBytes, { name: coverName })],
+          components: rows,
+          allowedMentions: { parse: [] },
+        });
+        return true;
+      }
       if (action === "soundtrack-search") {
         const keyword = interaction.fields.getTextInputValue("keyword").trim();
         const entries = await listArchiveEntries(interaction.guildId, "soundtracks", keyword, 0, 5);
@@ -1188,7 +1261,10 @@ export class ArchiveCommand implements FeatureCommand {
     } catch (error) {
       const message = error instanceof Error ? error.message : "The Archive could not complete that action.";
       const issueHash = await createInteractionIssueLog(interaction, "/archive", error, { action: "modal-submit" });
-      await interaction.reply({ content: issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message, flags: MessageFlags.Ephemeral });
+      const response = issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message;
+      if (interaction.deferred) await interaction.editReply({ content: response, allowedMentions: { parse: [] } });
+      else if (interaction.replied) await interaction.followUp({ content: response, flags: MessageFlags.Ephemeral });
+      else await interaction.reply({ content: response, flags: MessageFlags.Ephemeral });
       return true;
     }
     return false;
