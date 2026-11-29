@@ -266,6 +266,96 @@ export function parseSetlistFmSetlists(payload: unknown): MusicSetlist[] {
   });
 }
 
+
+export interface MusicSimilarTrack {
+  title: string;
+  artist: string;
+  match: number | null;
+  url: string;
+}
+
+export interface MusicSimilarAlbum {
+  title: string;
+  artist: string;
+  url: string;
+  sharedTags: string[];
+}
+
+export interface MusicSimilarResult {
+  tracks: MusicSimilarTrack[];
+  albums: MusicSimilarAlbum[];
+  sourceTags: string[];
+}
+
+export function parseLastFmAlbumInfo(payload: unknown): {
+  tracks: Array<{ title: string; artist: string }>;
+  tags: string[];
+} {
+  const album = object(object(payload)?.album);
+  if (!album) return { tracks: [], tags: [] };
+  const tracksRoot = object(album.tracks);
+  const rawTracks = tracksRoot?.track;
+  const tracks = (Array.isArray(rawTracks) ? rawTracks : rawTracks ? [rawTracks] : [])
+    .flatMap(value => {
+      const track = object(value);
+      const title = string(track?.name);
+      const artist = string(track?.artist) ?? string(object(track?.artist)?.name);
+      return title && artist ? [{ title, artist }] : [];
+    });
+  const tagsRoot = object(album.tags);
+  const rawTags = object(tagsRoot?.toptags)?.tag;
+  const tags = (Array.isArray(rawTags) ? rawTags : rawTags ? [rawTags] : [])
+    .flatMap(value => {
+      const name = string(object(value)?.name);
+      return name ? [name.toLocaleLowerCase("en")] : [];
+    });
+  return { tracks: tracks.slice(0, 20), tags: [...new Set(tags)].slice(0, 12) };
+}
+
+function lastFmAlbumUrl(value: unknown): string | null {
+  const raw = string(value);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!["last.fm", "www.last.fm"].includes(url.hostname.toLowerCase())) return null;
+    if (!url.pathname.startsWith("/music/")) return null;
+    url.protocol = "https:";
+    url.hostname = "www.last.fm";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function parseLastFmSimilarTracks(payload: unknown): MusicSimilarTrack[] {
+  const entries = object(object(payload)?.similartracks)?.track;
+  const list = Array.isArray(entries) ? entries : entries ? [entries] : [];
+  return list.flatMap(value => {
+    const track = object(value);
+    const title = string(track?.name);
+    const artistValue = track?.artist;
+    const artist = string(artistValue) ?? string(object(artistValue)?.name);
+    const url = lastFmAlbumUrl(track?.url);
+    if (!track || !title || !artist || !url) return [];
+    return [{ title, artist, match: number(track.match), url }];
+  }).slice(0, 20);
+}
+
+export function parseLastFmTagTopAlbums(payload: unknown, tag: string): Array<MusicSimilarAlbum> {
+  const entries = object(object(payload)?.albums)?.album;
+  const list = Array.isArray(entries) ? entries : entries ? [entries] : [];
+  return list.flatMap(value => {
+    const album = object(value);
+    const title = string(album?.name);
+    const artist = string(object(album?.artist)?.name) ?? string(album?.artist);
+    const url = lastFmAlbumUrl(album?.url);
+    if (!album || !title || !artist || !url) return [];
+    return [{ title, artist, url, sharedTags: [tag.toLocaleLowerCase("en")] }];
+  }).slice(0, 20);
+}
+
 export class MusicDiscovery {
   constructor(
     private readonly config: BotConfig,
@@ -344,4 +434,93 @@ export class MusicDiscovery {
     url.searchParams.set("p", String(Math.max(1, Math.min(20, Math.floor(page)))));
     return parseSetlistFmSetlists(await cachedJson(url, { "x-api-key": this.config.setlistFmApiKey }, this.fetcher));
   }
+
+  async similarMusic(artist: string, album: string): Promise<MusicSimilarResult> {
+    const artistName = artist.trim().slice(0, 150);
+    const albumName = album.trim().slice(0, 180);
+    if (!artistName || !albumName) throw new Error("Provide an album title and artist.");
+    if (!this.config.lastFmApiKey) throw new Error("Configure LASTFM_API_KEY to enable Last.fm music recommendations.");
+
+    const infoUrl = new URL(LASTFM_API);
+    infoUrl.search = new URLSearchParams({
+      method: "album.getInfo",
+      artist: artistName,
+      album: albumName,
+      api_key: this.config.lastFmApiKey,
+      format: "json",
+      autocorrect: "1",
+    }).toString();
+    const info = parseLastFmAlbumInfo(await cachedJson(infoUrl, {}, this.fetcher));
+
+    const trackRequests = info.tracks.slice(0, 3).map(async track => {
+      const url = new URL(LASTFM_API);
+      url.search = new URLSearchParams({
+        method: "track.getSimilar",
+        artist: track.artist,
+        track: track.title,
+        api_key: this.config.lastFmApiKey,
+        format: "json",
+        autocorrect: "1",
+        limit: "10",
+      }).toString();
+      return parseLastFmSimilarTracks(await cachedJson(url, {}, this.fetcher));
+    });
+    const tagRequests = info.tags.slice(0, 3).map(async tag => {
+      const url = new URL(LASTFM_API);
+      url.search = new URLSearchParams({
+        method: "tag.getTopAlbums",
+        tag,
+        api_key: this.config.lastFmApiKey,
+        format: "json",
+        limit: "15",
+      }).toString();
+      return parseLastFmTagTopAlbums(await cachedJson(url, {}, this.fetcher), tag);
+    });
+    const [trackResults, albumResults] = await Promise.all([
+      Promise.all(trackRequests),
+      Promise.all(tagRequests),
+    ]);
+
+    const trackMap = new Map<string, MusicSimilarTrack & { sources: number }>();
+    for (const result of trackResults) {
+      for (const track of result) {
+        const key = (track.artist + "\u0000" + track.title).toLocaleLowerCase("en");
+        const current = trackMap.get(key);
+        if (!current) trackMap.set(key, { ...track, sources: 1 });
+        else {
+          current.sources += 1;
+          if ((track.match ?? 0) > (current.match ?? 0)) current.match = track.match;
+        }
+      }
+    }
+    const sourceTrackKeys = new Set(info.tracks.map(track =>
+      (track.artist + "\u0000" + track.title).toLocaleLowerCase("en")));
+    const tracks = [...trackMap.entries()]
+      .filter(([key]) => !sourceTrackKeys.has(key))
+      .map(([, track]) => track)
+      .sort((left, right) => right.sources - left.sources || (right.match ?? 0) - (left.match ?? 0))
+      .slice(0, 8)
+      .map(({ sources: _sources, ...track }) => track);
+
+    const albumMap = new Map<string, MusicSimilarAlbum>();
+    for (const result of albumResults) {
+      for (const candidate of result) {
+        const key = (candidate.artist + "\u0000" + candidate.title).toLocaleLowerCase("en");
+        const current = albumMap.get(key);
+        if (current) {
+          if (!current.sharedTags.includes(candidate.sharedTags[0]!)) current.sharedTags.push(candidate.sharedTags[0]!);
+        } else albumMap.set(key, candidate);
+      }
+    }
+    const sourceAlbumKey = (artistName + "\u0000" + albumName).toLocaleLowerCase("en");
+    const albums = [...albumMap.entries()]
+      .filter(([key]) => key !== sourceAlbumKey)
+      .map(([, candidate]) => candidate)
+      .sort((left, right) => right.sharedTags.length - left.sharedTags.length
+        || left.title.localeCompare(right.title))
+      .slice(0, 8);
+
+    return { tracks, albums, sourceTags: info.tags };
+  }
+
 }

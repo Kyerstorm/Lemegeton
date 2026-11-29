@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseLastFmChart,
+  parseLastFmAlbumInfo,
+  parseLastFmSimilarTracks,
+  parseLastFmTagTopAlbums,
   parseMusicBrainzArtists,
   parseMusicBrainzLabels,
   MusicDiscovery,
@@ -141,4 +144,108 @@ test("MusicBrainz label search uses the official label resource and a bounded qu
   assert.equal(requested.searchParams.get("limit"), "10");
   assert.match(requested.searchParams.get("query") ?? "", /^label:/);
   assert.deepEqual(await client.label("invalid-id"), null);
+});
+
+
+test("Last.fm album metadata normalizes tracks and album tags", () => {
+  const result = parseLastFmAlbumInfo({
+    album: {
+      tracks: { track: [
+        { name: "First Track", artist: { name: "Artist" } },
+        { name: "Second Track", artist: "Artist" },
+      ] },
+      tags: { toptags: { tag: [{ name: "Shoegaze" }, { name: "Dream Pop" }, { name: "Shoegaze" }] } },
+    },
+  });
+  assert.deepEqual(result, {
+    tracks: [
+      { title: "First Track", artist: "Artist" },
+      { title: "Second Track", artist: "Artist" },
+    ],
+    tags: ["shoegaze", "dream pop"],
+  });
+});
+
+test("Last.fm similar tracks require provider album URLs and normalize HTTPS", () => {
+  const tracks = parseLastFmSimilarTracks({
+    similartracks: { track: [
+      { name: "Similar Song", artist: { name: "Other Artist" }, match: "0.91", url: "http://www.last.fm/music/Other+Artist/_/Similar+Song" },
+      { name: "Unsafe", artist: { name: "Other Artist" }, match: "0.5", url: "https://example.com/unsafe" },
+    ] },
+  });
+  assert.deepEqual(tracks, [{
+    title: "Similar Song",
+    artist: "Other Artist",
+    match: 0.91,
+    url: "https://www.last.fm/music/Other+Artist/_/Similar+Song",
+  }]);
+});
+
+test("Last.fm tag album results preserve the tag evidence and reject external links", () => {
+  const albums = parseLastFmTagTopAlbums({
+    albums: { album: [
+      { name: "Related Album", artist: { name: "Related Artist" }, url: "https://www.last.fm/music/Related+Artist/Related+Album" },
+      { name: "Unsafe", artist: { name: "Related Artist" }, url: "https://example.com/album" },
+    ] },
+  }, "Shoegaze");
+  assert.deepEqual(albums, [{
+    title: "Related Album",
+    artist: "Related Artist",
+    url: "https://www.last.fm/music/Related+Artist/Related+Album",
+    sharedTags: ["shoegaze"],
+  }]);
+});
+
+test("similarMusic ranks similar tracks and tag-overlapping albums without invented scores", async () => {
+  const requests: string[] = [];
+  const fetcher: typeof fetch = async input => {
+    const url = new URL(String(input));
+    const method = url.searchParams.get("method") ?? "";
+    requests.push(method);
+    let payload: unknown;
+    if (method === "album.getInfo") {
+      payload = { album: {
+        tracks: { track: [
+          { name: "Source One", artist: { name: "Source Artist" } },
+          { name: "Source Two", artist: { name: "Source Artist" } },
+        ] },
+        tags: { toptags: { tag: [{ name: "shoegaze" }, { name: "dream pop" }] } },
+      } };
+    } else if (method === "track.getSimilar") {
+      const track = url.searchParams.get("track");
+      payload = { similartracks: { track: track === "Source One" ? [
+        { name: "Related Song", artist: { name: "Related Artist" }, match: "0.9", url: "https://www.last.fm/music/Related+Artist/_/Related+Song" },
+        { name: "Source One", artist: { name: "Source Artist" }, match: "1", url: "https://www.last.fm/music/Source+Artist/_/Source+One" },
+      ] : [
+        { name: "Related Song", artist: { name: "Related Artist" }, match: "0.8", url: "https://www.last.fm/music/Related+Artist/_/Related+Song" },
+        { name: "Third Song", artist: { name: "Third Artist" }, match: "0.7", url: "https://www.last.fm/music/Third+Artist/_/Third+Song" },
+      ] } };
+    } else if (method === "tag.getTopAlbums") {
+      const tag = url.searchParams.get("tag");
+      payload = { albums: { album: tag === "shoegaze" ? [
+        { name: "Shared Album", artist: { name: "New Artist" }, url: "https://www.last.fm/music/New+Artist/Shared+Album" },
+        { name: "Source Album", artist: { name: "Source Artist" }, url: "https://www.last.fm/music/Source+Artist/Source+Album" },
+      ] : [
+        { name: "Shared Album", artist: { name: "New Artist" }, url: "https://www.last.fm/music/New+Artist/Shared+Album" },
+        { name: "Another Album", artist: { name: "Another Artist" }, url: "https://www.last.fm/music/Another+Artist/Another+Album" },
+      ] } };
+    } else {
+      throw new Error("Unexpected Last.fm method " + method);
+    }
+    return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const discovery = new MusicDiscovery({ lastFmApiKey: "test-similar-unique" } as never, fetcher);
+  const result = await discovery.similarMusic("Source Artist", "Source Album");
+  assert.deepEqual(requests.sort(), [
+    "album.getInfo", "tag.getTopAlbums", "tag.getTopAlbums", "track.getSimilar", "track.getSimilar",
+  ]);
+  assert.deepEqual(result.tracks.map(track => track.title), ["Related Song", "Third Song"]);
+  assert.equal(result.tracks[0]?.match, 0.9);
+  assert.deepEqual(result.albums[0], {
+    title: "Shared Album",
+    artist: "New Artist",
+    url: "https://www.last.fm/music/New+Artist/Shared+Album",
+    sharedTags: ["shoegaze", "dream pop"],
+  });
+  assert.deepEqual(result.sourceTags, ["shoegaze", "dream pop"]);
 });

@@ -56,7 +56,10 @@ type MusicInteraction =
 
 function button(customId: string, label: string, style: ButtonStyle, disabled = false): ButtonBuilder {
   const icon = customId.includes("remove") ? emoji.warning
-    : customId.includes("test") ? emoji.refresh
+    : customId.includes("album-links") ? emoji.album
+      : customId.includes("album-ratings") ? emoji.ratings
+        : customId.includes("album-similar") ? emoji.similar
+          : customId.includes("test") ? emoji.refresh
       : customId.includes("pause") ? emoji.pause
         : customId.includes("resume") ? emoji.check
           : customId.includes("add") ? emoji.upload
@@ -140,7 +143,7 @@ function removeConfirmation(tracker: MusicTracker): MusicPayload {
 export class MusicCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
     .setName("music")
-    .setDescription("Explore music, browse charts and track new releases for this server.");
+    .setDescription("Explore albums and artists, compare critic ratings, discover similar music and track releases.");
 
   private readonly runtime;
   private readonly discovery: MusicDiscovery;
@@ -217,6 +220,86 @@ export class MusicCommand implements FeatureCommand {
         await interaction.editReply(await this.setlistsPayload(trackerId));
       } catch (error) {
         await interaction.editReply({ content: error instanceof Error ? error.message : "Concert setlists are temporarily unavailable." });
+      }
+      return true;
+    }
+    if (action === "album-links") {
+      await interaction.showModal(albumLinksModal());
+      return true;
+    }
+    if (action === "album-ratings" && trackerId) {
+      await interaction.deferUpdate();
+      try {
+        const session = getAlbumLookupSession(trackerId, interaction.guildId, interaction.user.id);
+        if (!session?.artist) {
+          await interaction.editReply({ content: "That album lookup has expired or its artist could not be verified. Search for the album again." });
+          return true;
+        }
+        if (!session.reviews) {
+          const reviews = await findAlbumReviews(session.title, session.artist, {
+            guildId: interaction.guildId,
+            userId: interaction.user.id,
+          });
+          saveAlbumLookupReviews(session.id, reviews);
+        }
+        const refreshed = getAlbumLookupSession(trackerId, interaction.guildId, interaction.user.id);
+        if (!refreshed?.reviews) {
+          await interaction.editReply({ content: "The album review lookup expired. Search for the album again." });
+          return true;
+        }
+        const page = Number(interaction.customId.split(":")[3] ?? "0");
+        await interaction.editReply(albumRatingsPayload(refreshed.reviews, refreshed.id,
+          Number.isSafeInteger(page) ? page : 0, "music"));
+      } catch (error) {
+        logger.warn("Music album ratings lookup failed", {
+          guildId: interaction.guildId,
+          reason: error instanceof Error ? error.message : "Unknown error",
+        });
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Album ratings are temporarily unavailable." });
+      }
+      return true;
+    }
+    if (action === "album-similar" && trackerId) {
+      await interaction.deferUpdate();
+      try {
+        const session = getAlbumLookupSession(trackerId, interaction.guildId, interaction.user.id);
+        if (!session?.artist) {
+          await interaction.editReply({ content: "That album lookup has expired or its artist could not be verified. Search for the album again." });
+          return true;
+        }
+        const similar = await this.discovery.similarMusic(session.artist, session.title);
+        const trackLines = similar.tracks.map(track =>
+          "• [" + cleanMusicText(track.title, 100) + " — " + cleanMusicText(track.artist, 100) + "](" + track.url + ")",
+        );
+        const albumLines = similar.albums.map(album =>
+          "• [" + cleanMusicText(album.title, 100) + " — " + cleanMusicText(album.artist, 100) + "](" + album.url + ")" +
+          (album.sharedTags.length ? "\n  Shared tags: " + album.sharedTags.map(tag => cleanMusicText(tag, 50)).join(", ") : ""),
+        );
+        const embed = new EmbedBuilder()
+          .setColor(EMBED_COLOURS.primary)
+          .setTitle(emoji.similar + " Similar music · " + cleanMusicText(session.title, 140))
+          .setDescription("Last.fm listening-data recommendations for **" + cleanMusicText(session.artist, 140) +
+            "**. Related albums are ranked by overlapping Last.fm tags, not an album-similarity score.")
+          .addFields(
+            { name: "Similar tracks", value: trackLines.join("\n").slice(0, 1_000) || "No similar tracks were returned.", inline: false },
+            { name: "Related albums · shared tags", value: albumLines.join("\n").slice(0, 1_000) || "No related albums were returned for this album's tags.", inline: false },
+          )
+          .setFooter({ text: "Source: Last.fm · Recommendations reflect provider data" });
+        await interaction.editReply({
+          embeds: [embed],
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            button("music:album-ratings:" + trackerId + ":0", "Ratings & critics", ButtonStyle.Secondary),
+            button("music:album-links", "Find another album", ButtonStyle.Primary),
+            button("music:home", "Music home", ButtonStyle.Secondary),
+          )],
+          allowedMentions: { parse: [] },
+        });
+      } catch (error) {
+        logger.warn("Music similarity lookup failed", {
+          guildId: interaction.guildId,
+          reason: error instanceof Error ? error.message : "Unknown error",
+        });
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Similar music is temporarily unavailable." });
       }
       return true;
     }
@@ -392,6 +475,76 @@ export class MusicCommand implements FeatureCommand {
       }
       return true;
     }
+    if (interaction.customId === "music:album-links") {
+      if (!interaction.guildId) {
+        await interaction.reply({ content: "Album discovery is available inside a server.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        const albumName = cleanMusicText(interaction.fields.getTextInputValue("album_name"), 200);
+        if (!albumName) throw new Error("Enter an album name.");
+        const uploaded = interaction.fields.getUploadedFiles("album_cover", true).first();
+        if (!uploaded) throw new Error("Upload one album cover image.");
+        const upload = {
+          name: uploaded.name,
+          contentType: uploaded.contentType ?? "application/octet-stream",
+          bytes: await downloadArchiveUpload(uploaded.url),
+        };
+        const classification = classifyArchiveUpload("album-links", upload);
+        if (classification.kind !== "image") throw new Error("Album covers must be image files.");
+        const coverBytes = await stripArchiveImageMetadata(upload.bytes, classification.contentType);
+        const coverName = "album-cover" + classification.extension;
+        const result = await findAlbumLinks(albumName, this.config, {
+          guildId: interaction.guildId,
+          userId: interaction.user.id,
+        });
+        const session = createAlbumLookupSession({
+          guildId: interaction.guildId,
+          userId: interaction.user.id,
+          title: result.title,
+          artist: result.artist,
+          links: result,
+        });
+        const embed = new EmbedBuilder()
+          .setColor(EMBED_COLOURS.primary)
+          .setTitle(cleanMusicText(result.title, 250))
+          .setImage("attachment://" + coverName)
+          .setFooter({ text: "Album links · Verified album-specific destinations" });
+        if (result.artist) embed.setDescription("Artist · " + cleanMusicText(result.artist, 250));
+        const rows = albumLinkRows(result.links);
+        rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId("music:album-ratings:" + session.id + ":0")
+            .setLabel("Ratings & critics")
+            .setEmoji(emoji.ratings)
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(!result.artist),
+          new ButtonBuilder()
+            .setCustomId("music:album-similar:" + session.id)
+            .setLabel("Similar music")
+            .setEmoji(emoji.similar)
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(!result.artist || !this.discovery.providerStatus().lastfm),
+        ));
+        await interaction.editReply({
+          content: result.links.length
+            ? "Verified " + result.links.length + " album destinations for **" + cleanMusicText(result.title, 180) + "**."
+            : "No matching album pages could be verified for **" + cleanMusicText(result.title, 180) + "**. No generic platform homepages were added.",
+          embeds: [embed],
+          files: [new AttachmentBuilder(coverBytes, { name: coverName })],
+          components: rows,
+          allowedMentions: { parse: [] },
+        });
+      } catch (error) {
+        logger.warn("Music album link lookup failed", {
+          guildId: interaction.guildId,
+          reason: error instanceof Error ? error.message : "Unknown error",
+        });
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Album links are temporarily unavailable." });
+      }
+      return true;
+    }
     if (!interaction.customId.startsWith("music:add-submit:")) return false;
     if (!this.canManage(interaction) || !interaction.guildId || !interaction.guild) {
       await interaction.reply({ content: "Manage Server permission is required to manage music trackers.", flags: MessageFlags.Ephemeral });
@@ -527,7 +680,7 @@ export class MusicCommand implements FeatureCommand {
       .setColor(EMBED_COLOURS.primary)
       .setTitle(emoji.music + " Music")
       .setDescription(
-        "Track artist releases, explore discographies, browse public charts and look up live setlists from one Music panel.",
+        "Explore albums and artists, compare ratings, find similar tracks and browse charts and live setlists from one Music panel.",
       )
       .addFields(
         { name: "Trackers", value: trackers.length + " / 25 configured\n" + active + " active", inline: true },
@@ -551,6 +704,9 @@ export class MusicCommand implements FeatureCommand {
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           button("music:explore", "Explore artists", ButtonStyle.Primary),
           button("music:charts", "Music charts", ButtonStyle.Secondary, !discoveryStatus.lastfm),
+        ),
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          button("music:album-links", "Album Links", ButtonStyle.Primary),
         ),
       ],
       allowedMentions: { parse: [] },

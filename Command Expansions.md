@@ -958,6 +958,10 @@ The existing `/music` command combines discovery and guild release tracking. It 
 - Pause, resume, test/preview and remove actions.
 - A background polling cycle that checks guild retention and feature-enabled state before sending notifications.
 - Provider error isolation so one failed source does not automatically prevent other configured sources from responding.
+- Album search from the Music home panel, using the same two-field Album Cover / Album Name modal and verified album-specific platform links as Archive.
+- A separate Ratings & Critics panel with source-specific RYM community ratings, AllMusic editorial ratings/reviews, AnyDecentMusic data where publicly retrievable, and Metacritic metascores plus individual publication scores and brief review excerpts.
+- Last.fm similar-track discovery through `track.getSimilar`; related albums are ranked by overlapping `album.getInfo` tags and `tag.getTopAlbums` results, and are explicitly labelled tag-based rather than a provider album-similarity score.
+- Album cover uploads are sanitized and attached to the ephemeral result; temporary lookup sessions are scoped to the requesting user and guild and expire after 15 minutes.
 
 The current Music implementation uses the shared libSQL database and existing provider helpers. The MusicBrainz discovery helper has a short in-process cache, a request timeout and a serialized request queue; its current queue is set slightly above one request per second.
 
@@ -1040,7 +1044,7 @@ Preserve the current per-guild tracking model:
 | Provider | Intended use | Implementation notes |
 |:--|:--|:--|
 | MusicBrainz | Artist identity, release groups, releases, labels, recordings, works and relationships | Public read access does not require an API key, but usage is limited to one request per second per application. Send a meaningful User-Agent, keep the global queue and cache results. Commercial use requires a separate licence/plan review. |
-| Last.fm | Global artist/track charts, artist top tracks and tags | API key required. Label chart scope and provider. Review current commercial/research terms before commercial deployment. Do not present global data as a server's own listening statistics. |
+| Last.fm | Global charts, similar tracks (`track.getSimilar`), album tags (`album.getInfo`) and tag-ranked related albums (`tag.getTopAlbums`) | API key required. Similar album lists are based on shared tags, not an official album-similarity endpoint. Label chart scope and provider. Review current commercial/research terms before commercial deployment. |
 | setlist.fm | Artist setlists, tour, venue, city, date and song order | Optional API key. Keep original setlist links and attribution. Verify current licence/usage terms before enabling in a commercial deployment. |
 | Spotify Web API | Artist identity, album/release metadata and outbound links where the current app mode permits | The 2026 developer-access changes affect development-mode eligibility and endpoint availability. Re-check the official migration guide and changelog before adding endpoints. Never add playback, stream ripping or downloads. |
 | YouTube Data API | Channel identity, public upload playlist and video metadata | Search is quota-sensitive. Resolve a channel once, cache its uploads playlist ID and use playlist item reads for recurring release checks. Respect the project's configured quota and never expose the API key. |
@@ -1144,6 +1148,9 @@ These sources are starting points for implementation research. Re-check the curr
 - [Open Library API](https://openlibrary.org/developers/api) — book/work/edition lookups. Its API guidance asks applications to cache responses and not use the service as a bulk/high-traffic backend.
 
 ## Music metadata and discovery
+- [Last.fm `track.getSimilar`](https://www.last.fm/api/show/track.getSimilar) — public similar-track data, API key required.
+- [Last.fm `album.getInfo`](https://www.last.fm/api/show/album.getInfo) — album metadata, tracklist and tags.
+- [Last.fm `tag.getTopAlbums`](https://www.last.fm/api/show/tag.getTopAlbums) — tag-ranked albums; this is the source for related-album tag overlap, not an official album-similarity endpoint.
 
 - [Spotify February 2026 developer-access update](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security)
 - [Spotify February 2026 migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)

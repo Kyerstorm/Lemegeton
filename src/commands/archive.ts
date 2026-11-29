@@ -28,7 +28,14 @@ import {
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { findAlbumLinks } from "../../helpers/integration/album-links.js";
-import { emoji } from "../../helpers/emoji.js";
+import { findAlbumReviews } from "../../helpers/integration/album-reviews.js";
+import { emoji, providerEmoji } from "../../helpers/emoji.js";
+import { albumRatingsPayload } from "../../helpers/media/album-presenter.js";
+import {
+  createAlbumLookupSession,
+  getAlbumLookupSession,
+  saveAlbumLookupReviews,
+} from "../../helpers/media/album-sessions.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import { homeEmbed } from "../../helpers/runtime/discord.js";
@@ -297,6 +304,7 @@ function albumLinkRows(links: Array<{ platform: string; url: string }>): ActionR
     rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
       links.slice(offset, offset + 5).map(link => new ButtonBuilder()
         .setLabel(link.platform)
+        .setEmoji(providerEmoji(link.platform))
         .setStyle(ButtonStyle.Link)
         .setURL(link.url)),
     ));
@@ -349,7 +357,7 @@ function archiveHome(): { embeds: EmbedBuilder[]; components: ActionRowBuilder<B
   const row3 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId("archive:category-index").setLabel("Category index").setEmoji(emoji.stats).setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId("archive:soundtrack-search").setLabel("Soundtrack discovery").setEmoji(emoji.soundtrack).setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId("archive:album-links").setLabel("Album Links").setEmoji(emoji.music).setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId("archive:album-links").setLabel("Album Links").setEmoji(emoji.album).setStyle(ButtonStyle.Secondary),
   );
   return { embeds: [embed], components: [row1, row2, row3] };
 }
@@ -886,6 +894,36 @@ export class ArchiveCommand implements FeatureCommand {
       case "category-index": await this.showCategoryIndex(interaction); return true;
       case "soundtrack-search": await interaction.showModal(soundtrackSearchModal()); return true;
       case "album-links": await interaction.showModal(albumLinksModal()); return true;
+      case "album-ratings": {
+        if (!value) return false;
+        await interaction.deferUpdate();
+        try {
+          const session = getAlbumLookupSession(value, interaction.guildId, interaction.user.id);
+          if (!session?.artist) {
+            await interaction.editReply({ content: "That album lookup has expired or its artist could not be verified. Search for the album again." });
+            return true;
+          }
+          if (!session.reviews) {
+            const reviews = await findAlbumReviews(session.title, session.artist, {
+              guildId: interaction.guildId,
+              userId: interaction.user.id,
+            });
+            saveAlbumLookupReviews(session.id, reviews);
+          }
+          const refreshed = getAlbumLookupSession(value, interaction.guildId, interaction.user.id);
+          if (!refreshed?.reviews) {
+            await interaction.editReply({ content: "The album review lookup expired. Search for the album again." });
+            return true;
+          }
+          const page = Number(scope ?? "0");
+          await interaction.editReply(albumRatingsPayload(refreshed.reviews, refreshed.id, Number.isSafeInteger(page) ? page : 0, "archive"));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Album ratings are temporarily unavailable.";
+          const issueHash = await createInteractionIssueLog(interaction, "/archive", error, { action: "album-ratings" });
+          await interaction.editReply({ content: issueHash ? message + "\n\n" + issueHashNotice(issueHash) : message });
+        }
+        return true;
+      }
       case "collection-feature":
         if (!value || !/^\d+$/.test(value)) return false;
         await interaction.showModal(archiveCollectionSpotlightModal(value, scope === "global" ? "global" : "server"));
@@ -1084,7 +1122,22 @@ export class ArchiveCommand implements FeatureCommand {
           .setImage("attachment://" + coverName)
           .setFooter({ text: "Album links · Verified album-specific destinations" });
         if (result.artist) embed.setDescription("Artist · " + safeDisplay(result.artist, 250));
+        const session = createAlbumLookupSession({
+          guildId: interaction.guildId,
+          userId: interaction.user.id,
+          title: result.title,
+          artist: result.artist,
+          links: result,
+        });
         const rows = albumLinkRows(result.links);
+        rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId("archive:album-ratings:" + session.id + ":0")
+            .setLabel("Ratings & critics")
+            .setEmoji(emoji.ratings)
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(!result.artist),
+        ));
         await interaction.editReply({
           content: result.links.length
             ? "Verified " + result.links.length + " album destinations for **" + safeDisplay(result.title, 200) + "**."
