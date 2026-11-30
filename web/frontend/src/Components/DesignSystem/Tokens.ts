@@ -1,0 +1,32 @@
+export const designTokens = {
+  color: {
+    background: "oklch(0.09 0 0)",
+    surface: "oklch(0.13 0 0)",
+    surfaceRaised: "oklch(0.18 0 0)",
+    surfaceHover: "oklch(0.22 0 0)",
+    border: "oklch(0.28 0 0)",
+    borderSubtle: "oklch(0.22 0 0)",
+    text: "oklch(0.97 0 0)",
+    muted: "oklch(0.68 0 0)",
+    subtle: "oklch(0.84 0 0)",
+    accent: "oklch(1 0 0)",
+    accentMuted: "oklch(0.79 0 0)",
+    success: "oklch(0.84 0.07 150)",
+    warning: "oklch(0.86 0.07 90)",
+    danger: "oklch(0.78 0.09 25)",
+  },
+  radius: { compact: "7px", control: "10px", panel: "14px", pill: "999px" },
+  spacing: { compact: "8px", control: "12px", section: "20px", page: "36px" },
+  typography: {
+    kerning: "normal",
+    bodyTracking: "0",
+    headingTracking: "-0.045em",
+    bodyLineLength: "68ch",
+    bodyLeading: 1.55,
+  },
+  interaction: {
+    minimumTarget: "44px",
+    touchTarget: "48px",
+    pressedScale: "0.97",
+  },
+} as const;
