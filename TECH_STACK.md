@@ -8,6 +8,7 @@
 | --- | ---: | ---: |
 | Python | 3,657,096 | 99.4% |
 | Batchfile | 17,137 | 0.5% |
+| TypeScript | 2,334 | 0.1% |
 | Dockerfile | 2,243 | 0.1% |
 | Shell | 899 | 0.0% |
 | Procfile | 24 | 0.0% |
