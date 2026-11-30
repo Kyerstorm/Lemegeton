@@ -60,11 +60,11 @@ The figures below are generated from repository files and are refreshed automati
 | Source code files | 172 |
 | Source lines (including blank lines) | 83,662 |
 | Non-blank source lines | 72,444 |
-| Text lines (code, docs, and configuration) | 90,234 |
-| Characters (excluding line breaks) | 4,001,615 |
+| Text lines (code, docs, and configuration) | 90,235 |
+| Characters (excluding line breaks) | 4,001,644 |
 | Text file size | 3.9 MB |
 | Source line breakdown | Python: 82,858 lines; Shell: 749 lines; JavaScript / TypeScript: 51 lines; HTML / SVG: 4 lines |
-| Last refreshed (UTC) | 2026-11-27 08:22 UTC |
+| Last refreshed (UTC) | 2026-11-30 08:23 UTC |
 <!-- REPO-STATS:END -->
 
 ## ✦ What Lemegeton does
