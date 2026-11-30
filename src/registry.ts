@@ -18,7 +18,6 @@ import {CapsuleCommand} from "./commands/capsule.js";
 import {CouncilCommand} from "./commands/council.js";
 import {ExpeditionCommand} from "./commands/expedition.js";
 import {CasebookCommand} from "./commands/casebook.js";
-import {LanguageCommand} from "./commands/language.js";
 import {HelpCommand} from "./standalone/help.js";
 import {PrivacyCommand} from "./standalone/privacy.js";
 import {FeedbackCommand} from "./standalone/feedback.js";
@@ -34,7 +33,7 @@ import {GitHubCommand} from "./standalone/github.js";
 export function createCommandRegistry(config:BotConfig):FeatureCommand[]{
  const commands:FeatureCommand[]=[
   new DiscoverCommand(config),new TimelineCommand(config),new IndustryCommand(config),new IdentifyCommand(config),new ExchangeCommand(config),new RelayCommand(),new WorkshopCommand(),new CapsuleCommand(),new CouncilCommand(),new ExpeditionCommand(config),new CasebookCommand(config),new ArchiveCommand(config),new CommunityCommand(config),
-  new PlayCommand(),new ProfileCommand(config),new CustomRoleCommand(),new SettingsCommand(config),new MusicCommand(config),new LanguageCommand(),
+  new PlayCommand(),new ProfileCommand(config),new CustomRoleCommand(),new SettingsCommand(config),new MusicCommand(config),
   new HelpCommand(),new PrivacyCommand(),new FeedbackCommand(config.botFeedbackChannelId),new LogCommand(config.botModeratorGuildId,config.adminDiscordId),new PlannedCommand(config.botModeratorGuildId),new BotModeratorsCommand(config.botModeratorGuildId,config.adminDiscordId),new TimestampCommand(),new InviteCommand(config),new ConvertLinksCommand(config),new AdminLoginCommand(config),new GitHubCommand(config),
  ];
  const names=new Set<string>();

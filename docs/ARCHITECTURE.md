@@ -25,16 +25,16 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `src/utility/database/rocksdb/` | RocksDB wrapper, native binding configuration, and C++ addon |
 | `src/utility/database/build-native.mjs` | Builds both native storage addons |
 | `src/registry.ts` | Command registration |
-| `src/commands/` | Discover, Archive, Community, Play, Profile, Custom Roles, Settings, Language, and Music |
+| `src/commands/` | Discover, Archive, Community, Play, Profile, Custom Roles, Settings, and Music |
 | `src/standalone/` | Help, privacy, feedback, and restricted operator commands |
 | `src/utility/` | Link conversion, invite, timestamps, and planned-feature utility |
 | `src/integrations/` | Message-driven AniList and social embeds |
 | `helpers/archive/` | Collections, access, curation, visibility, and moderation |
 | `helpers/community/` | Daily activities, rankings, sessions, releases, and delivery |
 | `helpers/custom-roles/` | Role lifecycle, validation, icons, picker, and storage |
-| `helpers/integration/` | Provider clients, HTTP policy, translation, and web discovery |
+| `helpers/integration/` | Provider clients, HTTP policy, and web discovery |
 | `helpers/media/` | Search, relationships, provenance, comparisons, Atlas, and storage |
-| `helpers/runtime/` | Configuration, guild retention, language, backups, and diagnostics |
+| `helpers/runtime/` | Configuration, guild retention, backups, and diagnostics |
 | `helpers/dashboard/` | Private dashboard bridge, guild permissions, Archive settings and server setup |
 | `helpers/security/` | Cryptographic utilities, consent, and security controls |
 | `web/frontend/` · `web/backend/` | Next.js dashboard and Rust/Axum control plane |
@@ -43,7 +43,7 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 ## Multi-guild boundaries
 
 - Server-owned state must be keyed by the invoking `guild_id`; shared media metadata is not shared guild configuration.
-- A guild must configure both its data-retention choice and language before normal feature commands and protected dashboard routes are available.
+- A guild must configure its data-retention choice before normal feature commands and protected dashboard routes are available.
 - Dashboard writes must re-check the authenticated Discord user, guild membership, and current server permissions. Browser-provided guild IDs and permission claims are not authority.
 - Member-data cleanup continues to follow the configured retention policy.
 - Private media objects stay private. Public generated output uses a separately configured destination.

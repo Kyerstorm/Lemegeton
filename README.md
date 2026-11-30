@@ -102,14 +102,13 @@ Lemegeton's feature commands are grouped by purpose rather than exposing every o
 | **/profile** | View profile information, manage supported provider links and access profile-related privacy controls. |
 | **/custom-role** | Create, customise and manage eligible member roles through the bot's role tools and picker. |
 | **/music** | Discover artists, discographies, releases, charts and setlists; supported deployments can configure music notifications. |
-| **/settings** | Configure server-level options and protected setup choices. |
+| **/settings** | Configure server-level options and the required data-retention choice. |
 
 A few commands deliberately remain separate:
 
 - **/help** explains the bot and its command groups.
 - **/privacy** provides the privacy and data-control entry point.
 - **/feedback** sends feedback through the diagnostic and feedback workflow.
-- **/language** completes the server's language setup. The server must also make its required data-retention choice before normal guild features unlock.
 - Restricted operator commands remain separate from the member-facing feature groups.
 
 Command availability is enforced by the bot for the current guild. Hiding a command or control in the dashboard is not treated as an authorization check.
@@ -177,7 +176,7 @@ Lemegeton separates application records from private binary objects:
 
 Guild-owned data is scoped through the invoking **guild_id** across command, helper, database, cache, dashboard and scheduled-worker paths. Shared catalogue information is distinct from private guild settings and submissions. Permission checks are repeated at the point of a protected action; a client-supplied guild ID alone is never authority.
 
-During first-time server setup, an authorised inviter or a member with Manage Server chooses the guild's retention policy and completes the language setup. Normal guild functionality remains gated until the required retention choice is recorded. If the bot later leaves a server, the selected retention policy determines whether guild data is deleted or retained.
+During first-time server setup, an authorised inviter or a member with Manage Server chooses the guild's retention policy. Normal guild functionality remains gated until that choice is recorded. If the bot later leaves a server, the selected retention policy determines whether guild data is deleted or retained.
 
 The dashboard and bot do not create separate active databases. The Rust dashboard uses the same shared Rust storage crate and **LIBSQL_PATH** as the bot. RocksDB remains the private object store. PostgreSQL and S3 are not part of the current v3 storage architecture.
 

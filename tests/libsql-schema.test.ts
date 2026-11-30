@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query, queryOne, transaction, backfillAtlasProviderIdentities } from "../src/utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query, queryOne, backfillAtlasProviderIdentities } from "../src/utility/database/libsql/database.js";
 import { applyLibSqlSchemaStatement, type DatabaseConnection } from "../src/utility/database/libsql/libsql-client.js";
 import { toLibSqlSql } from "../src/utility/database/libsql/sql.js";
 
@@ -12,6 +12,13 @@ test("libSQL initializes the v3 schema and keeps guild data isolated", async () 
   const config = { path: join(directory, "bot.db"), primaryGuildId: null };
   try {
     await initDatabase(config);
+    await query("CREATE TABLE guild_language_settings (guild_id INTEGER PRIMARY KEY, language_code TEXT NOT NULL, updated_by TEXT NOT NULL)");
+    await query("CREATE TABLE translation_cache (source_language TEXT NOT NULL, target_language TEXT NOT NULL, source_hash TEXT NOT NULL, translated_text TEXT NOT NULL, provider TEXT NOT NULL, PRIMARY KEY (source_language, target_language, source_hash))");
+    await initDatabase(config);
+    const removedLanguageTables = await query<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('guild_language_settings','translation_cache') ORDER BY name",
+    );
+    assert.deepEqual(removedLanguageTables, []);
     const tables = await query<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users','guild_retention_settings','media_assets','media_relationship_graph','media_timeline_provider_events','timeline_correction_requests','industry_directory_pins','industry_correction_requests','identify_cases','identify_candidates','identify_evidence','identify_candidate_votes','identify_case_reports','exchange_requests','exchange_candidates','relay_chains','relay_members','relay_contributions','workshop_projects','workshop_sections','workshop_revisions','time_capsules','time_capsule_contributions','council_proposals','council_amendments','council_ballots','council_votes','expeditions','expedition_stages','expedition_participants','expedition_submissions','casebook_cases','casebook_evidence','casebook_theories') ORDER BY name",
     );
@@ -42,15 +49,6 @@ test("libSQL initializes the v3 schema and keeps guild data isolated", async () 
     assert.equal(firstGuild?.discord_id, "123456789012345678");
     assert.equal(secondGuild?.discord_id, "123456789012345678");
     assert.notEqual(firstGuild?.guild_id, secondGuild?.guild_id);
-
-    await assert.rejects(transaction(async client => {
-      await client.query(
-        "INSERT INTO guild_language_settings (guild_id, language_code, updated_by) VALUES ($1,$2,$3)",
-        ["111111111111111111", "en", "123456789012345678"],
-      );
-      throw new Error("rollback-check");
-    }), /rollback-check/);
-    assert.equal(await queryOne("SELECT guild_id FROM guild_language_settings WHERE guild_id = $1", ["111111111111111111"]), null);
 
     await query(
       `INSERT INTO media_relationship_graph
