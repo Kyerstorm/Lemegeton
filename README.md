@@ -868,6 +868,7 @@ Before a public release, verify deployment configuration, database backups, bot 
 | [Custom Roles handoff](docs/HANDOFF_NOTES.md) | Setup and deployment details |
 | [VPS deployment](deploy/vps/README.md) | systemd services, Nginx, TLS, firewall, secrets handling |
 | [Environment template](.env.example) | Available variables and defaults |
+| [Design references and attribution](docs/ATTRIBUTION.md) | Credited visual, interaction, motion, and documentation references |
 
 ---
 
