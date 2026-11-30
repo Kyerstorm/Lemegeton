@@ -46,7 +46,7 @@ import { getGuildMediaRegion, setGuildMediaRegion } from "../../helpers/media/me
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import { query } from "../utility/database/libsql/database.js";
 import { openRocksDb } from "../utility/database/rocksdb/rocksdb.js";
-import { jobQueueChecks, missingChannelPermissions, providerConfigurationChecks } from "../../helpers/runtime/server-diagnostics.js";
+import { jobQueueChecks, missingChannelPermissions, providerConfigurationChecks, summarizeServerDiagnostics } from "../../helpers/runtime/server-diagnostics.js";
 import {
   canConfigureGuildLeaveAction,
   getGuildRetentionSettings,
@@ -429,7 +429,7 @@ async function retentionPanel(guildId: string): Promise<{
   const embed = new EmbedBuilder()
     .setColor(EMBED_COLOURS.primary)
     .setTitle(emoji.warning + " Server data when Lemegeton leaves")
-    .setDescription("Choose what happens to this server's stored Lemegeton data if the bot is removed. Delete permanently removes guild-owned records and uploaded assets (with failed private-object cleanup retried); Retain keeps them for a possible rejoin. Normal bot features stay locked until both this choice and the required server language are saved.")
+    .setDescription("Choose what happens to this server's stored Lemegeton data if the bot is removed. Delete permanently removes guild-owned records and uploaded assets (with failed private-object cleanup retried); Retain keeps them for a possible rejoin. Normal bot features stay locked until this choice is saved.")
     .addFields(
       { name: "Current choice", value: current },
       { name: "Who can choose", value: "The person who invited Lemegeton, or a member with Manage Server permission." },
@@ -559,6 +559,7 @@ async function serverDiagnostics(
   currentChannelId: string,
   guild: NonNullable<ChatInputCommandInteraction["guild"]>,
   config: BotConfig,
+  includeBotWideDiagnostics: boolean,
 ): Promise<EmbedBuilder> {
   let databaseHealthy = false;
   let databaseLatency: number | null = null;
@@ -625,17 +626,31 @@ async function serverDiagnostics(
         continue;
       }
       const permissions = channel.permissionsFor(botMember);
+      const isThread = channel.isThread();
+      const needsAttachments = check.name === "Archive uploads";
       const missing = missingChannelPermissions({
         viewChannel: permissions?.has(PermissionFlagsBits.ViewChannel) ?? false,
         sendMessages: permissions?.has(PermissionFlagsBits.SendMessages) ?? false,
         embedLinks: permissions?.has(PermissionFlagsBits.EmbedLinks) ?? false,
+        ...(isThread ? {
+          sendMessagesInThreads: permissions?.has(PermissionFlagsBits.SendMessagesInThreads) ?? false,
+        } : {}),
+        ...(needsAttachments ? {
+          attachFiles: permissions?.has(PermissionFlagsBits.AttachFiles) ?? false,
+        } : {}),
       });
+      const requiredPermissions = [
+        "View Channel",
+        isThread ? "Send Messages in Threads" : "Send Messages",
+        "Embed Links",
+        ...(needsAttachments ? ["Attach Files"] : []),
+      ];
       results.push({
         name: check.name,
         status: missing.length ? "Needs attention" : "Healthy",
         detail: missing.length
           ? "Missing bot permissions: " + missing.join(", ") + "."
-          : "View Channel, Send Messages and Embed Links are available.",
+          : "Required permissions are available: " + requiredPermissions.join(", ") + ".",
       });
     }
   }
@@ -683,20 +698,22 @@ async function serverDiagnostics(
     [guildId],
   ) : [];
   results.push(...jobQueueChecks(queueSnapshots));
-  const [storageProbe, liveProviders] = await Promise.all([
-    probeAssetStorage(config),
-    liveProviderChecks(config),
-  ]);
-  results.push(storageProbe, ...liveProviders);
+  const storageProbePromise: Promise<{ name: string; status: string; detail: string } | null> =
+    includeBotWideDiagnostics ? probeAssetStorage(config) : Promise.resolve(null);
+  const providerChecksPromise: Promise<Array<{ name: string; status: string; detail: string }>> =
+    includeBotWideDiagnostics ? liveProviderChecks(config) : Promise.resolve([]);
+  const [storageProbe, liveProviders] = await Promise.all([storageProbePromise, providerChecksPromise]);
+  if (storageProbe) results.push(storageProbe);
+  results.push(...liveProviders);
 
-  const healthy = results.filter(item => item.status === "Healthy").length;
-  const backlog = results.filter(item => item.status === "Backlog").length;
-  const attention = results.filter(item => item.status === "Needs attention").length;
-  const unconfigured = results.filter(item => item.status === "Not configured").length;
+  const summary = summarizeServerDiagnostics(results);
   embed.setDescription(
-    "**Healthy:** " + healthy + " · **Backlog:** " + backlog + " · **Needs attention:** " + attention +
-    (unconfigured ? " · **Not configured:** " + unconfigured : "") +
-    "\nChecks include PostgreSQL, Discord permissions, provider APIs, private storage and guild-scoped delivery queues.",
+    "**Healthy:** " + summary.healthy + " · **Backlog:** " + summary.backlog + " · **Needs attention:** " + summary.needsAttention +
+    (summary.notConfigured ? " · **Not configured:** " + summary.notConfigured : "") +
+    "\nChecks include libSQL, Discord permissions and guild-scoped delivery queues." +
+    (includeBotWideDiagnostics
+      ? " Bot-wide provider and private-storage diagnostics are included."
+      : " Bot-wide provider and private-storage diagnostics are restricted to operations moderators."),
   );
   for (const result of results) {
     embed.addFields({
@@ -713,27 +730,35 @@ async function serverDiagnostics(
     });
   }
 
-  const providerChecks = providerConfigurationChecks({
-    aniListEndpointConfigured: Boolean(config.anilistApiUrl),
-    tmdbCredentialsConfigured: Boolean(config.tmdbBearerToken),
-    googleBooksKeyConfigured: Boolean(config.googleBooksApiKey),
-    igdbCredentialsConfigured: Boolean(config.igdbClientId && config.igdbClientSecret),
-    steamKeyConfigured: Boolean(config.steamApiKey),
-    objectStorageConfigured: Boolean(config.rocksDbPath),
-  });
-  embed.addFields(
-    {
-      name: "Provider configuration",
-      value: providerChecks.map(item => (item.configured ? "Configured" : "Not configured") + " · " + item.name + " — " + item.detail).join("\n").slice(0, 1024),
+  if (includeBotWideDiagnostics) {
+    const providerChecks = providerConfigurationChecks({
+      aniListEndpointConfigured: Boolean(config.anilistApiUrl),
+      tmdbCredentialsConfigured: Boolean(config.tmdbBearerToken),
+      googleBooksKeyConfigured: Boolean(config.googleBooksApiKey),
+      igdbCredentialsConfigured: Boolean(config.igdbClientId && config.igdbClientSecret),
+      steamKeyConfigured: Boolean(config.steamApiKey),
+      objectStorageConfigured: Boolean(config.rocksDbPath),
+    });
+    embed.addFields(
+      {
+        name: "Provider configuration",
+        value: providerChecks.map(item => (item.configured ? "Configured" : "Not configured") + " · " + item.name + " — " + item.detail).join("\n").slice(0, 1024),
+        inline: false,
+      },
+      {
+        name: "Live provider probes",
+        value: liveProviders.map(item => item.status + " · " + item.name + " — " + item.detail).join("\n").slice(0, 1024),
+        inline: false,
+      },
+    );
+  } else {
+    embed.addFields({
+      name: "Bot-wide diagnostics",
+      value: "Provider configuration, live provider probes and private-storage status are restricted to configured bot moderators in the operations server.",
       inline: false,
-    },
-    {
-      name: "Live provider probes",
-      value: liveProviders.map(item => item.status + " · " + item.name + " — " + item.detail).join("\n").slice(0, 1024),
-      inline: false,
-    },
-  );
-  embed.setFooter({ text: emoji.info + " Read-only diagnostics · Provider probes are time-bounded; counts are server-scoped" });
+    });
+  }
+  embed.setFooter({ text: emoji.info + " Read-only diagnostics · Delivery counts are scoped to this server" });
   return embed;
 }
 
@@ -919,7 +944,15 @@ export class SettingsCommand implements FeatureCommand {
       await interaction.deferReply({flags:MessageFlags.Ephemeral});
       try {
         const guild = interaction.guild ?? await interaction.client.guilds.fetch(interaction.guildId);
-        const embed = await serverDiagnostics(interaction.guildId, interaction.channelId, guild, this.config);
+        const includeBotWideDiagnostics = isModeratorCommandGuild(interaction.guildId, this.config.botModeratorGuildId)
+          && await isBotModerator(interaction.user.id, this.config.adminDiscordId).catch(() => false);
+        const embed = await serverDiagnostics(
+          interaction.guildId,
+          interaction.channelId,
+          guild,
+          this.config,
+          includeBotWideDiagnostics,
+        );
         await interaction.editReply({embeds:[embed]});
       } catch (error) {
         const issueHash = await createInteractionIssueLog(interaction, "/settings", error, { action: "diagnostics" });

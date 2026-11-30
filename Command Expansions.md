@@ -153,7 +153,7 @@ Resolve media relationships using provider IDs and verified relation edges. Do n
 
 - `/timeline` is registered and provides category search, paginated selections, sequence controls, provider links and a source-correction modal.
 - Current Timeline search adapters are AniList (anime/manga/light novels), TMDB (film/TV), IGDB (games), Google Books and Open Library (books), and MusicBrainz (artists).
-- Release/publication metadata is normalized without inventing missing month or day precision. Retrieved sequence events are saved through `helpers/media/timeline-store.ts`; correction requests are stored separately and remain reviewable.
+- Release/publication metadata is normalized without inventing missing month or day precision. The timeline store validates real calendar dates, matching precision and sequence type before persistence, and rejects source URLs containing embedded credentials. Retrieved sequence events are saved through `helpers/media/timeline-store.ts`; correction requests are stored separately and remain reviewable.
 - AniList related-work edges are shown for adaptation, continuity and in-universe views. **The in-universe view is still not a true event-by-event fictional-world chronology**: provider relationship edges do not establish an in-world date and are never presented as canon chronology.
 - Timeline's Franchise Wiki search combines individually enabled MediaWiki sources, operator-allowlisted chronology references and Wikidata entity search. In Continuity mode, Wikidata P155/P156/P179 edges appear as undated relative work-order records, with a source link and an explicit warning that they do not establish an in-world date.
 - Guild members can submit date corrections with HTTPS evidence. Manage Server moderators can inspect a guild-scoped review queue, approve/reject pending suggestions and see approved annotations on the relevant provider record. Approval does not overwrite the provider's original date.
@@ -649,9 +649,11 @@ Edits should create revisions rather than silently overwrite accepted work. The 
 - `/relay` creates guild-scoped text chains with owner or automatic acceptance, a contribution limit, join/browse/view controls and owner pause/resume/cancel actions.
 - Turn ownership is enforced inside the write transaction using persisted member join order. The owner takes the first turn; subsequent turns rotate through joined members. A contribution cannot be submitted by another member while awaiting revision.
 - Owner review can accept, reject or request a revision. Rejected turns advance; revision requests keep the same turn open for the original author. Resubmission stores the prior requested version, review note and author in `relay_contribution_revisions`, and the author/owner can inspect that history.
-- The chain panel shows the next contributor. Chains, memberships, contributions and revision records are guild-scoped. Focused tests cover rotation, rejection advancement, guild isolation and revision ownership/history.
+- The chain panel shows the next contributor. Chains, memberships, contributions and revision records are guild-scoped. Manage Messages/Manage Server moderators can hide accepted, pending or revision-requested contributions with a required reason; actor and timestamp are stored, and hidden text plus its revision history are excluded from chain views and Markdown compilation. Component and modal handlers recheck moderator permissions. Focused tests cover rotation, rejection advancement, guild isolation, revision ownership/history and moderation visibility.
 
-Not implemented yet: alternate branches, invitations, community review, moderator hide/remove controls, a final compilation/export, and Archive integration. Contributions are text-only; the current model does not provide the full branching/version graph described in the proposal.
+- Completed chains can be exported on demand as a private Markdown attachment containing accepted contributions in turn order. Rejected, pending and revision-requested contributions are excluded. The export is generated from the guild-scoped chain record and does not create a duplicate Archive record.
+
+Remaining gaps: alternate branches, member invitations, community review and direct Archive publication. Contributions remain text-only; the current model does not provide the full branching/version graph described in the proposal.
 
 ---
 
@@ -706,16 +708,18 @@ After sealing, normal members must not be able to retrieve hidden contents throu
 - Delete/retain semantics cover both metadata and attached objects.
 - User-facing confirmation clearly explains who can see the capsule and when.
 
-### Current v3 implementation (2026-11-27)
+### Current v3 implementation (2026-11-30)
 
-- `/capsule` creates a guild-scoped capsule from a text channel, with title, optional reveal message, future ISO timestamp and an audience of owner, contributors or the guild.
-- Contributors can create or update one text contribution while the capsule is collecting. Only the owner can seal or cancel it; sealing closes contributions.
+- `/capsule` creates a guild-scoped capsule from a text channel, with title, optional reveal message, local date/time plus a selected IANA time zone, and an audience of owner, contributors or the guild. The resolved UTC instant and normalized time-zone identifier are stored together; nonexistent or ambiguous daylight-saving wall times are rejected.
+- Contributors can create or update one text contribution while the capsule is collecting. They can withdraw only their own contribution before sealing. Only the owner can edit the capsule title, reveal text and future schedule while collecting, seal or cancel it.
+- Owners can move an undelivered guild-audience capsule between text or announcement channels while it is collecting or sealed. The interaction validates that the target belongs to the same guild and that the bot has View Channel and Send Messages permission; the persistence helper independently rechecks owner, guild, audience and state.
 - A persistent worker claims due sealed capsules from libSQL, publishes guild-audience reveals to the stored guild channel and DMs owner/contributor audiences to their configured recipients. Successful delivery and message IDs are persisted; failed deliveries are marked for review.
 - The data helper redacts reveal messages and contribution text until the capsule is revealed, then returns contents only to the configured audience. Owner-audience capsules are excluded from other members' browse/read results and accept contributions only from their owner. Focused tests cover sealed/revealed guild access, contributor-only access, owner-only boundaries, sealing, contribution updates, cancellation and guild isolation.
-- Delivery is not exactly-once across a process crash after Discord accepts a send but before libSQL records success. Claims older than five minutes are now marked failed with an explicit unknown-delivery warning; the worker does not automatically resend them. Owners can see the failure detail and must inspect the destination before any manual recovery.
-- The finalization query is guild- and claim-token-scoped, so stale workers cannot overwrite a newer claim. Regression tests cover successful finalization and stale-claim recovery.
+- Delivery is not exactly-once across a process crash after Discord accepts a send but before libSQL records success. Claims older than five minutes are marked failed with an explicit unknown-delivery warning; the worker does not automatically resend them. Owners can reconcile a failed delivery as delivered; for guild posts, the supplied message ID must resolve to a message authored by the bot in the configured channel.
+- A failed capsule can be retried only after the owner explicitly confirms that no guild message was posted or no DM recipient received the reveal. Reconciliation and retry are guild-, owner- and status-scoped; retry is refused when a reveal message ID is already recorded. This remains a manual assertion for DM delivery, where the bot cannot inspect recipients' inboxes.
+- The finalization query is guild- and claim-token-scoped, so stale workers cannot overwrite a newer claim. Regression tests cover successful finalization, stale-claim recovery, owner edits, contributor withdrawal, destination changes, delivery reconciliation and confirmation-gated retry.
 
-Not implemented yet: attachments/RocksDB objects, a user-selectable time zone (the modal expects an ISO timestamp), editing/withdrawal controls beyond replacing one's own text, scheduled destination changes, manual reconciliation controls and safe retry controls. The current feature does not claim cryptographic secrecy.
+Remaining gap: binary attachment upload/storage through the existing RocksDB object store. The current feature does not claim cryptographic secrecy.
 
 ---
 
@@ -773,9 +777,10 @@ The public message should summarize the proposal, status, deadlines and current 
 - `/council` creates guild-scoped proposals with two to ten options, single- or multiple-choice voting, a configurable quorum and an owner-controlled lifecycle: review, deliberation, frozen and voting.
 - Members can submit amendments; only the proposal owner can accept or reject them. Voting duration is configured when voting starts, and the owner or an authorized moderator can close an active ballot.
 - Votes are persisted per guild/proposal/member. Vote validation and insert are serialized against closure, duplicate and late ballots are rejected, and voters can verify their one-time receipt without retrieving their ballot choices.
+- Proposal owners can optionally restrict voting to one verified guild role during the review phase. The chosen role is frozen when deliberation begins and checked against the member-role list included with each Discord vote interaction before a ballot is stored.
 - The background worker checks expired ballots every minute and closes them through the same locked tally path used by manual closure. Final results record the tally, quorum and pass/fail outcome. Focused tests cover lifecycle, amendments, receipt verification, automatic deadline finalization and guild isolation.
 
-Not implemented yet: ranked-choice tabulation, role-based voter eligibility, public deliberation threads, amendment merging, moderator audit notes for cancellation/reopening, and a cryptographically private ballot model. Current stored vote records retain voter IDs and ballot values; they must not be described as anonymous.
+Not implemented yet: ranked-choice tabulation, public deliberation threads, amendment merging, moderator audit notes for cancellation/reopening, and a cryptographically private ballot model. Current stored vote records retain voter IDs and ballot values; they must not be described as anonymous.
 
 ---
 
@@ -899,13 +904,13 @@ Reuse Discover's provider search and stable media IDs. Do not create a second ca
 
 ### Current v3 implementation (2026-11-27)
 
-- `/exchange` creates guild-scoped recommendation requests with natural-language descriptions, optional media category/preferences and either guild-visible or owner-only visibility. Similar open requests are suggested after creation; records are never auto-merged.
+- `/exchange` creates guild-scoped recommendation requests with natural-language descriptions, up to five normalized media categories, optional preferences and either guild-visible or owner-only visibility. Similar open requests are suggested after creation; records are never auto-merged.
 - Members can add manual HTTPS/provider-ID suggestions or search the shared Discover providers from the request panel. Provider results retain source ID, provider ID and canonical URL and require a contributor explanation before saving.
-- Request owners can shortlist recommendations, rate them as good matches or not a match, add optional candidate-specific clarifications, switch visibility while the request is open, and mark the request solved or closed.
-- The helper enforces visibility on reads and contributions. Candidate submissions are capped at 50 per request and clarification posts at 10 per author/request. A member can report a recommendation once; Manage Messages/Manage Server moderators have a guild-scoped report queue to inspect, remove a recommendation or dismiss a report.
-- Clarifications, owner feedback and reports persist across restarts. Focused tests cover multi-guild isolation, restricted visibility, owner-only rating, clarification limits, duplicate reports, similar-request suggestions and moderator removal.
+- Request owners can shortlist recommendations, rate them as good matches or not a match, add optional candidate-specific clarifications, switch visibility while the request is open, set or remove a future closing time, mark the request solved or closed, and delete their own request after a confirmation step.
+- The helper enforces visibility and closing deadlines in discovery and contribution writes. Expired requests disappear from browse and similar-request results, and late recommendation, clarification, shortlist, rating and report writes are rejected. Candidate submissions are capped at 50 per request and clarification posts at 10 per author/request. A member can report a recommendation once; Manage Messages/Manage Server moderators have a guild-scoped report queue to inspect, remove a recommendation or dismiss a report.
+- Contributors can filter browse results by the normalized category taxonomy. Owners can configure an optional ISO 8601 deadline with an explicit UTC offset; the saved UTC instant is shown in request details and browse results. Moderator review decisions, actor, timestamp and bounded free-form review notes persist together; removing a recommendation and reviewing its report happen in one database transaction. Clarifications, owner feedback and reports persist across restarts. Focused tests cover multi-guild isolation, restricted visibility, owner-only rating/deletion, category normalization/filtering, deadline expiry, clarification limits, duplicate reports, similar-request suggestions and moderator removal.
 
-Not implemented yet: multi-category requests, optional closing dates, category/filter browsing for contributors, request-owner deletion controls, report-review audit notes, and public cross-guild sharing with explicit consent and moderation.
+Remaining gap: public cross-guild sharing with explicit consent, guild-level opt-in, moderation and an auditable withdrawal path. Moderator-authored report notes are now stored with the reviewer and decision.
 
 ---
 
@@ -958,6 +963,10 @@ The existing `/music` command combines discovery and guild release tracking. It 
 - Pause, resume, test/preview and remove actions.
 - A background polling cycle that checks guild retention and feature-enabled state before sending notifications.
 - Provider error isolation so one failed source does not automatically prevent other configured sources from responding.
+- Album search from the Music home panel, using the same two-field Album Cover / Album Name modal and verified album-specific platform links as Archive.
+- A separate Ratings & Critics panel with source-specific RYM community ratings, AllMusic editorial ratings/reviews, AnyDecentMusic data where publicly retrievable, and Metacritic metascores plus individual publication scores and brief review excerpts.
+- Last.fm similar-track discovery through `track.getSimilar`; related albums are ranked by overlapping `album.getInfo` tags and `tag.getTopAlbums` results, and are explicitly labelled tag-based rather than a provider album-similarity score.
+- Album cover uploads are sanitized and attached to the ephemeral result; temporary lookup sessions are scoped to the requesting user and guild and expire after 15 minutes.
 
 The current Music implementation uses the shared libSQL database and existing provider helpers. The MusicBrainz discovery helper has a short in-process cache, a request timeout and a serialized request queue; its current queue is set slightly above one request per second.
 
@@ -1040,7 +1049,7 @@ Preserve the current per-guild tracking model:
 | Provider | Intended use | Implementation notes |
 |:--|:--|:--|
 | MusicBrainz | Artist identity, release groups, releases, labels, recordings, works and relationships | Public read access does not require an API key, but usage is limited to one request per second per application. Send a meaningful User-Agent, keep the global queue and cache results. Commercial use requires a separate licence/plan review. |
-| Last.fm | Global artist/track charts, artist top tracks and tags | API key required. Label chart scope and provider. Review current commercial/research terms before commercial deployment. Do not present global data as a server's own listening statistics. |
+| Last.fm | Global charts, similar tracks (`track.getSimilar`), album tags (`album.getInfo`) and tag-ranked related albums (`tag.getTopAlbums`) | API key required. Similar album lists are based on shared tags, not an official album-similarity endpoint. Label chart scope and provider. Review current commercial/research terms before commercial deployment. |
 | setlist.fm | Artist setlists, tour, venue, city, date and song order | Optional API key. Keep original setlist links and attribution. Verify current licence/usage terms before enabling in a commercial deployment. |
 | Spotify Web API | Artist identity, album/release metadata and outbound links where the current app mode permits | The 2026 developer-access changes affect development-mode eligibility and endpoint availability. Re-check the official migration guide and changelog before adding endpoints. Never add playback, stream ripping or downloads. |
 | YouTube Data API | Channel identity, public upload playlist and video metadata | Search is quota-sensitive. Resolve a channel once, cache its uploads playlist ID and use playlist item reads for recurring release checks. Respect the project's configured quota and never expose the API key. |
@@ -1073,32 +1082,46 @@ A provider's presence in the table does not mean every endpoint is configured, a
 - Original setlist attribution and link.
 - Clean disabled/unavailable behavior without an API key.
 
-### Phase D — Tracker reliability and controls (partially implemented)
+### Phase D — Tracker reliability and controls (implemented; verified in v3 source)
 
-Implemented baseline: per-guild tracker limits, initial seeding without back-catalogue announcements, namespaced duplicate detection, bounded seen IDs, pause/resume/test/remove controls, a background polling cycle, feature/retention checks and provider error isolation.
+The tracker workflow now includes:
 
-Remaining work:
-- Release-type filters and configurable notification modes.
-- Provider health and last-successful-check information per tracker.
-- Optional role mention configuration with guild membership and permission checks.
-- Bounded retry and exponential/backoff behavior for transient failures and rate limits.
-- Avoid synchronized provider bursts across many guilds.
-- Keep tracker writes, destination channels and notification records guild-scoped and auditable.
+- Per-guild tracker limits, transactional creation, guild-scoped reads/updates/deletes, initial provider seeding without back-catalogue announcements, provider-namespaced duplicate detection, and bounded seen-ID history.
+- Manage Server controls for pause, resume, test, removal, and settings. Component handlers re-check the permission and load the tracker with the interaction's guild ID before changing it.
+- Configurable release-type filters for albums, EPs, singles, compilations, tracks and videos. Stored values are normalized, deduplicated and constrained to the supported release taxonomy; an empty selection is rejected.
+- Individual or combined-digest delivery. The digest includes only validated provider links and a bounded set of releases.
+- Optional mentions for no target, the tracker creator, or a server role. Role selection is revalidated against the current guild; the @everyone role, managed roles and non-mentionable roles are rejected. Discord allowed-mentions is restricted to the explicitly selected user or role.
+- Provider-level health, last successful check, last error code, consecutive failures and next retry time, alongside overall last-check and next-poll information in tracker details.
+- Bounded exponential retry delays with a six-hour cap, rate-limit classification, provider cooldown handling, and deterministic jitter derived from guild/tracker/provider identity so polling does not synchronize across servers or restart into a new random schedule.
+- Retry schedule persistence after an unexpected tracker-cycle failure. One provider's failure does not stop independent provider checks or other guild trackers.
+- Auditable settings changes and guild-scoped state writes. Initial tracker creation now initializes every required persisted field.
+
+Focused tests cover release-type normalization, provider-state parsing, retry bounds, deterministic jitter and cooldown scheduling. The Music scheduler no longer joins the removed `guild_language_settings` table; the shared guild retention gate remains in place.
 
 ### Phase E — Public discovery access (implemented for existing panels)
 
-- Read-only Explore, Discography, Charts and Live interactions are available to normal guild members; tracker-management controls remain permission-gated. Release Radar is a separate unfinished phase.
+- Read-only Explore, Discography, Charts, Live and artist-scoped Release Radar interactions are available to normal guild members; tracker-management controls remain permission-gated. Cross-provider Release Radar remains unfinished.
 - Keep tracker creation, removal, destination changes, role mentions and other guild-wide mutations behind Manage Server or the project's appropriate existing permission helper.
 - Recheck permission in every button, select and modal action. A user must not gain tracker-management access through a message created by an administrator.
 - Preserve the dashboard feature enable/disable behavior for the Music command.
 
-### Phase F — Release Radar (planned)
+### Phase F — Release Radar (partially implemented)
 
-- Build a recent-release view using the same normalized provider records as Discography and Trackers.
-- Add supported media filters and artist search.
-- Add date precision, region and provider attribution.
-- Include future release entries only when the provider has a verifiable date/announcement.
-- Cache public metadata and paginate rather than repeatedly querying providers during component navigation.
+Implemented MusicBrainz artist scope:
+
+- Artist-scoped release-group search for first-release dates in the current and previous calendar year.
+- Album, EP and single filters, with the unfiltered view available.
+- Provider date precision is retained (year, year-month or full day); future month/day records are omitted.
+- Results are sorted locally by provider first-release date, cached through the shared MusicBrainz request cache/throttle and paged locally in groups of ten.
+- Read-only navigation from the existing artist profile; no tracker mutation or personal listening data.
+
+Remaining work:
+
+- Additional provider catalogues and a cross-provider artist identity resolution path.
+- Cross-catalogue and all-artist discovery views, with clear source attribution and deduplication.
+- Region/platform filters only where the provider supplies those fields.
+- Future release announcements only when the provider supplies a verifiable announcement and date; a partial date is not an exact release date.
+- Explicit result-count/continuation handling beyond MusicBrainz's 100-result search page and reconciliation when providers disagree.
 
 ### Phase G — Community connection (planned)
 
@@ -1136,6 +1159,7 @@ These sources are starting points for implementation research. Re-check the curr
 - [TMDB API FAQ and attribution](https://developer.themoviedb.org/docs/faq) — required attribution and branding guidance.
 - [AniList GraphQL documentation](https://docs.anilist.co/guide/graphql/) — anime/manga, studio and relation queries.
 - [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) — artists, release groups, releases, labels and relationships.
+- [MusicBrainz Release Group search](https://musicbrainz.org/doc/MusicBrainz_API/Search/ReleaseGroupSearch) — artist identifiers, first-release dates and primary release types used by the artist-scoped Release Radar.
 - [MusicBrainz rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) — one-request-per-second application limit and User-Agent requirements.
 - [Wikidata Query Service API](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/API) — cross-domain structured-data queries. Check the current v2 migration endpoints and query limits before implementation.
 - [Wikidata data access guidance](https://www.wikidata.org/wiki/Help:Data_access) — when the query service is appropriate and when it is not.
@@ -1144,6 +1168,9 @@ These sources are starting points for implementation research. Re-check the curr
 - [Open Library API](https://openlibrary.org/developers/api) — book/work/edition lookups. Its API guidance asks applications to cache responses and not use the service as a bulk/high-traffic backend.
 
 ## Music metadata and discovery
+- [Last.fm `track.getSimilar`](https://www.last.fm/api/show/track.getSimilar) — public similar-track data, API key required.
+- [Last.fm `album.getInfo`](https://www.last.fm/api/show/album.getInfo) — album metadata, tracklist and tags.
+- [Last.fm `tag.getTopAlbums`](https://www.last.fm/api/show/tag.getTopAlbums) — tag-ranked albums; this is the source for related-album tag overlap, not an official album-similarity endpoint.
 
 - [Spotify February 2026 developer-access update](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security)
 - [Spotify February 2026 migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)

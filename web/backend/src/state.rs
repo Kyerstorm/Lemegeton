@@ -35,7 +35,7 @@ pub struct DashboardGuild {
     pub invite_url: Option<String>,
 }
 #[derive(Clone)]
-pub struct OAuthState { pub expires_at: u64, pub browser_nonce: String }
+pub struct OAuthState { pub expires_at: u64, pub browser_nonce: String, pub code_verifier: String }
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<AppConfig>,

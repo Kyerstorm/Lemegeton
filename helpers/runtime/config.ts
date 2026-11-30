@@ -2,27 +2,14 @@ export interface DatabaseConfig {
  path: string;
  primaryGuildId: string | null;
 }
-export interface TranslationConfig {
- madladUrl:string|null;
- madladApiKey?:string;
- deeplUrl:string|null;
- deeplApiKey?:string;
- googleTranslateApiKey?:string;
- nllbUrl:string|null;
- nllbApiKey?:string;
- nllbNonCommercialUseConfirmed:boolean;
- libreTranslateUrl:string|null;
- libreTranslateApiKey?:string;
- timeoutMs:number;
-}
 export interface BotConfig {
  discordToken:string; applicationId:string; anilistApiUrl:string; anilistTimeoutMs:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
- database:DatabaseConfig; rocksDbPath:string; backupDirectory:string; translation:TranslationConfig; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
+ database:DatabaseConfig; rocksDbPath:string; backupDirectory:string; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
  customRolePickerEnabled:boolean; customRolePickerHost:string; customRolePickerPort:number;
  customRolesReconcileMinutes:number; customRolesMassArchiveThreshold:number; customRolePickerIdleTtl:number; customRolePickerMaxTtl:number; customRolesPublicUrl:string;
  customRolesTrustProxy:boolean; customRoleIconSourceMaxBytes:number; customRolesDebugPreviewEnhancedColors:boolean; customRolesDebugPreviewRoleIcons:boolean;
  tmdbBearerToken?:string; googleBooksApiKey?:string; igdbClientId?:string; igdbClientSecret?:string;
- steamApiKey?:string; spotifyClientId?:string; spotifyClientSecret?:string; youtubeApiKey?:string; soundcloudClientId?:string; soundcloudClientSecret?:string; lastFmApiKey?:string; setlistFmApiKey?:string; setlistFmNonCommercialConfirmed:boolean;
+ steamApiKey?:string; spotifyClientId?:string; spotifyClientSecret?:string; youtubeApiKey?:string; soundcloudClientId?:string; soundcloudClientSecret?:string; lastFmApiKey?:string; lastFmNonCommercialConfirmed:boolean; setlistFmApiKey?:string; setlistFmNonCommercialConfirmed:boolean;
  myAnimeListClientId?:string; traktClientId?:string; tvdbApiKey?:string; tvdbSubscriberPin?:string; tvdbAccessEnabled:boolean; hardcoverApiToken?:string; comicVineApiKey?:string; comicVineNonCommercialConfirmed:boolean; redditClientId?:string; redditClientSecret?:string; redditApiAccessConfirmed:boolean; tvMazeAttributionConfirmed:boolean; comicBookHeraldRssNonCommercialConfirmed:boolean; mediaWikiEnabledSources:string[]; mediaSourceScrapeAllowlist:string[];
  musicPollIntervalMinutes:number; archiveUploadMaxBytes:number; logLevel:"debug"|"info"|"warn"|"error"; botModeratorGuildId:string|null; githubRepository:string; githubBranch:string; githubToken:string|null; githubPollIntervalMinutes:number; githubUpdateChannelId:string|null; expeditionAnswerSecret:string|null; casebookSolutionSecret:string|null;
 }
@@ -44,34 +31,6 @@ function databaseConfig(env:NodeJS.ProcessEnv):DatabaseConfig {
  const primaryGuildId=env.GUILD_ID?.trim()||env.PRIMARY_GUILD_ID?.trim()||null;
  if(primaryGuildId && !/^\d{17,20}$/.test(primaryGuildId))throw new Error("GUILD_ID / PRIMARY_GUILD_ID must be a valid Discord server ID.");
  return {path,primaryGuildId};
-}
-function optionalTranslationEndpoint(env:NodeJS.ProcessEnv,key:string):string|null{
- const value=env[key]?.trim();
- if(!value)return null;
- let parsed:URL;
- try{parsed=new URL(value);}catch{throw new Error(key+" must be a valid URL.");}
- const hostname=parsed.hostname.replace(/^\[|\]$/g,"").toLowerCase();
- const loopback=hostname==="localhost"||hostname==="127.0.0.1"||hostname==="::1";
- if(parsed.protocol!=="https:"&&!(parsed.protocol==="http:"&&loopback))throw new Error(key+" must use HTTPS (HTTP is allowed only for loopback development endpoints).");
- if(parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error(key+" must not contain credentials, query parameters or fragments.");
- return parsed.toString();
-}
-function translationConfig(env:NodeJS.ProcessEnv):TranslationConfig{
- const madladUrl=optionalTranslationEndpoint(env,"MADLAD_TRANSLATION_URL");
- const deeplUrl=optionalTranslationEndpoint(env,"DEEPL_TRANSLATION_URL");
- const nllbUrl=optionalTranslationEndpoint(env,"NLLB_TRANSLATION_URL");
- const libreTranslateUrl=optionalTranslationEndpoint(env,"LIBRETRANSLATE_URL");
- const nllbConfirmed=booleanValue(env.NLLB_NONCOMMERCIAL_USE_CONFIRMED,"NLLB_NONCOMMERCIAL_USE_CONFIRMED",false);
- const production=env.ENVIRONMENT?.trim().toLowerCase()==="production"||env.NODE_ENV?.trim().toLowerCase()==="production";
- return {
-  madladUrl,...(env.MADLAD_TRANSLATION_TOKEN?.trim()?{madladApiKey:env.MADLAD_TRANSLATION_TOKEN.trim()}:{}),
-  deeplUrl,...(env.DEEPL_API_KEY?.trim()?{deeplApiKey:env.DEEPL_API_KEY.trim()}:{}),
-  ...(env.GOOGLE_TRANSLATE_API_KEY?.trim()?{googleTranslateApiKey:env.GOOGLE_TRANSLATE_API_KEY.trim()}:{}),
-  nllbUrl,...(env.NLLB_TRANSLATION_TOKEN?.trim()?{nllbApiKey:env.NLLB_TRANSLATION_TOKEN.trim()}:{}),
-  nllbNonCommercialUseConfirmed:nllbConfirmed&&!production,
-  libreTranslateUrl,...(env.LIBRETRANSLATE_API_KEY?.trim()?{libreTranslateApiKey:env.LIBRETRANSLATE_API_KEY.trim()}:{}),
-  timeoutMs:Math.min(positive(env.TRANSLATION_TIMEOUT_MS,5000,"TRANSLATION_TIMEOUT_MS"),15000),
- };
 }
 export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const discordToken=required(env,"DISCORD_TOKEN");const applicationId=env.DISCORD_CLIENT_ID?.trim()||env.CLIENT_ID?.trim()||required(env,"BOT_ID");
@@ -96,7 +55,6 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const database=databaseConfig(env);
  const rocksDbPath=env.ROCKSDB_PATH?.trim()||"./data/objects";
  const backupDirectory=env.BACKUP_DIRECTORY?.trim()||"./data/backups";
- const translation=translationConfig(env);
  const dashboardBridgeSecret=env.DASHBOARD_BRIDGE_SECRET?.trim()??"";
  const dashboardBridgeHostRaw=env.DASHBOARD_BRIDGE_HOST?.trim()||"127.0.0.1";
  const dashboardBridgeHost=dashboardBridgeHostRaw==="[::1]"?"::1":dashboardBridgeHostRaw;
@@ -147,6 +105,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const soundcloudClientId=env.SOUNDCLOUD_CLIENT_ID?.trim()||undefined;
  const soundcloudClientSecret=env.SOUNDCLOUD_CLIENT_SECRET?.trim()||undefined;
  const lastFmApiKey=env.LASTFM_API_KEY?.trim()||undefined;
+ const lastFmNonCommercialConfirmed=booleanValue(env.LASTFM_NONCOMMERCIAL_CONFIRMED,"LASTFM_NONCOMMERCIAL_CONFIRMED",false);
  const setlistFmApiKey=env.SETLISTFM_API_KEY?.trim()||undefined;
  const setlistFmNonCommercialConfirmed=booleanValue(env.SETLISTFM_NONCOMMERCIAL_CONFIRMED,"SETLISTFM_NONCOMMERCIAL_CONFIRMED",false);
  const tvdbApiKey=env.TVDB_API_KEY?.trim()||undefined;
@@ -172,14 +131,14 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const myAnimeListClientId=env.MAL_CLIENT_ID?.trim()||undefined;
  const traktClientId=env.TRAKT_CLIENT_ID?.trim()||undefined;
  const musicPollIntervalMinutes=positive(env.MUSIC_POLL_INTERVAL_MINUTES,10,"MUSIC_POLL_INTERVAL_MINUTES");
- return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,backupDirectory,translation,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
+ return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,backupDirectory,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
  ...(env.TMDB_BEARER_TOKEN?.trim()?{tmdbBearerToken:env.TMDB_BEARER_TOKEN.trim()}:{}),
  ...(env.GOOGLE_BOOKS_API_KEY?.trim()?{googleBooksApiKey:env.GOOGLE_BOOKS_API_KEY.trim()}:{}),
  ...(env.IGDB_CLIENT_ID?.trim()?{igdbClientId:env.IGDB_CLIENT_ID.trim()}:{}),
  ...(env.IGDB_CLIENT_SECRET?.trim()?{igdbClientSecret:env.IGDB_CLIENT_SECRET.trim()}:{}),
  ...(env.STEAM_API_KEY?.trim()?{steamApiKey:env.STEAM_API_KEY.trim()}:{}),
  ...(spotifyClientId?{spotifyClientId}:{}),...(spotifyClientSecret?{spotifyClientSecret}:{}),
- ...(youtubeApiKey?{youtubeApiKey}:{}),...(soundcloudClientId?{soundcloudClientId}:{}),...(soundcloudClientSecret?{soundcloudClientSecret}:{}),...(lastFmApiKey?{lastFmApiKey}:{}),...(setlistFmApiKey?{setlistFmApiKey}:{}),setlistFmNonCommercialConfirmed,
+ ...(youtubeApiKey?{youtubeApiKey}:{}),...(soundcloudClientId?{soundcloudClientId}:{}),...(soundcloudClientSecret?{soundcloudClientSecret}:{}),...(lastFmApiKey?{lastFmApiKey}:{}),lastFmNonCommercialConfirmed,...(setlistFmApiKey?{setlistFmApiKey}:{}),setlistFmNonCommercialConfirmed,
  ...(myAnimeListClientId?{myAnimeListClientId}:{}),...(traktClientId?{traktClientId}:{}),
  ...(tvdbApiKey?{tvdbApiKey}:{}),...(tvdbSubscriberPin?{tvdbSubscriberPin}:{}),tvdbAccessEnabled,
  ...(hardcoverApiToken?{hardcoverApiToken}:{}),...(comicVineApiKey?{comicVineApiKey}:{}),comicVineNonCommercialConfirmed,

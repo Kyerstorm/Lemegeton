@@ -64,6 +64,7 @@ describe("dialog keyboard behaviour", () => {
 
     render(<DialogHarness />);
     const trigger = screen.getByRole("button", { name: "Open dialog" });
+    trigger.focus();
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole("dialog", { name: "Unsaved changes" });

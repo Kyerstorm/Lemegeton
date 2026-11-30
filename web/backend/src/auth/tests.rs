@@ -1,9 +1,23 @@
 use super::*;
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static POLICY_ACCEPTANCE_WRITES: AtomicUsize = AtomicUsize::new(0);
-    async fn mock_discord_token() -> Json<Value> {
+    static PKCE_VERIFIER_RECEIVED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+    #[test]
+    fn pkce_s256_matches_the_rfc_7636_test_vector() {
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(
+            pkce_code_challenge(verifier),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    async fn mock_discord_token(
+        axum::extract::Form(form): axum::extract::Form<HashMap<String, String>>,
+    ) -> Json<Value> {
+        *PKCE_VERIFIER_RECEIVED.lock().unwrap() = form.get("code_verifier").cloned();
         Json(json!({"access_token":"mock-access-token","refresh_token":"mock-refresh-token","expires_in":3600}))
     }
 
@@ -65,6 +79,7 @@ use super::*;
     async fn oauth_callback_lists_manageable_servers_and_records_policy_acceptance() {
         use axum::http::header;
         POLICY_ACCEPTANCE_WRITES.store(0, Ordering::SeqCst);
+        *PKCE_VERIFIER_RECEIVED.lock().unwrap() = None;
         let (mock_url, server) = mock_discord_server().await;
         let config = crate::state::AppConfig {
             client_id: "555555555555555555".to_string(),
@@ -98,6 +113,13 @@ use super::*;
         assert_eq!(authorize_url.query_pairs().find(|(key, _)| key == "redirect_uri").unwrap().1, "http://localhost:8080/oauth/callback");
         assert_eq!(authorize_url.query_pairs().find(|(key, _)| key == "response_type").unwrap().1, "code");
         assert_eq!(authorize_url.query_pairs().find(|(key, _)| key == "scope").unwrap().1, "identify guilds");
+        assert_eq!(
+            authorize_url.query_pairs().find(|(key, _)| key == "code_challenge_method").unwrap().1,
+            "S256"
+        );
+        let code_challenge = authorize_url.query_pairs()
+            .find(|(key, _)| key == "code_challenge").unwrap().1.to_string();
+        assert_eq!(code_challenge.len(), 43);
         let oauth_state = authorize_url.query_pairs()
             .find(|(key, _)| key == "state").unwrap().1.to_string();
         assert_eq!(oauth_state.len(), 64);
@@ -114,6 +136,10 @@ use super::*;
         })).await;
         assert_eq!(callback.status(), StatusCode::SEE_OTHER);
         assert_eq!(callback.headers().get(header::LOCATION).unwrap(), "/");
+        let received_verifier = PKCE_VERIFIER_RECEIVED.lock().unwrap().clone()
+            .expect("Discord token exchange must include the PKCE verifier");
+        assert_eq!(pkce_code_challenge(&received_verifier), code_challenge);
+        assert!(valid_pkce_verifier(&received_verifier));
         assert_eq!(POLICY_ACCEPTANCE_WRITES.load(Ordering::SeqCst), 1);
         let session_cookie = callback.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap()
             .split(';').next().unwrap();
@@ -167,6 +193,31 @@ use super::*;
             owner_ids: HashSet::new(), session_db_path: crate::store::temporary_database_path(), legacy_session_db_path: None, trusted_proxy_ips: HashSet::new(),
         })
     }
+    #[test]
+    fn oauth_terminal_errors_clear_current_and_legacy_state_cookies() {
+        let mut state = test_state();
+        state.config.secure_cookie = true;
+        let response = clear_oauth_state_cookie(
+            ApiError::new(StatusCode::BAD_REQUEST, "Invalid callback.").into_response(),
+            &state,
+        );
+        let cookies = response.headers().get_all(header::SET_COOKIE).iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect::<Vec<_>>();
+
+        assert!(cookies.iter().any(|cookie| {
+            cookie.starts_with("__Host-lemegeton_oauth_state=;")
+                && cookie.contains("Max-Age=0")
+                && cookie.contains("Secure")
+        }));
+        assert!(cookies.iter().any(|cookie| {
+            cookie.starts_with("lemegeton_oauth_state=;")
+                && cookie.contains("Path=/oauth/callback")
+                && cookie.contains("Max-Age=0")
+                && cookie.contains("Secure")
+        }));
+    }
+
     #[tokio::test]
     async fn oauth_start_is_disabled_when_credentials_are_missing() {
         let mut headers = HeaderMap::new();
@@ -191,6 +242,7 @@ use super::*;
         state.store.insert_oauth_state("state-token", &OAuthState {
             expires_at: now_secs() + 600,
             browser_nonce: "browser-A".to_string(),
+            code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
         }, now_secs(), 5_000).await.unwrap();
 
         let mut headers = HeaderMap::new();
@@ -208,6 +260,7 @@ use super::*;
         state.store.insert_oauth_state("state-token", &OAuthState {
             expires_at: now_secs() + 600,
             browser_nonce: "browser-A".to_string(),
+            code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
         }, now_secs(), 5_000).await.unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, HeaderValue::from_static("lemegeton_oauth_state=browser-B"));
@@ -224,6 +277,7 @@ use super::*;
         state.store.insert_oauth_state("state-token", &OAuthState {
             expires_at: now_secs() + 600,
             browser_nonce: "browser-A".to_string(),
+            code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
         }, now_secs(), 5_000).await.unwrap();
         let response = oauth_callback(State(state), HeaderMap::new(), Query(OAuthCallback {
             code: Some("authorization-code".to_string()), state: Some("state-token".to_string()), error: None,

@@ -40,7 +40,8 @@ impl DashboardStore {
                     CREATE TABLE IF NOT EXISTS dashboard_oauth_states (
                         state_token TEXT PRIMARY KEY,
                         browser_nonce TEXT NOT NULL,
-                        expires_at INTEGER NOT NULL
+                        expires_at INTEGER NOT NULL,
+                        code_verifier TEXT NOT NULL DEFAULT ''
                     );
                     CREATE INDEX IF NOT EXISTS dashboard_oauth_states_expiry_idx
                         ON dashboard_oauth_states (expires_at);
@@ -65,6 +66,17 @@ impl DashboardStore {
                         migrated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );"
                 ).await?;
+
+                // Existing dashboard databases predate PKCE and need an additive migration.
+                let oauth_columns = database.query("PRAGMA table_info(dashboard_oauth_states)", Vec::new()).await?;
+                let has_code_verifier = oauth_columns.rows.iter().any(|row| {
+                    row.get("name").and_then(JsonValue::as_str) == Some("code_verifier")
+                });
+                if !has_code_verifier {
+                    database.execute_batch(
+                        "ALTER TABLE dashboard_oauth_states ADD COLUMN code_verifier TEXT NOT NULL DEFAULT ''"
+                    ).await?;
+                }
 
                 if let Some(old_path) = legacy_path.filter(|candidate| Path::new(candidate).is_file()) {
                     migrate_legacy_database(&database, &old_path).await?;

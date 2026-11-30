@@ -22,6 +22,10 @@ export interface RelayContribution {
   status: "pending" | "accepted" | "rejected" | "revision_requested";
   created_at: string;
   review_note: string | null;
+  is_hidden: number;
+  hidden_by: string | null;
+  hidden_at: string | null;
+  hide_note: string | null;
 }
 export interface RelayContributionRevision {
   id: string;
@@ -85,7 +89,7 @@ export async function getRelayChain(guildId:string,chainId:string):Promise<Relay
   const [members,contributions,revisions]=await Promise.all([
     query<{ user_id: string; joined_at: string }>("SELECT user_id::text,joined_at FROM relay_members WHERE chain_id=$1 AND guild_id=$2 ORDER BY rowid ASC LIMIT 100",[chainId,guildId]),
     query<RelayContribution>(
-      "SELECT id::text,turn_number,author_id::text,parent_contribution_id::text,content,status,created_at,review_note FROM relay_contributions WHERE chain_id=$1 AND guild_id=$2 ORDER BY turn_number ASC LIMIT 100",
+      "SELECT id::text,turn_number,author_id::text,parent_contribution_id::text,content,status,created_at,review_note,is_hidden,hidden_by::text,hidden_at,hide_note FROM relay_contributions WHERE chain_id=$1 AND guild_id=$2 ORDER BY turn_number ASC LIMIT 100",
       [chainId,guildId],
     ),
     query<RelayContributionRevision>(
@@ -222,6 +226,22 @@ export async function reviewRelayContribution(input:{
   });
 }
 
+export async function hideRelayContribution(input:{
+  guildId:string;chainId:string;contributionId:string;moderatorId:string;note:string;
+}):Promise<void>{
+  const note=cleanText(input.note,500);
+  if(!note)throw new Error("Provide a moderation reason before hiding the contribution.");
+  const updated=await queryOne<{id:string}>(
+    `UPDATE relay_contributions
+     SET is_hidden=1,hidden_by=$1,hidden_at=CURRENT_TIMESTAMP,hide_note=$2
+     WHERE id=$3 AND chain_id=$4 AND guild_id=$5 AND is_hidden=0
+       AND status IN ('accepted','pending','revision_requested')
+     RETURNING id::text AS id`,
+    [input.moderatorId,note,input.contributionId,input.chainId,input.guildId],
+  );
+  if(!updated)throw new Error("That contribution is unavailable, already hidden or not eligible for moderation.");
+}
+
 export async function setRelayChainStatus(input:{
   guildId:string;chainId:string;actorId:string;status:"paused"|"open"|"cancelled";
 }):Promise<void>{
@@ -234,4 +254,34 @@ export async function setRelayChainStatus(input:{
   if(input.status==="paused"&&row.status!=="open")throw new Error("Only an open chain can be paused.");
   if(input.status==="cancelled"&&!["open","paused","draft"].includes(row.status))throw new Error("That chain cannot be cancelled.");
   await query("UPDATE relay_chains SET status=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND guild_id=$3",[input.status,input.chainId,input.guildId]);
+}
+
+export function formatRelayCompilation(details: RelayDetails): string {
+  if (details.chain.status !== "completed") {
+    throw new Error("Only completed Relay chains can be compiled.");
+  }
+
+  const accepted = [...details.contributions]
+    .filter(contribution => contribution.status === "accepted" && contribution.is_hidden === 0)
+    .sort((left, right) => left.turn_number - right.turn_number);
+  const premise = details.chain.premise.replace(/\r\n?/g, "\n");
+
+  return [
+    "# " + details.chain.title,
+    "",
+    ...premise.split("\n").map(line => "> " + line),
+    "",
+    "- Status: Completed",
+    "- Accepted contributions: " + accepted.length,
+    "",
+    ...(accepted.length
+      ? accepted.flatMap(contribution => [
+        "## Turn " + contribution.turn_number,
+        "Contributor: <@" + contribution.author_id + ">",
+        "",
+        contribution.content,
+        "",
+      ])
+      : ["No contributions were accepted.", ""]),
+  ].join("\n").trimEnd() + "\n";
 }

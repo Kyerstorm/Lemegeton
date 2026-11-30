@@ -30,11 +30,12 @@ impl DashboardStore {
             return Ok(false);
         }
         transaction.query(
-            "INSERT INTO dashboard_oauth_states (state_token,browser_nonce,expires_at) VALUES (?1,?2,?3)",
+            "INSERT INTO dashboard_oauth_states (state_token,browser_nonce,expires_at,code_verifier) VALUES (?1,?2,?3,?4)",
             vec![
                 text(state_token),
                 text(state.browser_nonce.clone()),
                 integer(super::as_sqlite_integer(state.expires_at)),
+                text(state.code_verifier.clone()),
             ],
         ).await?;
         transaction.commit().await?;
@@ -49,7 +50,7 @@ impl DashboardStore {
         crate::touch_bla_shield(shield_seed);
         let transaction = self.database.begin().await?;
         let saved = transaction.query(
-            "SELECT browser_nonce, expires_at FROM dashboard_oauth_states WHERE state_token = ?1",
+            "SELECT browser_nonce, expires_at, code_verifier FROM dashboard_oauth_states WHERE state_token = ?1",
             vec![text(state_token)],
         ).await?;
         transaction.query(
@@ -63,6 +64,7 @@ impl DashboardStore {
         Ok(Some(OAuthState {
             expires_at,
             browser_nonce: string_field(row, "browser_nonce")?,
+            code_verifier: string_field(row, "code_verifier")?,
         }))
     }
 

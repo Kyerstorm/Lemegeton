@@ -4,6 +4,7 @@ import {
   missingChannelPermissions,
   providerConfigurationChecks,
   jobQueueChecks,
+  summarizeServerDiagnostics,
 } from "../helpers/runtime/server-diagnostics.js";
 
 test("channel diagnostics reports missing permissions in stable order", () => {
@@ -12,6 +13,24 @@ test("channel diagnostics reports missing permissions in stable order", () => {
     sendMessages: true,
     embedLinks: false,
   }), ["View Channel", "Embed Links"]);
+});
+
+test("channel diagnostics checks thread sending and archive upload permissions only when required", () => {
+  assert.deepEqual(missingChannelPermissions({
+    viewChannel: true,
+    sendMessages: false,
+    sendMessagesInThreads: false,
+    embedLinks: true,
+    attachFiles: false,
+  }), ["Send Messages in Threads", "Attach Files"]);
+
+  assert.deepEqual(missingChannelPermissions({
+    viewChannel: true,
+    sendMessages: false,
+    sendMessagesInThreads: true,
+    embedLinks: true,
+    attachFiles: true,
+  }), []);
 });
 
 test("provider diagnostics distinguishes configured integrations from missing optional setup", () => {
@@ -58,4 +77,30 @@ test("scheduled delivery diagnostics distinguish healthy, due and failed queues"
     { name: "Media follow", status: "Needs attention", detail: "0 due · 1 failed · 0 expired claims." },
     { name: "Automation", status: "Needs attention", detail: "0 due · 0 failed · 2 expired claims." },
   ]);
+});
+
+test("scheduled delivery diagnostics mark invalid counters for attention", () => {
+  assert.deepEqual(jobQueueChecks([
+    { name: "Invalid counters", due_count: Number.POSITIVE_INFINITY, failed_count: Number.NaN, stale_count: -3 },
+    { name: "Fractional counters", due_count: 2.9, failed_count: 0, stale_count: 0 },
+  ]), [
+    { name: "Invalid counters", status: "Needs attention", detail: "0 due · 0 failed · 0 expired claims. Invalid queue counter values were reported." },
+    { name: "Fractional counters", status: "Needs attention", detail: "0 due · 0 failed · 0 expired claims. Invalid queue counter values were reported." },
+  ]);
+});
+
+test("server diagnostic summary counts the supported statuses", () => {
+  assert.deepEqual(summarizeServerDiagnostics([
+    { status: "Healthy" },
+    { status: "Healthy" },
+    { status: "Backlog" },
+    { status: "Needs attention" },
+    { status: "Not configured" },
+    { status: "Unknown" },
+  ]), {
+    healthy: 2,
+    backlog: 1,
+    needsAttention: 1,
+    notConfigured: 1,
+  });
 });

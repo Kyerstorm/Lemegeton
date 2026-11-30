@@ -3,7 +3,7 @@ import { Icon } from "../Icons";
 import { LogoTraceLoader } from "../UI/LogoTraceLoader";
 
 export function ReceiptThankYou({ onContinue }: { onContinue: () => void }) {
-  const dialogRef = useDialogFocus(true, ".thank-you-footer button", onContinue);
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, ".thank-you-footer button", onContinue);
 
   return (
     <div

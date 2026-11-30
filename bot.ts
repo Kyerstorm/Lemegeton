@@ -5,7 +5,6 @@ import {createServer, type Server} from "node:http";
 import {timingSafeEqual} from "node:crypto";
 import {findAtlasGraph,normalizeAtlasCategory,safeAtlasUrl,recordAtlasRelationship} from "./helpers/integration/atlas.js";
 import {loadConfig} from "./helpers/runtime/config.js";
-import {configureTranslation,translateGuildUiText} from "./helpers/integration/translation.js";
 import {stopBotasaurusWorker} from "./helpers/integration/botasaurus-bridge.js";
 import {stopFirecrawlWorker} from "./helpers/integration/firecrawl-bridge.js";
 import {configureLogger,logger} from "./helpers/runtime/logger.js";
@@ -27,7 +26,6 @@ import {createCommandRegistry} from "./src/registry.js";
 import {isFeatureEnabled,isFeatureName} from "./helpers/runtime/settings.js";
 import {initCommandAccessSchema,isCommandAccessAllowed} from "./helpers/runtime/command-access.js";
 import {deleteGuildData,ensureGuildRetentionSettings,getGuildRetentionSettings,isGuildRetentionConfigured,isGuildSetupComplete,recordGuildInviter,retryDepartedGuildDeletions} from "./helpers/runtime/guild-retention.js";
-import {isGuildLanguageConfigured} from "./helpers/runtime/languages.js";
 import {homeEmbed} from "./helpers/runtime/discord.js";
 import {handleConsentButton,initUserConsentSchema,requireCurrentConsent} from "./helpers/security/terms-consent.js";
 import {safeInteractionErrorMessage} from "./helpers/commands/command-errors.js";
@@ -45,7 +43,7 @@ import {closeRocksDb} from "./src/utility/database/rocksdb/rocksdb.js";
 import {configureMediaStorage,processArchiveAssetCleanup} from "./helpers/media/media-storage.js";
 import {configureCustomRoleIconSourceLimit} from "./helpers/custom-roles/custom-role-images.js";
 
-const config=loadConfig();configureLogger(config.logLevel);configureTranslation(config.translation);configureMediaStorage(config);configureCustomRoleIconSourceLimit(config.customRoleIconSourceMaxBytes);configureArchiveAccess(config.archiveGlobalModeratorIds);
+const config=loadConfig();configureLogger(config.logLevel);configureMediaStorage(config);configureCustomRoleIconSourceLimit(config.customRoleIconSourceMaxBytes);configureArchiveAccess(config.archiveGlobalModeratorIds);
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 const aniListEmbedClient=new AniListClient(config.anilistApiUrl,config.anilistTimeoutMs);
 const socialEmbedSteamClient=new SteamClient(config.steamApiKey);
@@ -197,7 +195,6 @@ function interactionLoadingActivity(interaction:Interaction):string{
   "custom-role":"Checking role permissions…",
   settings:"Fetching server settings…",
   music:"Fetching artist and release data…",
-  language:"Saving server language…",
   help:"Preparing the command guide…",
   privacy:"Loading privacy details…",
   feedback:"Saving your feedback…",
@@ -310,37 +307,30 @@ async function routeInteraction(interaction:Interaction):Promise<void>{
   }
   if(!await requireCurrentConsent(interaction))return;
   if(isFeatureName(accessCommand)&&!await isFeatureEnabled(interaction.guildId,accessCommand)){
-   const message=await translateGuildUiText(interaction.guildId,"This feature is currently disabled by this server’s settings.");
+   const message="This feature is currently disabled by this server’s settings.";
    if(interaction.isAutocomplete()){await interaction.respond([]);return;}
    if(interaction.isRepliable())await interaction.reply({content:message,flags:MessageFlags.Ephemeral});
    return;
   }
   const retentionConfigured=await isGuildRetentionConfigured(interaction.guildId);
-  const languageConfigured=await isGuildLanguageConfigured(interaction.guildId);
-  if(!retentionConfigured||!languageConfigured){
+  if(!retentionConfigured){
    const retentionCommand=interaction.isChatInputCommand()&&interaction.commandName==="settings"&&(interaction.options.getString("action")??"retention")==="retention";
    const retentionButton=interaction.isButton()&&/^settings:retention:(delete|retain)$/.test(interaction.customId);
-   const languageCommand=interaction.isChatInputCommand()&&interaction.commandName==="language";
-   const languageAutocomplete=interaction.isAutocomplete()&&interaction.commandName==="language";
-   if(!retentionCommand&&!retentionButton&&!languageCommand&&!languageAutocomplete){
+   if(!retentionCommand&&!retentionButton){
     if(interaction.isAutocomplete()){await interaction.respond([]);return;}
-    const missing:string[]=[];
-    if(!retentionConfigured)missing.push("Choose what happens to this server's data when Lemegeton leaves with /settings action:retention.");
-    if(!languageConfigured)missing.push("Choose this server's language with /language.");
     if(interaction.isRepliable()){
      await interaction.deferReply({flags:MessageFlags.Ephemeral});
-     const setupMessage=await translateGuildUiText(interaction.guildId,"Lemegeton is locked until this server completes its required setup:\n\n"+missing.join("\n")+"\n\nOnly the person who invited Lemegeton or a member with Manage Server permission can complete these settings.");
-     await interaction.editReply({content:setupMessage});
+     await interaction.editReply({content:"Lemegeton is locked until this server completes its required setup:\n\nChoose what happens to this server's data when Lemegeton leaves with /settings action:retention.\n\nOnly the person who invited Lemegeton or a member with Manage Server permission can complete this setting."});
     }
     return;
    }
   }
   if(interaction.isButton()&&Boolean((interaction.component as {disabled?:boolean}).disabled)){
-   if(!interaction.replied&&!interaction.deferred){await interaction.deferReply({flags:MessageFlags.Ephemeral});await interaction.editReply({content:await translateGuildUiText(interaction.guildId,"This control is disabled and cannot be used.")});}
+   if(!interaction.replied&&!interaction.deferred){await interaction.deferReply({flags:MessageFlags.Ephemeral});await interaction.editReply({content:"This control is disabled and cannot be used."});}
    return;
   }
   if(interaction.isAutocomplete()){const command=commandByName.get(interaction.commandName);if(command?.handleAutocomplete){await command.handleAutocomplete(interaction);}else{await interaction.respond([]);}return;}
-  if(interaction.isChatInputCommand()){const command=commandByName.get(interaction.commandName);if(!command){await interaction.deferReply({flags:MessageFlags.Ephemeral});await interaction.editReply({content:await translateGuildUiText(interaction.guildId,"That feature command is not available.")});return;}if(commandOpensModal(interaction))await command.execute(interaction);else await withFakeLoading(interaction,interactionLoadingActivity(interaction),"reply",current=>command.execute(current));return;}
+  if(interaction.isChatInputCommand()){const command=commandByName.get(interaction.commandName);if(!command){await interaction.deferReply({flags:MessageFlags.Ephemeral});await interaction.editReply({content:"That feature command is not available."});return;}if(commandOpensModal(interaction))await command.execute(interaction);else await withFakeLoading(interaction,interactionLoadingActivity(interaction),"reply",current=>command.execute(current));return;}
   if(!interaction.isButton()&&!interaction.isStringSelectMenu()&&!interaction.isRoleSelectMenu()&&!interaction.isChannelSelectMenu()&&!interaction.isModalSubmit())return;
   const prefix=interaction.customId.split(":",1)[0]??"";const command=commandByName.get(prefix);if(!command)return;
   const invoke=async(current:Interaction):Promise<boolean>=>{
@@ -358,7 +348,7 @@ async function routeInteraction(interaction:Interaction):Promise<void>{
     ?await invoke(interaction)
     :await withFakeLoading(interaction,activity,loadingMode,invoke);
   if(!handled){
-   const message=await translateGuildUiText(interaction.guildId,"This control is no longer available. Reopen the feature command and try again.");
+   const message="This control is no longer available. Reopen the feature command and try again.";
    if(interaction.isMessageComponent()&&interaction.deferred&&updateDeferredInteractions.has(interaction)){
     await interaction.followUp({content:message,flags:MessageFlags.Ephemeral});
    }else if(interaction.deferred||interaction.replied)await interaction.editReply({content:message,embeds:[],components:[]});

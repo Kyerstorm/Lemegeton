@@ -1351,6 +1351,8 @@ jobs:
             assert.equal(location.searchParams.get(key), value, "Incorrect OAuth " + key);
           }
           assert.match(location.searchParams.get("state") ?? "", /^[A-Za-z0-9]{64}$/);
+          assert.equal(location.searchParams.get("code_challenge_method"), "S256");
+          assert.match(location.searchParams.get("code_challenge") ?? "", /^[A-Za-z0-9_-]{43}$/);
           NODE
           grep -Eiq '^set-cookie: lemegeton_oauth_state=.*HttpOnly.*SameSite=Lax.*Secure' "$RUNNER_TEMP/oauth.headers"
       - name: Record this job for the final CI gate

@@ -16,6 +16,7 @@ export interface TimeCapsule {
   title: string;
   description: string;
   release_at: string;
+  time_zone: string;
   audience: CapsuleAudience;
   status: CapsuleStatus;
   delivery_error: string | null;
@@ -60,6 +61,76 @@ function parseFutureDate(value: string): string {
   return date.toISOString();
 }
 
+function normalizeTimeZone(value: string): string {
+  const timeZone = value.trim();
+  if (!timeZone) throw new Error("Choose an IANA time zone, for example Europe/Copenhagen.");
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone }).resolvedOptions().timeZone;
+  } catch {
+    throw new Error("Choose a valid IANA time zone, for example Europe/Copenhagen.");
+  }
+}
+
+export function zonedDateTimeToIso(value: string, timeZoneInput: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) throw new Error("Use a local date and time in YYYY-MM-DD HH:mm format.");
+  const [, yearText, monthText, dayText, hourText, minuteText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const wallTime = Date.UTC(year, month - 1, day, hour, minute);
+  const wallDate = new Date(wallTime);
+  if (year < 100 || wallDate.getUTCFullYear() !== year || wallDate.getUTCMonth() !== month - 1
+    || wallDate.getUTCDate() !== day || wallDate.getUTCHours() !== hour || wallDate.getUTCMinutes() !== minute) {
+    throw new Error("Choose a real calendar date and time.");
+  }
+
+  const timeZone = normalizeTimeZone(timeZoneInput);
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const readParts = (instant: number): number[] => {
+    const parts = formatter.formatToParts(new Date(instant));
+    const valueFor = (type: Intl.DateTimeFormatPartTypes): number =>
+      Number(parts.find(part => part.type === type)?.value ?? NaN);
+    return [
+      valueFor("year"),
+      valueFor("month"),
+      valueFor("day"),
+      valueFor("hour"),
+      valueFor("minute"),
+    ];
+  };
+  const expected = [year, month, day, hour, minute];
+  const offsets = new Set<number>();
+  for (let hours = -36; hours <= 36; hours += 3) {
+    const instant = wallTime + hours * 3_600_000;
+    const [localYear, localMonth, localDay, localHour, localMinute] = readParts(instant);
+    const localAsUtc = Date.UTC(localYear!, localMonth! - 1, localDay!, localHour!, localMinute!);
+    offsets.add(localAsUtc - instant);
+  }
+
+  const matches = [...offsets]
+    .map(offset => wallTime - offset)
+    .filter(instant => readParts(instant).every((part, index) => part === expected[index]));
+  const uniqueMatches = [...new Set(matches)];
+  if (uniqueMatches.length === 0) {
+    throw new Error("That local time does not exist in " + timeZone + " because of a daylight-saving transition.");
+  }
+  if (uniqueMatches.length > 1) {
+    throw new Error("That local time occurs twice in " + timeZone + " because of a daylight-saving transition. Choose a different time.");
+  }
+  return new Date(uniqueMatches[0]!).toISOString();
+}
+
 export async function createTimeCapsule(input: {
   guildId: string;
   ownerId: string;
@@ -67,6 +138,7 @@ export async function createTimeCapsule(input: {
   title: string;
   description?: string;
   releaseAt: string;
+  timeZone?: string;
   audience?: CapsuleAudience;
 }): Promise<string> {
   if (!USER_ID_PATTERN.test(input.guildId) || !USER_ID_PATTERN.test(input.ownerId) || !USER_ID_PATTERN.test(input.channelId)) {
@@ -74,23 +146,35 @@ export async function createTimeCapsule(input: {
   }
   const title = requiredText(input.title, 180, "Capsule title");
   const description = cleanText(input.description, 800);
-  const releaseAt = parseFutureDate(input.releaseAt);
+  const timeZone = normalizeTimeZone(input.timeZone ?? "UTC");
+  const releaseAt = parseFutureDate(input.timeZone
+    ? zonedDateTimeToIso(input.releaseAt, timeZone)
+    : input.releaseAt);
   const audience = input.audience ?? "guild";
   if (!["owner", "contributors", "guild"].includes(audience)) throw new Error("Choose a valid capsule audience.");
-  const row = await queryOne<{ id: string }>(
-    `INSERT INTO time_capsules (guild_id,owner_id,channel_id,title,description,release_at,audience)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text AS id`,
-    [input.guildId,input.ownerId,input.channelId,title,description,releaseAt,audience],
-  );
-  if (!row) throw new Error("The time capsule could not be created.");
-  return row.id;
+  return transaction(async client => {
+    const created = await client.query<{ id: string }>(
+      `INSERT INTO time_capsules (guild_id,owner_id,channel_id,title,description,release_at,audience)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text AS id`,
+      [input.guildId,input.ownerId,input.channelId,title,description,releaseAt,audience],
+    );
+    const id = created.rows[0]?.id;
+    if (!id) throw new Error("The time capsule could not be created.");
+    await client.query(
+      "INSERT INTO time_capsule_time_zones (capsule_id,guild_id,time_zone) VALUES ($1,$2,$3)",
+      [id,input.guildId,timeZone],
+    );
+    return id;
+  });
 }
 
 export async function listTimeCapsules(guildId: string, limit = 15, viewerId?: string): Promise<Array<{
-  id: string; owner_id: string; title: string; release_at: string; audience: CapsuleAudience; status: CapsuleStatus; contribution_count: number;
+  id: string; owner_id: string; title: string; release_at: string; time_zone: string; audience: CapsuleAudience; status: CapsuleStatus; contribution_count: number;
 }>> {
   return query(
-    `SELECT c.id::text,c.owner_id::text,c.title,c.release_at,c.audience,c.status,
+    `SELECT c.id::text,c.owner_id::text,c.title,c.release_at,
+      COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=c.id AND z.guild_id=c.guild_id),'UTC') AS time_zone,
+      c.audience,c.status,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
      FROM time_capsules c WHERE c.guild_id=$1 AND c.status IN ('collecting','sealed')
        AND (c.audience<>'owner' OR c.owner_id=$3)
@@ -112,7 +196,9 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
           (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN c.description
         ELSE ''
       END AS description,
-      c.release_at,c.audience,c.status,
+      c.release_at,
+      COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=c.id AND z.guild_id=c.guild_id),'UTC') AS time_zone,
+      c.audience,c.status,
       CASE WHEN c.owner_id=$3 THEN c.delivery_error ELSE NULL END AS delivery_error,
       c.created_at,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
@@ -153,6 +239,121 @@ export async function contributeToTimeCapsule(input: {
   );
   if (!row) throw new Error("That capsule is not accepting contributions.");
   return true;
+}
+
+export async function updateTimeCapsuleDetails(input: {
+  guildId: string; capsuleId: string; ownerId: string; title: string; description?: string;
+  releaseAt: string; timeZone: string;
+}): Promise<void> {
+  const title = requiredText(input.title, 180, "Capsule title");
+  const description = cleanText(input.description, 800);
+  const timeZone = normalizeTimeZone(input.timeZone);
+  const releaseAt = parseFutureDate(zonedDateTimeToIso(input.releaseAt, timeZone));
+  await transaction(async client => {
+    const result = await client.query(
+      "SELECT owner_id::text,status FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    const capsule = result.rows[0] as { owner_id: string; status: string } | undefined;
+    if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can edit it.");
+    if (capsule.status !== "collecting") throw new Error("Capsule details can only be edited while it is collecting.");
+    await client.query(
+      "UPDATE time_capsules SET title=$1,description=$2,release_at=$3 WHERE id=$4 AND guild_id=$5 AND status='collecting'",
+      [title,description,releaseAt,input.capsuleId,input.guildId],
+    );
+    await client.query(
+      "INSERT INTO time_capsule_time_zones (capsule_id,guild_id,time_zone) VALUES ($1,$2,$3) " +
+      "ON CONFLICT (capsule_id,guild_id) DO UPDATE SET time_zone=excluded.time_zone",
+      [input.capsuleId,input.guildId,timeZone],
+    );
+  });
+}
+
+export async function withdrawTimeCapsuleContribution(input: {
+  guildId: string; capsuleId: string; contributorId: string;
+}): Promise<boolean> {
+  const rows = await query(
+    `DELETE FROM time_capsule_contributions
+     WHERE capsule_id=$1 AND guild_id=$2 AND contributor_id=$3
+       AND EXISTS (
+         SELECT 1 FROM time_capsules c
+         WHERE c.id=$1 AND c.guild_id=$2 AND c.status='collecting'
+       )
+     RETURNING id`,
+    [input.capsuleId,input.guildId,input.contributorId],
+  );
+  return rows.length > 0;
+}
+
+export async function moveTimeCapsuleDestination(input: {
+  guildId: string; capsuleId: string; ownerId: string; channelId: string;
+}): Promise<void> {
+  if (!USER_ID_PATTERN.test(input.channelId)) throw new Error("Enter a valid Discord channel ID.");
+  await transaction(async client => {
+    const result = await client.query(
+      "SELECT owner_id::text,status,audience FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    const capsule = result.rows[0] as { owner_id: string; status: string; audience: string } | undefined;
+    if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can change its destination.");
+    if (capsule.audience !== "guild") throw new Error("Only guild-audience capsules have a destination channel.");
+    if (!["collecting","sealed"].includes(capsule.status)) throw new Error("The destination can only change before delivery begins.");
+    await client.query(
+      "UPDATE time_capsules SET channel_id=$1 WHERE id=$2 AND guild_id=$3 AND status IN ('collecting','sealed')",
+      [input.channelId,input.capsuleId,input.guildId],
+    );
+  });
+}
+
+export async function markFailedTimeCapsuleDelivered(input: {
+  guildId: string; capsuleId: string; ownerId: string; confirmation: string; messageId?: string;
+}): Promise<boolean> {
+  return transaction(async client => {
+    const result = await client.query(
+      "SELECT owner_id::text,status,audience FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    const capsule = result.rows[0] as { owner_id: string; status: string; audience: string } | undefined;
+    if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can reconcile delivery.");
+    if (capsule.status !== "failed") throw new Error("Only a failed delivery can be reconciled.");
+    if (input.confirmation.trim() !== "DELIVERED") throw new Error("Type DELIVERED to confirm that the reveal was sent.");
+    if (capsule.audience === "guild" && !USER_ID_PATTERN.test(input.messageId ?? "")) {
+      throw new Error("Provide the Discord message ID of the reveal in the configured channel.");
+    }
+    const updated = await client.query(
+      "UPDATE time_capsules SET status='revealed',revealed_message_id=$1,revealed_at=CURRENT_TIMESTAMP," +
+      "delivery_error=NULL,claim_token=NULL,claimed_at=NULL WHERE id=$2 AND guild_id=$3 AND owner_id=$4 AND status='failed' RETURNING id",
+      [input.messageId ?? null,input.capsuleId,input.guildId,input.ownerId],
+    );
+    return updated.rowCount > 0;
+  });
+}
+
+export async function retryFailedTimeCapsule(input: {
+  guildId: string; capsuleId: string; ownerId: string; confirmation: string;
+}): Promise<boolean> {
+  return transaction(async client => {
+    const result = await client.query(
+      "SELECT owner_id::text,status,audience,revealed_message_id::text FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    const capsule = result.rows[0] as {
+      owner_id: string; status: string; audience: string; revealed_message_id: string | null;
+    } | undefined;
+    if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can retry delivery.");
+    if (capsule.status !== "failed") throw new Error("Only a failed delivery can be retried.");
+    if (capsule.revealed_message_id) throw new Error("A recorded reveal message already exists; do not retry it.");
+    const expected = capsule.audience === "guild" ? "NO MESSAGE WAS POSTED" : "NO RECIPIENT RECEIVED IT";
+    if (input.confirmation.trim() !== expected) {
+      throw new Error("Delivery is never retried automatically. Confirm the destination was checked by typing: " + expected);
+    }
+    const updated = await client.query(
+      "UPDATE time_capsules SET status='sealed',delivery_error=NULL,claim_token=NULL,claimed_at=NULL " +
+      "WHERE id=$1 AND guild_id=$2 AND owner_id=$3 AND status='failed' AND revealed_message_id IS NULL RETURNING id",
+      [input.capsuleId,input.guildId,input.ownerId],
+    );
+    return updated.rowCount > 0;
+  });
 }
 
 export async function sealTimeCapsule(input: {

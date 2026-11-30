@@ -118,15 +118,7 @@ These guidelines define the user-facing interaction and UI/UX standards for ever
 
 Three.js and WebGPU/WebGL own the decorative visual-rendering layer and complex GPU-driven graphics. React, semantic HTML and CSS continue to own text, forms, navigation, layout, focus, selection, responsive behavior and accessible interaction. Do not render ordinary controls or text into a canvas merely to avoid CSS; doing so removes native semantics, keyboard behavior, selection and assistive-technology access.
 
-## 7. Localization
-
-- Translate static bot UI copy using the guild's configured language service. Keep English as the reliable fallback when translation is unavailable or malformed.
-- Do not translate user-submitted content, provider titles, author/creator names, URLs, identifiers, ISBNs, platform names or source evidence unless an integration explicitly supplies a localized field.
-- Preserve placeholders, Markdown, URLs, Discord mentions, IDs, code blocks and number/date meaning when translating.
-- Do not use a translation result to alter permissions, command names, option values, database keys or provider facts.
-- Keep the language selection server-wide and permission-gated. Only members with Manage Server may use /language; the command remains registered and permanently protected from dashboard disabling.
-
-## 8. Errors, diagnostics and privacy
+## 7. Errors, diagnostics and privacy
 
 - Return a short, actionable, user-safe error. When an issue reference exists, include it and direct the user to /feedback.
 - Never expose credentials, tokens, environment values, SQL statements, internal bridge secrets, stack traces or raw provider payloads in Discord or the dashboard.
@@ -135,7 +127,7 @@ Three.js and WebGPU/WebGL own the decorative visual-rendering layer and complex 
 - Explain the scope and consequence before collecting consent or performing retention/deletion actions. Keep account unlinking and privacy controls understandable and reversible where possible.
 - Do not show private Archive assets, unpublished community submissions or cross-guild data in graph nodes, previews, images, exports or deep links.
 
-## 9. Media provenance and uncertainty
+## 8. Media provenance and uncertainty
 
 - Keep provider facts, provider recommendations, locally calculated similarities and community-submitted relationships visibly distinct.
 - Preserve provider name, stable identifier, source URL and relevant source timestamp where available. When a provider does not expose a field, label it unavailable rather than guessing.
@@ -143,7 +135,7 @@ Three.js and WebGPU/WebGL own the decorative visual-rendering layer and complex 
 - Mark approximate, estimated or inferred fields. Never present them as provider-confirmed facts.
 - Re-check visibility for every graph traversal hop, image fetch, export and community reference—not just the selected root node.
 
-## 10. UX acceptance checklist
+## 9. UX acceptance checklist
 
 A changed interaction is ready only when applicable checks pass:
 

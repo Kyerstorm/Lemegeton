@@ -8,6 +8,7 @@
 <p>
   <a href="docs/README.md">DOCUMENTATION</a> ·
   <a href="docs/ARCHITECTURE.md">ARCHITECTURE</a> ·
+  <a href="docs/ATTRIBUTION.md">DESIGN CREDITS</a> ·
   <a href="web/README.md">DASHBOARD</a> ·
   <a href="docs/legal/PRIVACY_POLICY.md">PRIVACY</a> ·
   <a href="docs/legal/TERMS_OF_SERVICE.md">TERMS</a> ·
@@ -51,8 +52,8 @@
   <p>
     <img src="https://img.shields.io/badge/libSQL-Database-111111?style=flat-square" alt="libSQL">
     <img src="https://img.shields.io/badge/RocksDB-Object_Storage-111111?style=flat-square" alt="RocksDB">
-    <a href="docs/LICENSE">
-      <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License">
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-Apache--2.0-111111?style=flat-square" alt="Apache License 2.0">
     </a>
   </p>
 </div>
@@ -102,14 +103,13 @@ Lemegeton's feature commands are grouped by purpose rather than exposing every o
 | **/profile** | View profile information, manage supported provider links and access profile-related privacy controls. |
 | **/custom-role** | Create, customise and manage eligible member roles through the bot's role tools and picker. |
 | **/music** | Discover artists, discographies, releases, charts and setlists; supported deployments can configure music notifications. |
-| **/settings** | Configure server-level options and protected setup choices. |
+| **/settings** | Configure server-level options and the required data-retention choice. |
 
 A few commands deliberately remain separate:
 
 - **/help** explains the bot and its command groups.
 - **/privacy** provides the privacy and data-control entry point.
 - **/feedback** sends feedback through the diagnostic and feedback workflow.
-- **/language** completes the server's language setup. The server must also make its required data-retention choice before normal guild features unlock.
 - Restricted operator commands remain separate from the member-facing feature groups.
 
 Command availability is enforced by the bot for the current guild. Hiding a command or control in the dashboard is not treated as an authorization check.
@@ -177,7 +177,7 @@ Lemegeton separates application records from private binary objects:
 
 Guild-owned data is scoped through the invoking **guild_id** across command, helper, database, cache, dashboard and scheduled-worker paths. Shared catalogue information is distinct from private guild settings and submissions. Permission checks are repeated at the point of a protected action; a client-supplied guild ID alone is never authority.
 
-During first-time server setup, an authorised inviter or a member with Manage Server chooses the guild's retention policy and completes the language setup. Normal guild functionality remains gated until the required retention choice is recorded. If the bot later leaves a server, the selected retention policy determines whether guild data is deleted or retained.
+During first-time server setup, an authorised inviter or a member with Manage Server chooses the guild's retention policy. Normal guild functionality remains gated until that choice is recorded. If the bot later leaves a server, the selected retention policy determines whether guild data is deleted or retained.
 
 The dashboard and bot do not create separate active databases. The Rust dashboard uses the same shared Rust storage crate and **LIBSQL_PATH** as the bot. RocksDB remains the private object store. PostgreSQL and S3 are not part of the current v3 storage architecture.
 
@@ -339,6 +339,14 @@ Tests use isolated local storage where appropriate. CI does not replace live acc
 
 Contributors should read [AGENTS.md](AGENTS.md), [Contributing](CONTRIBUTING.md) and the [CI guide](docs/CI.md) before making changes.
 
+## LICENSING AND ATTRIBUTION
+
+Original Lemegeton source code is licensed under the [Apache License, Version 2.0](LICENSE). The accompanying [NOTICE](NOTICE) records project attribution and must be preserved as required by Section 4(d) when redistributing covered source code or derivative works.
+
+Apache-2.0 requires preservation of applicable copyright, licence and NOTICE material; it does not impose a separate requirement to add a README credit. A downstream project may additionally identify Lemegeton and link to [the original repository](https://github.com/Kyerstorm/Lemegeton) as a clear attribution practice.
+
+Third-party dependencies, fonts, icons, media, trademarks, provider data and user submissions are not relicensed by the project licence. Their original terms continue to apply; consult [the third-party licence register](docs/legal/OPEN_SOURCE_LICENSES.md).
+
 ## PRIVACY, TERMS AND POLICIES
 
 These documents describe the project's current policy set. Hosted operators must still provide deployment-specific contact details, configure their providers and retention practices, and verify their own legal and operational responsibilities.
@@ -373,7 +381,7 @@ Lemegeton does not sell personal data. The privacy notice explains that informat
 | [CI and Verification](docs/CI.md) | Automated checks and live acceptance. |
 | [Issue Reference Format](docs/ISSUE_REFERENCE_FORMAT.md) | Diagnostic issue-reference contract. |
 | [Contributing](CONTRIBUTING.md) | Development setup and change expectations. |
-| [MIT Licence](docs/LICENSE) | Project source-code licence. |
+| [Apache License 2.0](LICENSE) | Project source-code licence. |
 
 <div align="center">
   <a href="https://github.com/Kyerstorm/Lemegeton"><img src="https://img.shields.io/github/stars/Kyerstorm/Lemegeton?style=flat-square&label=stars&color=111111" alt="GitHub stars" /></a>

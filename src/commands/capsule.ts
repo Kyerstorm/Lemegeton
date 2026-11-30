@@ -1,6 +1,6 @@
 import {
-  ActionRowBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,ModalBuilder,
-  SlashCommandBuilder,StringSelectMenuBuilder,TextInputBuilder,TextInputStyle,
+  ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,EmbedBuilder,MessageFlags,ModalBuilder,
+  PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,TextInputBuilder,TextInputStyle,
   type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
@@ -8,19 +8,29 @@ import type {FeatureCommand} from "../../helpers/commands/command.js";
 import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
 import {
   cancelTimeCapsule,contributeToTimeCapsule,createTimeCapsule,getTimeCapsule,
-  listTimeCapsules,sealTimeCapsule,
+  listTimeCapsules,markFailedTimeCapsuleDelivered,moveTimeCapsuleDestination,
+  retryFailedTimeCapsule,sealTimeCapsule,updateTimeCapsuleDetails,
+  withdrawTimeCapsuleContribution,
 } from "../../helpers/community/time-capsules.js";
 
-function capsuleModal(customId:string,title:string,fields:Array<{id:string;label:string;paragraph?:boolean;required?:boolean;max?:number}>):ModalBuilder{
+function capsuleModal(customId:string,title:string,fields:Array<{id:string;label:string;paragraph?:boolean;required?:boolean;max?:number;value?:string}>):ModalBuilder{
   const result=new ModalBuilder().setCustomId(customId).setTitle(title.slice(0,45));
   for(const field of fields.slice(0,5)){
-    result.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder().setCustomId(field.id).setLabel(field.label.slice(0,45))
-        .setStyle(field.paragraph?TextInputStyle.Paragraph:TextInputStyle.Short)
-        .setMaxLength(field.max??200).setRequired(field.required??false).setPlaceholder("Optional"),
-    ));
+    const input=new TextInputBuilder().setCustomId(field.id).setLabel(field.label.slice(0,45))
+      .setStyle(field.paragraph?TextInputStyle.Paragraph:TextInputStyle.Short)
+      .setMaxLength(field.max??200).setRequired(field.required??false).setPlaceholder("Optional");
+    if(field.value)input.setValue(field.value);
+    result.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input));
   }
   return result;
+}
+
+function localDateTime(value:string,timeZone:string):string{
+  const parts=new Intl.DateTimeFormat("en-GB",{
+    timeZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+  }).formatToParts(new Date(value));
+  const part=(type:Intl.DateTimeFormatPartTypes)=>parts.find(item=>item.type===type)?.value??"";
+  return part("year")+"-"+part("month")+"-"+part("day")+" "+part("hour")+":"+part("minute");
 }
 
 function formatDate(value:string):string{
@@ -52,7 +62,8 @@ export class CapsuleCommand implements FeatureCommand{
       await interaction.showModal(capsuleModal("capsule:create-submit:"+interaction.channelId,"Create a time capsule",[
         {id:"title",label:"Capsule title",required:true,max:180},
         {id:"description",label:"Message for the reveal",paragraph:true,max:800},
-        {id:"release",label:"Release time (ISO, e.g. 2027-01-05T12:30Z)",required:true,max:30},
+        {id:"release",label:"Local release time (YYYY-MM-DD HH:mm)",required:true,max:16},
+        {id:"timezone",label:"IANA time zone (e.g. Europe/Copenhagen)",required:true,max:50},
         {id:"audience",label:"Audience: guild, contributors or owner",max:20},
       ]));
       return true;
@@ -68,6 +79,56 @@ export class CapsuleCommand implements FeatureCommand{
       if(item.capsule.status!=="collecting"){await interaction.reply({content:"This capsule is sealed and no longer accepts contributions.",flags:MessageFlags.Ephemeral});return true;}
       await interaction.showModal(capsuleModal("capsule:contribute-submit:"+capsuleId,"Add your capsule contribution",[
         {id:"content",label:"Your message",required:true,paragraph:true,max:2_500},
+      ]));
+      return true;
+    }
+    if(action==="edit"){
+      if(item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="collecting"){
+        await interaction.reply({content:"Only the owner can edit a collecting capsule.",flags:MessageFlags.Ephemeral});return true;
+      }
+      await interaction.showModal(capsuleModal("capsule:edit-submit:"+capsuleId,"Edit time capsule",[
+        {id:"title",label:"Capsule title",required:true,max:180,value:item.capsule.title},
+        {id:"description",label:"Message for the reveal",paragraph:true,max:800,value:item.capsule.description},
+        {id:"release",label:"Local release time (YYYY-MM-DD HH:mm)",required:true,max:16,value:localDateTime(item.capsule.release_at,item.capsule.time_zone)},
+        {id:"timezone",label:"IANA time zone",required:true,max:50,value:item.capsule.time_zone},
+      ]));
+      return true;
+    }
+    if(action==="move"){
+      if(item.capsule.owner_id!==interaction.user.id||item.capsule.audience!=="guild"||!["collecting","sealed"].includes(item.capsule.status)){
+        await interaction.reply({content:"Only the owner can move an undelivered guild capsule.",flags:MessageFlags.Ephemeral});return true;
+      }
+      await interaction.showModal(capsuleModal("capsule:move-submit:"+capsuleId,"Change reveal destination",[
+        {id:"channel",label:"New text channel ID",required:true,max:20,value:item.capsule.channel_id},
+      ]));
+      return true;
+    }
+    if(action==="withdraw"){
+      if(item.capsule.status!=="collecting"||!item.contributions.some(entry=>entry.contributor_id===interaction.user.id)){
+        await interaction.reply({content:"You have no withdrawable contribution in this capsule.",flags:MessageFlags.Ephemeral});return true;
+      }
+      await interaction.showModal(capsuleModal("capsule:withdraw-submit:"+capsuleId,"Withdraw your contribution",[
+        {id:"confirmation",label:"Type WITHDRAW to confirm",required:true,max:20},
+      ]));
+      return true;
+    }
+    if(action==="mark-delivered"){
+      if(item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="failed"){
+        await interaction.reply({content:"Only the owner can reconcile a failed delivery.",flags:MessageFlags.Ephemeral});return true;
+      }
+      await interaction.showModal(capsuleModal("capsule:delivered-submit:"+capsuleId,"Confirm the reveal was delivered",[
+        {id:"confirmation",label:"Type DELIVERED to confirm",required:true,max:20},
+        ...(item.capsule.audience==="guild"?[{id:"message",label:"Reveal message ID",required:true,max:20}]:[]),
+      ]));
+      return true;
+    }
+    if(action==="retry"){
+      if(item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="failed"){
+        await interaction.reply({content:"Only the owner can retry a failed delivery.",flags:MessageFlags.Ephemeral});return true;
+      }
+      const phrase=item.capsule.audience==="guild"?"NO MESSAGE WAS POSTED":"NO RECIPIENT RECEIVED IT";
+      await interaction.showModal(capsuleModal("capsule:retry-submit:"+capsuleId,"Confirm a safe delivery retry",[
+        {id:"confirmation",label:"Type: "+phrase,required:true,max:40},
       ]));
       return true;
     }
@@ -110,10 +171,11 @@ export class CapsuleCommand implements FeatureCommand{
           title:interaction.fields.getTextInputValue("title"),
           description:interaction.fields.getTextInputValue("description"),
           releaseAt:interaction.fields.getTextInputValue("release"),
+          timeZone:interaction.fields.getTextInputValue("timezone"),
           audience:(rawAudience||"guild") as "guild"|"contributors"|"owner",
         });
         await interaction.reply({
-          content:"Time capsule **#"+capsuleId+"** created. Contributions remain editable until the owner seals it.",
+          content:"Time capsule **#"+capsuleId+"** created. Its selected time zone is saved with the release schedule; contributions remain editable until the owner seals it.",
           components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId("capsule:view:"+capsuleId).setLabel("Open capsule").setStyle(ButtonStyle.Primary),
           )],
@@ -133,13 +195,99 @@ export class CapsuleCommand implements FeatureCommand{
           flags:MessageFlags.Ephemeral,
         });return true;
       }
+      if(action==="edit-submit"&&id){
+        const item=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
+        if(!item||item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="collecting"){
+          throw new Error("Only the owner can edit a collecting capsule.");
+        }
+        await updateTimeCapsuleDetails({
+          guildId:interaction.guildId,capsuleId:id,ownerId:interaction.user.id,
+          title:interaction.fields.getTextInputValue("title"),
+          description:interaction.fields.getTextInputValue("description"),
+          releaseAt:interaction.fields.getTextInputValue("release"),
+          timeZone:interaction.fields.getTextInputValue("timezone"),
+        });
+        const updated=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
+        await interaction.reply({...(updated?this.detailPayload(updated,interaction.user.id):this.homePayload()),flags:MessageFlags.Ephemeral});
+        return true;
+      }
+      if(action==="move-submit"&&id){
+        const item=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
+        if(!item||item.capsule.owner_id!==interaction.user.id||item.capsule.audience!=="guild"){
+          throw new Error("Only the owner can change a guild capsule destination.");
+        }
+        const channelId=interaction.fields.getTextInputValue("channel").trim();
+        if(!/^\d{17,20}$/.test(channelId))throw new Error("Enter a valid Discord channel ID.");
+        const destination=await interaction.guild.channels.fetch(channelId);
+        if(!destination||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(destination.type)){
+          throw new Error("Choose a text or announcement channel in this server.");
+        }
+        const botMember=interaction.guild.members.me??await interaction.guild.members.fetchMe();
+        const permissions=destination.permissionsFor(botMember);
+        if(!permissions||!permissions.has(PermissionFlagsBits.ViewChannel)||!permissions.has(PermissionFlagsBits.SendMessages)){
+          throw new Error("The bot needs View Channel and Send Messages in the new destination.");
+        }
+        await moveTimeCapsuleDestination({guildId:interaction.guildId,capsuleId:id,ownerId:interaction.user.id,channelId});
+        const updated=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
+        await interaction.reply({content:"The reveal destination was updated.",...(updated?{embeds:this.detailPayload(updated,interaction.user.id).embeds,components:this.detailPayload(updated,interaction.user.id).components}:{}),flags:MessageFlags.Ephemeral});
+        return true;
+      }
+      if(action==="withdraw-submit"&&id){
+        const confirmation=interaction.fields.getTextInputValue("confirmation").trim();
+        if(confirmation!=="WITHDRAW")throw new Error("Type WITHDRAW to confirm removing your contribution.");
+        const removed=await withdrawTimeCapsuleContribution({guildId:interaction.guildId,capsuleId:id,contributorId:interaction.user.id});
+        if(!removed)throw new Error("Your contribution can no longer be withdrawn.");
+        await interaction.reply({content:"Your contribution was withdrawn.",flags:MessageFlags.Ephemeral});
+        return true;
+      }
+      if(action==="delivered-submit"&&id){
+        const item=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
+        if(!item||item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="failed"){
+          throw new Error("Only the owner can reconcile a failed delivery.");
+        }
+        const messageId=item.capsule.audience==="guild"?interaction.fields.getTextInputValue("message").trim():"";
+        if(item.capsule.audience==="guild"){
+          if(!/^\d{17,20}$/.test(messageId))throw new Error("Provide the ID of the reveal message.");
+          const destination=await interaction.guild.channels.fetch(item.capsule.channel_id);
+          if(!destination||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(destination.type)){
+            throw new Error("The configured reveal channel is unavailable.");
+          }
+          const message=await destination.messages.fetch(messageId);
+          if(!interaction.client.user||message.author.id!==interaction.client.user.id||message.guildId!==interaction.guildId){
+            throw new Error("That message is not a reveal posted by this bot in the configured server.");
+          }
+        }
+        const delivered=await markFailedTimeCapsuleDelivered({
+          guildId:interaction.guildId,capsuleId:id,ownerId:interaction.user.id,
+          confirmation:interaction.fields.getTextInputValue("confirmation"),messageId:messageId||undefined,
+        });
+        if(!delivered)throw new Error("That failed delivery was already reconciled.");
+        const updated=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
+        await interaction.reply({content:"The capsule is marked as delivered.",...(updated?{embeds:this.detailPayload(updated,interaction.user.id).embeds}:{}),flags:MessageFlags.Ephemeral});
+        return true;
+      }
+      if(action==="retry-submit"&&id){
+        const retried=await retryFailedTimeCapsule({
+          guildId:interaction.guildId,capsuleId:id,ownerId:interaction.user.id,
+          confirmation:interaction.fields.getTextInputValue("confirmation"),
+        });
+        if(!retried)throw new Error("That failed delivery was already reconciled.");
+        await interaction.reply({
+          content:"The capsule was returned to the sealed queue. It will be sent on the next worker cycle.",
+          components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId("capsule:view:"+id).setLabel("Open capsule").setStyle(ButtonStyle.Primary),
+          )],
+          flags:MessageFlags.Ephemeral,
+        });
+        return true;
+      }
     }catch(error){await interaction.reply({content:error instanceof Error?error.message:"The capsule action could not be completed.",flags:MessageFlags.Ephemeral});return true;}
     return false;
   }
 
   private homePayload(){
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Time capsules")
-      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen date. Text contributions only; scheduled delivery depends on the bot being online and having access to the destination or recipients. The stored content is not cryptographically encrypted.");
+      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Text contributions only; scheduled delivery depends on the bot being online and having access to the destination or recipients. The stored content is not cryptographically encrypted.");
     return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:create").setLabel("Create capsule").setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse capsules").setStyle(ButtonStyle.Secondary),
@@ -149,7 +297,7 @@ export class CapsuleCommand implements FeatureCommand{
   private async browsePayload(guildId:string,viewerId:string){
     const capsules=await listTimeCapsules(guildId,15,viewerId);
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Server time capsules")
-      .setDescription(capsules.map(item=>"**#"+item.id+" · "+item.title+"**\n"+item.status+" · "+item.contribution_count+" contribution(s) · "+formatDate(item.release_at)).join("\n\n").slice(0,3_900)
+      .setDescription(capsules.map(item=>"**#"+item.id+" · "+item.title+"**\n"+item.status+" · "+item.contribution_count+" contribution(s) · "+formatDate(item.release_at)+" · "+item.time_zone).join("\n\n").slice(0,3_900)
         ||"This server has no collecting or sealed capsules.");
     if(!capsules.length)return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
@@ -184,6 +332,7 @@ export class CapsuleCommand implements FeatureCommand{
         {name:"Status",value:capsule.status,inline:true},
         {name:"Audience",value:capsule.audience,inline:true},
         {name:"Scheduled reveal",value:formatDate(capsule.release_at),inline:false},
+        {name:"Time zone",value:capsule.time_zone,inline:true},
         {name:"Contributions",value:String(item.contributions.length),inline:true},
       );
     if(capsule.status==="collecting"&&item.contributions.length){
@@ -192,14 +341,32 @@ export class CapsuleCommand implements FeatureCommand{
     const buttons:ButtonBuilder[]=[];
     if(capsule.status==="collecting"){
       buttons.push(new ButtonBuilder().setCustomId("capsule:contribute:"+capsule.id).setLabel("Add / edit contribution").setStyle(ButtonStyle.Primary));
-      if(capsule.owner_id===viewerId)buttons.push(new ButtonBuilder().setCustomId("capsule:seal:"+capsule.id).setLabel("Seal capsule").setStyle(ButtonStyle.Success));
+      if(item.contributions.some(entry=>entry.contributor_id===viewerId)){
+        buttons.push(new ButtonBuilder().setCustomId("capsule:withdraw:"+capsule.id).setLabel("Withdraw contribution").setStyle(ButtonStyle.Secondary));
+      }
+      if(isOwner){
+        buttons.push(new ButtonBuilder().setCustomId("capsule:edit:"+capsule.id).setLabel("Edit details").setStyle(ButtonStyle.Secondary));
+        if(capsule.audience==="guild")buttons.push(new ButtonBuilder().setCustomId("capsule:move:"+capsule.id).setLabel("Change destination").setStyle(ButtonStyle.Secondary));
+        buttons.push(new ButtonBuilder().setCustomId("capsule:seal:"+capsule.id).setLabel("Seal capsule").setStyle(ButtonStyle.Success));
+      }
     }
-    if(capsule.owner_id===viewerId&&["collecting","sealed"].includes(capsule.status)){
+    if(isOwner&&capsule.status==="sealed"&&capsule.audience==="guild"){
+      buttons.push(new ButtonBuilder().setCustomId("capsule:move:"+capsule.id).setLabel("Change destination").setStyle(ButtonStyle.Secondary));
+    }
+    if(isOwner&&["collecting","sealed"].includes(capsule.status)){
       buttons.push(new ButtonBuilder().setCustomId("capsule:cancel:"+capsule.id).setLabel("Cancel").setStyle(ButtonStyle.Danger));
     }
-    return {embeds:[embed],components:[
-      new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.length?buttons:[new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse").setStyle(ButtonStyle.Secondary)]),
-      new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse").setStyle(ButtonStyle.Secondary)),
-    ]};
+    if(isOwner&&capsule.status==="failed"){
+      buttons.push(new ButtonBuilder().setCustomId("capsule:mark-delivered:"+capsule.id).setLabel("Mark delivered").setStyle(ButtonStyle.Success));
+      buttons.push(new ButtonBuilder().setCustomId("capsule:retry:"+capsule.id).setLabel("Retry after checking").setStyle(ButtonStyle.Danger));
+    }
+    const components:ActionRowBuilder<ButtonBuilder>[]=[];
+    for(let index=0;index<buttons.length;index+=5){
+      components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(index,index+5)));
+    }
+    components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse").setStyle(ButtonStyle.Secondary),
+    ));
+    return {embeds:[embed],components};
   }
 }

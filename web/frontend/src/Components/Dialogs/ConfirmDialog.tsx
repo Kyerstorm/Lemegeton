@@ -19,7 +19,7 @@ export function ConfirmDialog({
   open, title, message, confirmLabel, cancelLabel = "Cancel",
   busy = false, destructive = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
-  const dialogRef = useDialogFocus(
+  const dialogRef = useDialogFocus<HTMLElementTagNameMap["section"]>(
     open,
     ".dialog-actions button",
     busy ? undefined : onCancel,

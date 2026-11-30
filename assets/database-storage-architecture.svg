@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc" focusable="false">
+  <title id="title">Lemegeton v3 database and object storage architecture</title>
+  <desc id="desc">The TypeScript bot reaches libSQL through its TypeScript facade and Rust N-API module. The Rust dashboard uses the same Rust storage crate and local database file. The bot stores media bytes through a separate TypeScript and C++ RocksDB adapter, while libSQL stores asset metadata. A backup bundle includes a libSQL snapshot and RocksDB checkpoint.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#252a27" opacity=".05"/></pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#747d76"/></marker>
+    <marker id="accentArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ad563f"/></marker>
+    <style>
+      text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:#252b27}
+      .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.05em}
+      .eyebrow{font-size:12px;font-weight:700;letter-spacing:.15em;fill:#707972}
+      .heading{font-size:34px;font-weight:650;letter-spacing:-.04em}
+      .sub{font-size:15px;fill:#68716a}
+      .title{font-size:18px;font-weight:650}
+      .body{font-size:13px;fill:#59625b}
+      .small{font-size:11px;fill:#707972}
+      .tag{font-size:10px;font-weight:700;letter-spacing:.11em;fill:#717971}
+      .card{fill:#fff;stroke:#d6dbd5;stroke-width:1.2}
+      .soft{fill:#eff1ed;stroke:#d5dad4;stroke-width:1.1}
+      .accent{fill:#f8efeb;stroke:#ba7561;stroke-width:1.5}
+      .db{fill:#f0f2ed;stroke:#8e9a90;stroke-width:1.5}
+      .line{fill:none;stroke:#818a83;stroke-width:1.6;marker-end:url(#arrow)}
+      .focus{fill:none;stroke:#ad563f;stroke-width:2;marker-end:url(#accentArrow);stroke-dasharray:7 7;animation:trace 16s linear infinite}
+      .dashed{fill:none;stroke:#9ba39c;stroke-width:1.35;stroke-dasharray:4 5}
+      @keyframes trace{to{stroke-dashoffset:-112}}
+      @media(prefers-reduced-motion:reduce){.focus{animation:none}}
+    </style>
+  </defs>
+  <rect width="1440" height="900" fill="#f7f7f3"/>
+  <rect width="1440" height="900" fill="url(#dots)"/>
+  <text x="72" y="62" class="eyebrow">DATA PLANE / 02</text>
+  <text x="72" y="108" class="heading">Two stores. One ownership model.</text>
+  <text x="72" y="139" class="sub">libSQL owns structured records. RocksDB owns private object bytes. The adapters keep those concerns separate.</text>
+
+  <g transform="translate(72 198)">
+    <text x="0" y="0" class="eyebrow">APPLICATION RUNTIMES</text>
+    <rect x="0" y="24" width="300" height="112" rx="8" class="card"/>
+    <text x="22" y="55" class="tag mono">NODE.JS / TYPESCRIPT</text>
+    <text x="22" y="83" class="title">Discord bot</text>
+    <text x="22" y="108" class="body">Commands · helpers · workers</text>
+    <rect x="0" y="164" width="300" height="112" rx="8" class="card"/>
+    <text x="22" y="195" class="tag mono">RUST / AXUM</text>
+    <text x="22" y="223" class="title">Dashboard backend</text>
+    <text x="22" y="248" class="body">OAuth · sessions · guild API</text>
+  </g>
+
+  <g transform="translate(452 198)">
+    <text x="0" y="0" class="eyebrow">RELATIONAL STORAGE PATH</text>
+    <rect x="0" y="24" width="264" height="112" rx="8" class="soft"/>
+    <text x="20" y="55" class="tag mono">BOT FACADE</text>
+    <text x="20" y="83" class="title">database.ts</text>
+    <text x="20" y="108" class="body">query · queryOne · transaction</text>
+    <rect x="0" y="164" width="264" height="112" rx="8" class="soft"/>
+    <text x="20" y="195" class="tag mono">N-API BOUNDARY</text>
+    <text x="20" y="223" class="title">lemegeton_storage</text>
+    <text x="20" y="248" class="body">Rust N-API module</text>
+    <rect x="312" y="164" width="250" height="112" rx="8" class="accent"/>
+    <text x="332" y="195" class="tag mono" style="fill:#a65340">SHARED RUST CRATE</text>
+    <text x="332" y="223" class="title">lemegeton_storage</text>
+    <text x="332" y="248" class="body">Pool · transactions · integrity</text>
+  </g>
+  <g transform="translate(1084 278)">
+    <text x="0" y="-80" class="eyebrow">CANONICAL RELATIONAL FILE</text>
+    <rect x="0" y="-58" width="284" height="150" rx="9" class="db"/>
+    <ellipse cx="142" cy="-30" rx="92" ry="16" fill="#fff" stroke="#849187" stroke-width="1.2"/>
+    <path d="M50 -30V45C50 54 91 61 142 61S234 54 234 45V-30" fill="#edf0ea" stroke="#849187" stroke-width="1.2"/>
+    <path d="M50 4C50 13 91 20 142 20S234 13 234 4M50 43C50 52 91 59 142 59S234 52 234 43" fill="none" stroke="#aab3ab" stroke-width="1.1"/>
+    <text x="142" y="-1" class="title" text-anchor="middle">libSQL</text>
+    <text x="142" y="25" class="body" text-anchor="middle">lemegeton.db</text>
+    <text x="142" y="113" class="small mono" text-anchor="middle">LIBSQL_PATH</text>
+  </g>
+  <path d="M372 278H452" class="line"/>
+  <path d="M584 334V362" class="line"/>
+  <path d="M372 418H418V514H740V418H764" class="line"/>
+  <path d="M716 418H764" class="focus"/>
+  <path d="M1014 418H1048V295H1084" class="line"/>
+
+  <g transform="translate(72 558)">
+    <text x="0" y="0" class="eyebrow">BINARY MEDIA OBJECT PATH / BOT-OWNED</text>
+    <rect x="0" y="24" width="238" height="100" rx="8" class="card"/>
+    <text x="20" y="54" class="tag mono">MEDIA HELPERS</text>
+    <text x="20" y="82" class="title">Object orchestration</text>
+    <text x="20" y="105" class="body">Validate · scope · digest</text>
+    <rect x="282" y="24" width="238" height="100" rx="8" class="soft"/>
+    <text x="302" y="54" class="tag mono">TYPESCRIPT WRAPPER</text>
+    <text x="302" y="82" class="title">rocksdb.ts</text>
+    <text x="302" y="105" class="body">1 MiB chunks · size bounds</text>
+    <rect x="564" y="24" width="238" height="100" rx="8" class="soft"/>
+    <text x="584" y="54" class="tag mono">NATIVE ADDON</text>
+    <text x="584" y="82" class="title">C++ / node-addon-api</text>
+    <text x="584" y="105" class="body">AsyncWorker · RocksDB</text>
+    <rect x="846" y="24" width="250" height="100" rx="8" class="db"/>
+    <text x="866" y="54" class="tag mono">PRIVATE OBJECT STORE</text>
+    <text x="866" y="82" class="title">RocksDB</text>
+    <text x="866" y="105" class="body">Bytes · chunks · object metadata</text>
+    <path d="M238 74H282M520 74H564M802 74H846" class="line"/>
+    <rect x="1138" y="24" width="230" height="100" rx="8" class="accent"/>
+    <text x="1158" y="54" class="tag mono" style="fill:#a65340">RELATIONAL LINK</text>
+    <text x="1158" y="82" class="title">media_assets</text>
+    <text x="1158" y="105" class="body">Key · owner · guild · SHA-256</text>
+    <path d="M1096 74H1138" class="dashed"/>
+    <text x="1117" y="59" class="small" text-anchor="middle">key + digest</text>
+  </g>
+
+  <g transform="translate(72 752)">
+    <path d="M0 0H1296" stroke="#d5dad4" stroke-width="1"/>
+    <text x="0" y="30" class="eyebrow">RECOVERY BOUNDARY</text>
+    <rect x="0" y="48" width="390" height="72" rx="7" class="card"/>
+    <text x="20" y="77" class="title">libSQL snapshot</text>
+    <text x="20" y="101" class="body">Integrity result + table inspection</text>
+    <rect x="452" y="48" width="390" height="72" rx="7" class="card"/>
+    <text x="472" y="77" class="title">RocksDB checkpoint</text>
+    <text x="472" y="101" class="body">Manifest checks + object store state</text>
+    <rect x="918" y="48" width="450" height="72" rx="7" class="accent"/>
+    <text x="938" y="77" class="title">Verified .tar.gz bundle</text>
+    <text x="938" y="101" class="body">SHA-256 · rehearsal · separate restore path</text>
+    <path d="M390 84H452" class="dashed"/>
+    <text x="421" y="89" text-anchor="middle" class="title" style="font-size:20px;fill:#ad563f">+</text>
+    <path d="M842 84H918" class="line"/>
+  </g>
+  <text x="1368" y="884" class="tag mono" text-anchor="end">LEMEGETON / V3</text>
+</svg>

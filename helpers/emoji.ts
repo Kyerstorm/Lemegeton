@@ -1,8 +1,5 @@
 /**
  * Central emoji palette for bot responses.
- *
- * Preserve the established Discord custom emojis where they were already used.
- * Unicode symbols are the intentional fallback for all other entries.
  */
 const refreshEmoji = "<a:refresh:1557773578655629424>";
 const errorEmoji = "<:error:1557775268146323467>";
@@ -10,7 +7,7 @@ const approvedEmoji = "<a:approved:1559632013034659871>";
 const backEmoji = "◀️";
 const nextEmoji = "▶️";
 const chatEmoji = "💬";
-const fireEmoji = "🔥";
+const fireEmoji = "<a:fire:1576944149641429053>";
 const ideaEmoji = "💡";
 const animeEmoji = "📺";
 const mangaEmoji = "📖";
@@ -63,20 +60,23 @@ export const emoji = {
   television: "📡",
   game: "🎮",
   soundtrack: "🎵",
+  album: "💿",
+  ratings: "⭐",
+  similar: "🎶",
+  review: "📝",
   creator: "✍️",
   studio: "🎨",
 
   // Discovery and community
-  music: "🎧",
-  language: "🌐",
-  customRole: "🎭",
-  random: "🎲",
-  trending: "📈",
+  music: "<:music:1576651824793129030>",
+  customRole: "<:customrole:1576652224791187456>",
+  random: "<a:dice:1576652471869382957>",
+  trending: "<:trending:1576652884697817239>",
   popular: fireEmoji,
   recommendation: ideaEmoji,
   idea: ideaEmoji,
   calendar: calendarEmoji,
-  clock: "🕒",
+  clock: "<a:clock:1576653221202497567>",
   bookmark: "🔖",
   archive: "🗃️",
   collection: "🗂️",
@@ -89,9 +89,6 @@ export const emoji = {
   gift: "<:gift:1557773581994303589>",
 
   // Additional interface symbols
-  hourglass: refreshEmoji,
-  check: "✅",
-  cross: "❌",
   heart: "❤️",
   target: "🎯",
   stats: "📊",
@@ -140,24 +137,36 @@ export const emoji = {
   gog: "<:GOG:1433757557628866640>",
   login: "<:login:1557774167267475516>",
   shoppingCart: "<a:shoppingcart:1557772890382798878>",
-  IGDB: "🎮",
-  Novelfire: "📖",
-  openlibrary: "📚",
-  Letterboxd: "🎞️",
-  TMDB: movieEmoji,
-  RoyalRoad: "📜",
-  MangaDex: "📚",
-  GoogleBooks: "📕",
-  crossref: "📑",
-  Spotify: "🎧",
-  Soundcloud: "☁️",
-  Youtube: "▶️",
-  kitsu: "🌸",
-  Novelupdates: "📘",
-  wuxiaclick: "📜",
-  scribblehub: "✍️",
+  IGDB: "<:igdb:1576653839443169331>",
+  Novelfire: "<:novelfire:1576654226216591520>",
+  openlibrary: "<:openlibrary:1576654680791056534>",
+  Letterboxd: "<:letterboxd:1576654853109841930>",
+  TMDB: "<:tmdb:1576655549729349642>",
+  RoyalRoad: "<:RoyalRoad:1576655307298574567>",
+  MangaDex: "<:mangadex:1576655965363904522>",
+  GoogleBooks: "<:Googlebooks:1576656144443773079>",
+  crossref: "<:crossref:1576656442440683640>",
+  Spotify: "<:spotify:1576651413474377788>",
+  AppleMusic: "<:applemusic:1576650967288389713>",
+  LastFm: "<:lastfm:1576937907695128636>",
+  Deezer: "<:deezer:1576657105379790848>",
+  Bandcamp: "<:bandcamp:1576937691017248858>",
+  Tidal: "<:Tidal:1576938251653091378>",
+  Qobuz: "<:Qobuz:1576938430338703400>",
+  AmazonMusic: "<:Amazonmusic:1576938738980753418>",
+  AlbumOfTheYear: "<:aoty:1576938960704376983>",
+  RateYourMusic: "<:rym:1576939167408201748>",
+  AllMusic: "<:allmusic:1576939419309572137>",
+  AnyDecentMusic: "<:adm:1576939634875695125>",
+  Metacritic: "<:Metacritic:1576940212511178782>",
+  Soundcloud: "<:soundcloud:1576940740100096020>",
+  Youtube: "<:youtube:1576940426105983086>",
+  kitsu: "<:kitsu:1576940905028657252>",
+  Novelupdates: "<:Novelupdates:1576941094984228985>",
+  wuxiaclick: "<:wuxiaclick:1576944837712945212>",
+  scribblehub: "<:scribblehub:1576945579488182382>",
   NovelArchive: "📚",
-  NoveliTo: "📘",
+  NoveliTo: "<:Noveli:1576945693019349042>",
 } as const;
 
 export type EmojiName = keyof typeof emoji;

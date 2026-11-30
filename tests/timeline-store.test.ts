@@ -4,98 +4,66 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
-import {
-  saveTimelineEvents,
-  listTimelineEvents,
-  createTimelineCorrectionRequest,
-  listTimelineCorrectionRequests,
-  reviewTimelineCorrectionRequest,
-  listApprovedTimelineCorrections,
-} from "../helpers/media/timeline-store.js";
 import { normalizeTimelineDate } from "../helpers/media/timeline-events.js";
+import { listTimelineEvents, saveTimelineEvents } from "../helpers/media/timeline-store.js";
 
-test("timeline provider events persist by provider identity and sequence type", async () => {
+test("Timeline storage validates calendar dates, precision and sequence ownership", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-timeline-store-"));
   await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
   try {
-    await saveTimelineEvents({
-      provider: "anilist:anime", providerId: "123",
-      sequenceType: "release",
-      events: [{
-        id: "anilist:123", title: "Example series", description: null,
-        date: normalizeTimelineDate("2020"), eventType: "First release",
-        sequenceType: "release", sourceName: "AniList", sourceUrl: "https://anilist.co/anime/123",
-      }],
-    });
-    const events = await listTimelineEvents("anilist:anime", "123", "release");
-    assert.equal(events.length, 1);
-    assert.equal(events[0]?.date.precision, "year");
-    assert.equal(events[0]?.date.value, "2020");
-    assert.equal((await listTimelineEvents("anilist:anime", "123", "publication")).length, 0);
-  } finally {
-    await closeDatabase();
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+    const event = {
+      id: "publication:volume-1",
+      title: "Volume One",
+      description: null,
+      date: normalizeTimelineDate("2024-06"),
+      eventType: "First publication",
+      sequenceType: "publication" as const,
+      sourceName: "Example catalogue",
+      sourceUrl: "https://example.com/works/volume-one",
+      region: null,
+      platform: null,
+      continuity: null,
+    };
+    assert.equal(await saveTimelineEvents({
+      provider: "example",
+      providerId: "work-123",
+      sequenceType: "publication",
+      events: [event],
+    }), 1);
+    const saved = await listTimelineEvents("example", "work-123", "publication");
+    assert.equal(saved[0]?.date.value, "2024-06");
+    assert.equal(saved[0]?.date.precision, "month");
 
-test("timeline correction submissions are guild scoped and require HTTPS evidence", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "lemegeton-timeline-correction-"));
-  await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
-  try {
-    const result = await createTimelineCorrectionRequest({
-      guildId: "111111111111111111",
-      provider: "anilist:anime",
-      providerId: "123",
-      entityTitle: "Example series",
-      sequenceType: "release",
-      eventKey: "anilist:123",
-      proposedDate: "2020-04",
-      evidenceUrl: "https://example.com/evidence",
-      createdBy: "222222222222222222",
-    });
-    assert.ok(result);
-    assert.equal((await listTimelineCorrectionRequests("111111111111111111")).length, 1);
-    assert.equal((await listTimelineCorrectionRequests("222222222222222222")).length, 0);
-    await assert.rejects(() => reviewTimelineCorrectionRequest({
-      guildId: "111111111111111111",
-      requestId: result!,
-      reviewerId: "222222222222222222",
-      decision: "approved",
-    }), /cannot review their own/);
-    assert.equal(await reviewTimelineCorrectionRequest({
-      guildId: "111111111111111111",
-      requestId: result!,
-      reviewerId: "333333333333333333",
-      decision: "approved",
-      note: "Evidence confirms the month.",
-    }), true);
-    assert.equal((await listTimelineCorrectionRequests("111111111111111111")).length, 0);
-    const approved = await listApprovedTimelineCorrections({
-      guildId: "111111111111111111",
-      provider: "anilist:anime",
-      providerId: "123",
-      sequenceType: "release",
-      eventKey: "anilist:123",
-    });
-    assert.equal(approved[0]?.proposed_value, "2020-04");
-    assert.equal(approved[0]?.evidence_url, "https://example.com/evidence");
-    assert.equal(await reviewTimelineCorrectionRequest({
-      guildId: "222222222222222222",
-      requestId: result!,
-      reviewerId: "444444444444444444",
-      decision: "rejected",
-    }), false);
-    await assert.rejects(() => createTimelineCorrectionRequest({
-      guildId: "111111111111111111",
-      provider: "anilist:anime",
-      providerId: "123",
-      entityTitle: "Example series",
-      sequenceType: "release",
-      eventKey: "anilist:123",
-      proposedDate: "2020-04",
-      evidenceUrl: "http://example.com/evidence",
-      createdBy: "222222222222222222",
-    }), /HTTPS/);
+    await assert.rejects(() => saveTimelineEvents({
+      provider: "example",
+      providerId: "work-invalid-date",
+      sequenceType: "publication",
+      events: [{
+        ...event,
+        date: { value: "2024-02-31", precision: "day", label: "2024-02-31" },
+      }],
+    }), /valid calendar values/);
+    await assert.rejects(() => saveTimelineEvents({
+      provider: "example",
+      providerId: "work-invalid-precision",
+      sequenceType: "publication",
+      events: [{
+        ...event,
+        date: { value: "2024", precision: "month", label: "2024" },
+      }],
+    }), /matching year, month or day precision/);
+    await assert.rejects(() => saveTimelineEvents({
+      provider: "example",
+      providerId: "work-invalid-sequence",
+      sequenceType: "publication",
+      events: [{ ...event, sequenceType: "release" }],
+    }), /sequence type must match/);
+    await assert.rejects(() => saveTimelineEvents({
+      provider: "example",
+      providerId: "work-invalid-source",
+      sequenceType: "publication",
+      events: [{ ...event, sourceUrl: "https://user:password@example.com/work" }],
+    }), /cannot include embedded credentials/);
   } finally {
     await closeDatabase();
     await rm(directory, { recursive: true, force: true });

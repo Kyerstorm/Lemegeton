@@ -12,6 +12,8 @@ test("timeline dates preserve day, month and year precision", () => {
   });
   assert.equal(normalizeTimelineDate("2024-06").precision, "month");
   assert.equal(normalizeTimelineDate("2024").precision, "year");
+  assert.equal(normalizeTimelineDate("0001-01-01").precision, "day");
+  assert.equal(normalizeTimelineDate("0099-12").precision, "month");
   assert.equal(timelineDateFromParts({ year: 2020, month: 3, day: null }).value, "2020-03");
   assert.equal(timelineDateFromParts({ year: 2020, month: null, day: null }).value, "2020");
 });

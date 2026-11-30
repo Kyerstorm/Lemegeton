@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 820" role="img" aria-labelledby="title desc" focusable="false">
+  <title id="title">Lemegeton v3 API surface map</title>
+  <desc id="desc">Discord users communicate through the Discord gateway with the Node.js bot. Dashboard browsers use the Rust and Axum dashboard API, which calls a loopback-only authenticated bot bridge. The bot reaches provider APIs through integration adapters and uses libSQL and RocksDB through native storage adapters. The dashboard shares the Rust libSQL storage crate.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#252a27" opacity=".05"/></pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#7d867f"/></marker>
+    <marker id="accentArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ad563f"/></marker>
+    <style>
+      text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:#242a26}
+      .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.05em}
+      .eyebrow{font-size:12px;font-weight:700;letter-spacing:.15em;fill:#707972}
+      .heading{font-size:34px;font-weight:650;letter-spacing:-.04em}
+      .sub{font-size:15px;fill:#68716a}
+      .title{font-size:19px;font-weight:650}
+      .body{font-size:13px;fill:#59625b}
+      .tag{font-size:10px;font-weight:700;letter-spacing:.11em;fill:#727a73}
+      .card{fill:#fff;stroke:#d6dbd5;stroke-width:1.2}
+      .soft{fill:#eff1ed;stroke:#d5dad4;stroke-width:1.15}
+      .accent{fill:#f8efeb;stroke:#ba7561;stroke-width:1.5}
+      .store{fill:#edf1ec;stroke:#8d9a90;stroke-width:1.4}
+      .line{fill:none;stroke:#7d867f;stroke-width:1.6;marker-end:url(#arrow)}
+      .private{fill:none;stroke:#ad563f;stroke-width:2;marker-end:url(#accentArrow);stroke-dasharray:7 7;animation:trace 18s linear infinite}
+      .boundary{fill:none;stroke:#8f9891;stroke-width:1.2;stroke-dasharray:4 5}
+      @keyframes trace{to{stroke-dashoffset:-112}}
+      @media(prefers-reduced-motion:reduce){.private{animation:none}}
+    </style>
+  </defs>
+  <rect width="1440" height="820" fill="#f7f7f3"/>
+  <rect width="1440" height="820" fill="url(#grid)"/>
+  <text x="72" y="64" class="eyebrow">INTERFACE MAP / 03</text>
+  <text x="72" y="110" class="heading">One product. Deliberate API boundaries.</text>
+  <text x="72" y="141" class="sub">The dashboard API is public-facing; the bot bridge is not. Providers and stores stay behind adapters.</text>
+
+  <g transform="translate(72 206)">
+    <text x="0" y="0" class="eyebrow">CLIENTS</text>
+    <rect x="0" y="24" width="224" height="104" rx="8" class="card"/>
+    <text x="20" y="54" class="tag mono">DISCORD</text>
+    <text x="20" y="82" class="title">Guild members</text>
+    <text x="20" y="106" class="body">Slash · components · events</text>
+    <rect x="0" y="156" width="224" height="104" rx="8" class="card"/>
+    <text x="20" y="186" class="tag mono">BROWSER</text>
+    <text x="20" y="214" class="title">Dashboard user</text>
+    <text x="20" y="238" class="body">Same-origin app requests</text>
+  </g>
+
+  <g transform="translate(378 206)">
+    <text x="0" y="0" class="eyebrow">PLATFORM EDGE</text>
+    <rect x="0" y="24" width="224" height="104" rx="8" class="soft"/>
+    <text x="20" y="54" class="tag mono">DISCORD GATEWAY</text>
+    <text x="20" y="82" class="title">Discord events</text>
+    <text x="20" y="106" class="body">Interactions delivered to bot</text>
+    <rect x="0" y="156" width="224" height="104" rx="8" class="soft"/>
+    <text x="20" y="186" class="tag mono">HTTPS / AXUM</text>
+    <text x="20" y="214" class="title">Dashboard API</text>
+    <text x="20" y="238" class="body">OAuth · CSRF · guild checks</text>
+  </g>
+
+  <g transform="translate(690 206)">
+    <text x="0" y="0" class="eyebrow">APPLICATION CORE</text>
+    <rect x="0" y="24" width="244" height="104" rx="8" class="accent"/>
+    <text x="20" y="54" class="tag mono" style="fill:#a65340">BOT RUNTIME</text>
+    <text x="20" y="82" class="title">Node.js / discord.js</text>
+    <text x="20" y="106" class="body">Commands · helpers · workers</text>
+    <rect x="0" y="156" width="244" height="104" rx="8" class="card"/>
+    <text x="20" y="186" class="tag mono">PRIVATE BRIDGE</text>
+    <text x="20" y="214" class="title">Node management API</text>
+    <text x="20" y="238" class="body">Loopback + shared secret</text>
+  </g>
+
+  <g transform="translate(1022 206)">
+    <text x="0" y="0" class="eyebrow">OUTBOUND / PERSISTENCE</text>
+    <rect x="0" y="24" width="346" height="104" rx="8" class="card"/>
+    <text x="20" y="54" class="tag mono">INTEGRATION ADAPTERS</text>
+    <text x="20" y="82" class="title">Provider APIs</text>
+    <text x="20" y="106" class="body">AniList · Steam · TMDB · Books · Music</text>
+    <rect x="0" y="156" width="346" height="104" rx="8" class="store"/>
+    <text x="20" y="186" class="tag mono">SHARED RUST STORAGE</text>
+    <text x="20" y="214" class="title">libSQL database</text>
+    <text x="20" y="238" class="body">Bot and dashboard data plane</text>
+    <rect x="0" y="288" width="346" height="104" rx="8" class="store"/>
+    <text x="20" y="318" class="tag mono">BOT OBJECT STORAGE</text>
+    <text x="20" y="346" class="title">RocksDB</text>
+    <text x="20" y="370" class="body">Private media bytes · C++ addon</text>
+  </g>
+
+  <path d="M296 282H378" class="line"/>
+  <path d="M296 414H378" class="line"/>
+  <path d="M602 282H690" class="line"/>
+  <path d="M602 414H650V414H690" class="line"/>
+  <path d="M934 258H982V282H1022" class="line"/>
+  <path d="M812 362V334" class="private"/>
+  <path d="M490 466V620H992V414H1022" class="line"/>
+  <path d="M934 310H968V518H1022" class="line"/>
+  <path d="M934 310H946V466H982V466H1022" class="line" opacity="0"/>
+  <path d="M934 310H970V546H1022" class="line"/>
+
+  <g transform="translate(72 642)">
+    <path d="M0 0H1296" stroke="#d5dad4" stroke-width="1"/>
+    <text x="0" y="34" class="eyebrow">TRUST MODEL</text>
+    <rect x="0" y="56" width="394" height="78" rx="7" class="card"/>
+    <text x="18" y="86" class="tag mono">PUBLIC-FACING</text>
+    <text x="18" y="113" class="title" style="font-size:16px">Dashboard HTTPS API</text>
+    <rect x="451" y="56" width="394" height="78" rx="7" class="accent"/>
+    <text x="469" y="86" class="tag mono" style="fill:#a65340">PRIVATE / LOOPBACK</text>
+    <text x="469" y="113" class="title" style="font-size:16px">Authenticated bot bridge</text>
+    <rect x="902" y="56" width="394" height="78" rx="7" class="card"/>
+    <text x="920" y="86" class="tag mono">OUTBOUND DEPENDENCIES</text>
+    <text x="920" y="113" class="title" style="font-size:16px">Provider-specific contracts</text>
+  </g>
+  <text x="1368" y="796" class="tag mono" text-anchor="end">LEMEGETON / V3</text>
+</svg>

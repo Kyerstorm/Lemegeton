@@ -12,10 +12,11 @@ import type { BotConfig } from "../../helpers/runtime/config.js";
 import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
-  findSimilarExchangeRequests, getExchangeCandidateReport, getExchangeRequest,
-  listExchangeCandidateReports, listExchangeRequests, rateExchangeCandidate,
-  removeExchangeCandidate, reportExchangeCandidate, reviewExchangeCandidateReport,
-  setExchangeCandidateShortlist, setExchangeRequestVisibility,
+  deleteExchangeRequest, EXCHANGE_MEDIA_CATEGORIES, findSimilarExchangeRequests,
+  getExchangeCandidateReport, getExchangeRequest, listExchangeCandidateReports,
+  listExchangeRequests, rateExchangeCandidate, reportExchangeCandidate,
+  reviewExchangeCandidateReport, setExchangeCandidateShortlist, setExchangeRequestClosingDate,
+  setExchangeRequestVisibility,
 } from "../../helpers/community/exchange.js";
 
 function exchangeModal(customId: string, title: string, fields: Array<{
@@ -100,38 +101,18 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "That recommendation report is no longer pending.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      try {
-        if (action === "report-remove") {
-          await removeExchangeCandidate({
-            guildId: interaction.guildId,
-            requestId: report.request_id,
-            candidateId: report.candidate_id,
-            actorId: interaction.user.id,
-            canModerate: true,
-          });
-        }
-        await reviewExchangeCandidateReport({
-          guildId: interaction.guildId,
-          reportId: report.id,
-          reviewerId: interaction.user.id,
-          decision: action === "report-remove" ? "reviewed" : "dismissed",
-        });
-        await interaction.update(await this.reportQueuePayload(
-          interaction.guildId,
-          action === "report-remove"
-            ? "Recommendation #" + report.candidate_id + " was removed."
-            : "Report #" + report.id + " was dismissed.",
-        ));
-      } catch (error) {
-        await interaction.reply({ content: error instanceof Error ? error.message : "The report could not be reviewed.", flags: MessageFlags.Ephemeral });
-      }
+      await interaction.showModal(exchangeModal(
+        "exchange:report-review-submit:" + (action === "report-remove" ? "remove" : "dismiss") + ":" + report.id,
+        "Review recommendation report",
+        [{ id: "review_note", label: "Moderator review note (optional)", paragraph: true, max: 500 }],
+      ));
       return true;
     }
     if (action === "create") {
       await interaction.showModal(exchangeModal("exchange:create-submit", "Create recommendation request", [
         { id: "title", label: "Short request title", required: true, max: 180 },
         { id: "description", label: "What are you looking for?", required: true, paragraph: true, max: 1_000 },
-        { id: "category", label: "Media category (optional)", max: 60 },
+        { id: "category", label: "Categories (comma-separated, max five)", max: 300 },
         { id: "preferences", label: "Preferences (use Avoid: for exclusions)", max: 500 },
         { id: "visibility", label: "Visibility: guild or restricted", max: 20, placeholder: "guild" },
       ]));
@@ -149,6 +130,62 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     const isOwner = item.request.owner_id === interaction.user.id;
+    if (action === "delete") {
+      if (!isOwner) {
+        await interaction.reply({ content: "Only the request owner can delete this request.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.reply({
+        content: "Delete this request and all of its recommendations, clarifications and feedback? This cannot be undone.",
+        components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setCustomId("exchange:delete-confirm:" + requestId).setLabel("Delete request").setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId("exchange:delete-cancel:" + requestId).setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+        )],
+        flags: MessageFlags.Ephemeral,
+      });
+      return true;
+    }
+    if (action === "delete-confirm") {
+      if (!isOwner) {
+        await interaction.reply({ content: "Only the request owner can delete this request.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      try {
+        await deleteExchangeRequest({ guildId: interaction.guildId, requestId, ownerId: interaction.user.id });
+      } catch (error) {
+        await interaction.reply({
+          content: error instanceof Error ? error.message : "The request could not be deleted.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return true;
+      }
+      await interaction.update({
+        content: "The recommendation request and its associated records were deleted.",
+        embeds: [],
+        components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setCustomId("exchange:home").setLabel("Exchange home").setStyle(ButtonStyle.Secondary),
+        )],
+      });
+      return true;
+    }
+    if (action === "delete-cancel") {
+      if (!isOwner) {
+        await interaction.reply({ content: "Only the request owner can cancel this confirmation.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.update(this.requestPayload(item, interaction.user.id));
+      return true;
+    }
+    if (action === "closing") {
+      if (!isOwner) {
+        await interaction.reply({ content: "Only the request owner can configure its closing time.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.showModal(exchangeModal("exchange:closing-submit:" + requestId, "Set request closing time", [
+        { id: "closes_at", label: "ISO 8601 with Z or offset; blank removes deadline", max: 40 },
+      ]));
+      return true;
+    }
     if (action === "view") {
       await interaction.update(this.requestPayload(item, interaction.user.id));
       return true;
@@ -227,6 +264,16 @@ export class ExchangeCommand implements FeatureCommand {
     if (!interaction.customId.startsWith("exchange:")) return false;
     if (!interaction.guildId) {
       await interaction.reply({ content: "Exchange is available inside a server.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+
+    if (interaction.customId === "exchange:category-filter") {
+      const category = interaction.values[0] ?? "all";
+      if (category !== "all" && !(EXCHANGE_MEDIA_CATEGORIES as readonly string[]).includes(category)) {
+        await interaction.reply({ content: "Choose a supported Exchange category.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.update(await this.browsePayload(interaction.guildId, interaction.user.id, category));
       return true;
     }
 
@@ -349,6 +396,64 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     try {
+      const reviewMatch = /^exchange:report-review-submit:(remove|dismiss):([0-9]+)$/.exec(interaction.customId);
+      if (reviewMatch) {
+        if (!isManager(interaction)) {
+          await interaction.reply({ content: "Manage Messages permission is required to review Exchange reports.", flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const reportId = reviewMatch[2]!;
+        const report = await getExchangeCandidateReport(interaction.guildId, reportId);
+        if (!report || report.status !== "pending") {
+          await interaction.reply({ content: "That recommendation report is no longer pending.", flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const removeCandidate = reviewMatch[1] === "remove";
+        const reviewed = await reviewExchangeCandidateReport({
+          guildId: interaction.guildId,
+          reportId,
+          reviewerId: interaction.user.id,
+          decision: removeCandidate ? "reviewed" : "dismissed",
+          reviewNote: interaction.fields.getTextInputValue("review_note"),
+          removeCandidate,
+        });
+        if (!reviewed) {
+          await interaction.reply({ content: "That recommendation report was already reviewed.", flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const updated = await getExchangeCandidateReport(interaction.guildId, reportId);
+        if (!updated) {
+          await interaction.reply({ content: "The report was reviewed, but its details are no longer available.", flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        await interaction.reply({
+          ...this.reportDetailPayload(updated),
+          flags: MessageFlags.Ephemeral,
+        });
+        return true;
+      }
+
+      if (interaction.customId.startsWith("exchange:closing-submit:")) {
+        const requestId = interaction.customId.slice("exchange:closing-submit:".length);
+        const item = await getExchangeRequest(interaction.guildId, requestId, interaction.user.id);
+        if (!item || item.request.owner_id !== interaction.user.id) {
+          await interaction.reply({ content: "Only the request owner can configure its closing time.", flags: MessageFlags.Ephemeral });
+          return true;
+        }
+        const rawClosingTime = interaction.fields.getTextInputValue("closes_at");
+        await setExchangeRequestClosingDate({
+          guildId: interaction.guildId, requestId, ownerId: interaction.user.id, closesAt: rawClosingTime,
+        });
+        await interaction.reply({
+          content: rawClosingTime.trim() ? "The request closing time was saved." : "The request deadline was removed.",
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId("exchange:view:" + requestId).setLabel("Open request").setStyle(ButtonStyle.Primary),
+          )],
+          flags: MessageFlags.Ephemeral,
+        });
+        return true;
+      }
+
       if (interaction.customId === "exchange:create-submit") {
         const visibilityText = interaction.fields.getTextInputValue("visibility").trim().toLowerCase();
         const visibility = visibilityText === "restricted" ? "restricted" : "guild";
@@ -537,35 +642,53 @@ export class ExchangeCommand implements FeatureCommand {
     ] };
   }
 
-  private async browsePayload(guildId: string,viewerId: string) {
-    const requests = await listExchangeRequests(guildId,15,viewerId);
-    const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Open recommendation requests")
+  private async browsePayload(guildId: string,viewerId: string,category = "all") {
+    const requests = await listExchangeRequests(guildId,15,viewerId,category);
+    const filter = new StringSelectMenuBuilder().setCustomId("exchange:category-filter")
+      .setPlaceholder("Filter by media category")
+      .addOptions([
+        { label: "All categories", value: "all", default: category === "all" },
+        ...EXCHANGE_MEDIA_CATEGORIES.map(value => ({
+          label: value[0]!.toUpperCase() + value.slice(1), value, default: value === category,
+        })),
+      ]);
+    const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary)
+      .setTitle(category === "all" ? "Open recommendation requests" : "Open " + category + " requests")
       .setDescription(requests.map(item =>
-        "**#" + item.id + " · " + item.title + "**\n" + (item.media_category ?? "Any media")
-          + " · " + item.candidate_count + " recommendation(s)",
-      ).join("\n\n").slice(0,3_900) || "There are no open requests in this server.");
-    if (!requests.length) return { embeds: [embed], components: [
-      new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("exchange:home").setLabel("Back").setStyle(ButtonStyle.Secondary)),
-    ] };
-    const select = new StringSelectMenuBuilder().setCustomId("exchange:request-list").setPlaceholder("Open a request")
-      .addOptions(requests.map(item => ({ label: ("#" + item.id + " · " + item.title).slice(0,100), value: item.id })));
-    return { embeds: [embed], components: [
-      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select),
-      new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("exchange:home").setLabel("Back").setStyle(ButtonStyle.Secondary)),
-    ] };
+        "**#" + item.id + " · " + item.title + "**\n" + (item.media_category?.split(",").join(", ") ?? "Any media")
+          + " · " + item.candidate_count + " recommendation(s)"
+          + (item.closes_at ? " · Closes <t:" + Math.floor(new Date(item.closes_at).getTime() / 1_000) + ":R>" : ""),
+      ).join("\n\n").slice(0,3_900)
+        || "There are no open requests" + (category === "all" ? " in this server." : " for " + category + "."));
+    const components: Array<ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>> = [
+      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(filter),
+    ];
+    if (requests.length) {
+      components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+        new StringSelectMenuBuilder().setCustomId("exchange:request-list").setPlaceholder("Open a request")
+          .addOptions(requests.map(item => ({ label: ("#" + item.id + " · " + item.title).slice(0,100), value: item.id }))),
+      ));
+    }
+    components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("exchange:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
+    ));
+    return { embeds: [embed], components };
   }
 
   private requestPayload(item: NonNullable<Awaited<ReturnType<typeof getExchangeRequest>>>,viewerId:string) {
     const request = item.request;
     const isOwner = request.owner_id === viewerId;
+    const deadlinePassed = Boolean(request.closes_at && Date.parse(request.closes_at) <= Date.now());
+    const canAccept = request.status === "open" && !deadlinePassed;
     const embed = new EmbedBuilder().setColor(request.status === "solved" ? EMBED_COLOURS.success : EMBED_COLOURS.primary)
       .setTitle("#" + request.id + " · " + request.title)
       .setDescription(request.description.slice(0,2_500))
       .addFields(
-        { name: "Category", value: request.media_category ?? "Any media", inline: true },
-        { name: "Status", value: request.status, inline: true },
+        { name: "Category", value: request.media_category?.split(",").join(", ") ?? "Any media", inline: true },
+        { name: "Status", value: deadlinePassed && request.status === "open" ? "expired" : request.status, inline: true },
         { name: "Visibility", value: request.visibility === "restricted" ? "Owner only" : "Guild", inline: true },
         { name: "Preferences", value: request.preferences ?? "Not specified", inline: false },
+        ...(request.closes_at ? [{ name: "Closes", value: "<t:" + Math.floor(new Date(request.closes_at).getTime() / 1_000) + ":F> · <t:" + Math.floor(new Date(request.closes_at).getTime() / 1_000) + ":R>", inline: false }] : []),
       );
     if (request.exclusions) embed.addFields({ name: "Avoid", value: request.exclusions, inline: false });
     if (item.candidates.length) {
@@ -594,27 +717,33 @@ export class ExchangeCommand implements FeatureCommand {
     const buttons: ButtonBuilder[] = [
       new ButtonBuilder().setCustomId("exchange:browse").setLabel("Browse").setStyle(ButtonStyle.Secondary),
     ];
-    if (request.status === "open") {
+    if (canAccept) {
       buttons.unshift(
         new ButtonBuilder().setCustomId("exchange:candidate:" + request.id).setLabel("Recommend a work").setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId("exchange:provider-search:" + request.id).setLabel("Search providers").setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId("exchange:clarify:" + request.id).setLabel("Clarify").setStyle(ButtonStyle.Secondary),
       );
     }
-    if (isOwner && request.status === "open") {
+    if (isOwner && canAccept) {
       buttons.push(new ButtonBuilder().setCustomId("exchange:visibility:" + request.id)
         .setLabel(request.visibility === "guild" ? "Make private" : "Share with guild").setStyle(ButtonStyle.Secondary));
     }
     const rows: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [
       new ActionRowBuilder<ButtonBuilder>().addComponents(buttons),
     ];
+    const ownerActions: ButtonBuilder[] = [];
     if (request.status === "open" && isOwner) {
-      rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ownerActions.push(
         new ButtonBuilder().setCustomId("exchange:solve:" + request.id).setLabel("Mark solved").setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId("exchange:close:" + request.id).setLabel("Close request").setStyle(ButtonStyle.Secondary),
-      ));
+      );
+      if (canAccept) ownerActions.push(new ButtonBuilder().setCustomId("exchange:closing:" + request.id)
+        .setLabel(request.closes_at ? "Change closing time" : "Set closing time").setStyle(ButtonStyle.Secondary));
     }
-    if (request.status === "open" && isOwner && item.candidates.length) {
+    if (isOwner) ownerActions.push(new ButtonBuilder().setCustomId("exchange:delete:" + request.id)
+      .setLabel("Delete request").setStyle(ButtonStyle.Danger));
+    if (ownerActions.length) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(ownerActions));
+    if (canAccept && isOwner && item.candidates.length) {
       rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
         new StringSelectMenuBuilder().setCustomId("exchange:recommendation-list:" + request.id)
           .setPlaceholder("Shortlist or remove a shortlist")
@@ -641,7 +770,7 @@ export class ExchangeCommand implements FeatureCommand {
           ])),
       ));
     }
-    if (request.status === "open" && item.candidates.length) {
+    if (canAccept && item.candidates.length) {
       rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
         new StringSelectMenuBuilder().setCustomId("exchange:report-candidate:" + request.id)
           .setPlaceholder("Report a recommendation")
@@ -710,13 +839,21 @@ export class ExchangeCommand implements FeatureCommand {
       .setDescription("**" + report.title + "**\nRequest #" + report.request_id + "\n"
         + report.reason + "\nReported by <@" + report.reported_by + ">")
       .addFields({ name:"Status",value:report.status,inline:true });
-    return { embeds:[embed],components:[
-      new ActionRowBuilder<ButtonBuilder>().addComponents(
+    if (report.reviewed_by) {
+      embed.addFields({ name:"Reviewed by",value:"<@" + report.reviewed_by + ">",inline:true });
+    }
+    if (report.review_note) {
+      embed.addFields({ name:"Moderator note",value:report.review_note.slice(0,500) });
+    }
+    const actions = new ActionRowBuilder<ButtonBuilder>();
+    if (report.status === "pending") {
+      actions.addComponents(
         new ButtonBuilder().setCustomId("exchange:report-remove:" + report.id).setLabel("Remove recommendation").setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId("exchange:report-dismissed:" + report.id).setLabel("Dismiss report").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId("exchange:reports").setLabel("Back to queue").setStyle(ButtonStyle.Secondary),
-      ),
-    ] };
+      );
+    }
+    actions.addComponents(new ButtonBuilder().setCustomId("exchange:reports").setLabel("Back to queue").setStyle(ButtonStyle.Secondary));
+    return { embeds:[embed],components:[actions] };
   }
 
   private getSearchSession(token:string,ownerId:string,guildId:string):ExchangeSearchSession|null {

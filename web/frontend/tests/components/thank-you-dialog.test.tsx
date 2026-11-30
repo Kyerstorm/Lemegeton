@@ -26,6 +26,7 @@ describe("ReceiptThankYou", () => {
 
     render(<ThankYouHarness />);
     const trigger = screen.getByRole("button", { name: "Open receipt note" });
+    trigger.focus();
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole("dialog", { name: "Thank you." });

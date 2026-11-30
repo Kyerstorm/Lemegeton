@@ -10,7 +10,7 @@ export interface CouncilAmendment { id: string; author_id: string; amendment: st
 export interface CouncilProposal {
   id: string; guild_id: string; owner_id: string; title: string; description: string; status: CouncilStatus;
   voting_method: CouncilVotingMethod; quorum: number; max_choices: number; starts_at: string | null; ends_at: string | null;
-  created_at: string; vote_count: number;
+  created_at: string; vote_count: number; eligible_role_id: string | null;
 }
 export interface CouncilDetail {
   proposal: CouncilProposal;
@@ -82,7 +82,8 @@ export async function getCouncilProposal(guildId:string,proposalId:string):Promi
   const proposal=await queryOne<CouncilProposal>(
     `SELECT p.id::text,p.guild_id::text,p.owner_id::text,p.title,p.description,p.status,p.voting_method,p.quorum,p.max_choices,
       p.starts_at,p.ends_at,p.created_at,
-      (SELECT COUNT(*) FROM council_votes v WHERE v.proposal_id=p.id AND v.guild_id=p.guild_id)::INT AS vote_count
+      (SELECT COUNT(*) FROM council_votes v WHERE v.proposal_id=p.id AND v.guild_id=p.guild_id)::INT AS vote_count,
+      (SELECT role_id::text FROM council_voter_roles r WHERE r.proposal_id=p.id AND r.guild_id=p.guild_id LIMIT 1) AS eligible_role_id
      FROM council_proposals p WHERE p.id=$1 AND p.guild_id=$2`,
     [proposalId,guildId],
   );
@@ -101,6 +102,39 @@ export async function getCouncilProposal(guildId:string,proposalId:string):Promi
     for(const key of selected){const current=tally.get(key);if(current)current.votes++;}
   }
   return {proposal,ballots,amendments,tally:[...tally.values()]};
+}
+
+export async function setCouncilEligibleRole(input:{
+  guildId: string; proposalId: string; ownerId: string; roleId: string | null;
+}): Promise<void> {
+  if (input.roleId !== null && !/^\d{17,20}$/.test(input.roleId)) {
+    throw new Error("Provide a valid server role ID.");
+  }
+  await transaction(async client => {
+    const result = await client.query(
+      "SELECT owner_id::text,status FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.proposalId,input.guildId],
+    );
+    const proposal = result.rows[0] as { owner_id: string; status: string } | undefined;
+    if (!proposal || proposal.owner_id !== input.ownerId) {
+      throw new Error("Only the proposal owner can configure voter eligibility.");
+    }
+    if (proposal.status !== "review") {
+      throw new Error("Voter eligibility can only be changed during the review phase.");
+    }
+    if (input.roleId === null) {
+      await client.query(
+        "DELETE FROM council_voter_roles WHERE proposal_id=$1 AND guild_id=$2",
+        [input.proposalId,input.guildId],
+      );
+      return;
+    }
+    await client.query(
+      `INSERT INTO council_voter_roles (proposal_id,guild_id,role_id) VALUES ($1,$2,$3)
+       ON CONFLICT (proposal_id,guild_id) DO UPDATE SET role_id=excluded.role_id`,
+      [input.proposalId,input.guildId,input.roleId],
+    );
+  });
 }
 
 export async function submitCouncilAmendment(input:{
@@ -177,7 +211,7 @@ export async function advanceCouncilProposal(input:{
 }
 
 export async function submitCouncilVote(input:{
-  guildId:string;proposalId:string;voterId:string;choices:readonly string[];
+  guildId:string;proposalId:string;voterId:string;choices:readonly string[];memberRoleIds?:readonly string[];
 }):Promise<string>{
   return transaction(async client=>{
     const result=await client.query(
@@ -187,6 +221,14 @@ export async function submitCouncilVote(input:{
     const proposal=result.rows[0] as {status:string;voting_method:CouncilVotingMethod;max_choices:number;ends_at:string|null}|undefined;
     if(!proposal||proposal.status!=="voting")throw new Error("This proposal is not accepting votes.");
     if(proposal.ends_at&&new Date(proposal.ends_at).getTime()<=Date.now())throw new Error("The voting period has ended.");
+    const eligibility=await client.query<{role_id:string}>(
+      "SELECT role_id::text AS role_id FROM council_voter_roles WHERE proposal_id=$1 AND guild_id=$2",
+      [input.proposalId,input.guildId],
+    );
+    const requiredRoleId=eligibility.rows[0]?.role_id;
+    if(requiredRoleId&&!input.memberRoleIds?.includes(requiredRoleId)){
+      throw new Error("You need the configured server role to vote on this proposal.");
+    }
     const choices=[...new Set(input.choices)];
     if(!choices.length||choices.length>proposal.max_choices||(proposal.voting_method==="single"&&choices.length!==1))throw new Error("Choose a valid number of ballot options.");
     const known=await client.query("SELECT option_key FROM council_ballots WHERE proposal_id=$1 AND guild_id=$2",[input.proposalId,input.guildId]);

@@ -39,7 +39,7 @@ describe("Custom Roles colour utilities", () => {
   it("converts RGB and HSV without changing the represented colour", () => {
     expect(hexToRgb("#0C2238")).toEqual([12, 34, 56]);
     expect(rgbToHex([12, 34, 56])).toBe("#0C2238");
-    const original = [255, 128, 0] as const;
+    const original: [number, number, number] = [255, 128, 0];
     expect(hsvToRgb(rgbToHsv(original)).map(Math.round)).toEqual(original);
   });
 

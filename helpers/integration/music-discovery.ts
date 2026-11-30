@@ -8,6 +8,11 @@ const USER_AGENT = "Lemegeton/3.0 (https://github.com/Kyerstorm/Lemegeton)";
 const REQUEST_TIMEOUT_MS = 10_000;
 const CACHE_TTL_MS = 15 * 60_000;
 
+export type MusicArtistProviderLink = {
+  provider: "spotify" | "youtube" | "soundcloud";
+  url: string;
+};
+
 export type MusicArtistResult = {
   id: string;
   name: string;
@@ -17,6 +22,7 @@ export type MusicArtistResult = {
   beginDate: string | null;
   disambiguation: string | null;
   score: number | null;
+  providerLinks: MusicArtistProviderLink[];
 };
 
 export type MusicLabelResult = {
@@ -36,10 +42,13 @@ export type MusicLabelResult = {
 export type MusicReleaseGroup = {
   id: string;
   title: string;
+  artistCredit: string | null;
   type: string | null;
   secondaryTypes: string[];
   firstReleaseDate: string | null;
 };
+
+export type MusicReleaseType = "album" | "ep" | "single";
 
 export type MusicChartEntry = {
   rank: number;
@@ -82,6 +91,34 @@ function string(value: unknown): string | null {
 function number(value: unknown): number | null {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function providerLinks(value: unknown): MusicArtistProviderLink[] {
+  if (!Array.isArray(value)) return [];
+  const found = new Map<MusicArtistProviderLink["provider"], string>();
+  for (const raw of value) {
+    const relation = object(raw);
+    const resource = string(object(relation?.url)?.resource);
+    if (!resource) continue;
+    let url: URL;
+    try { url = new URL(resource); } catch { continue; }
+    if (url.protocol !== "https:" || url.username || url.password || url.port) continue;
+    const host = url.hostname.toLowerCase();
+    let provider: MusicArtistProviderLink["provider"] | null = null;
+    if (host === "open.spotify.com" && /^\/artist\/[A-Za-z0-9]{10,40}\/?$/.test(url.pathname)) {
+      provider = "spotify";
+    } else if ((host === "youtube.com" || host === "www.youtube.com")
+      && (/^\/channel\/UC[A-Za-z0-9_-]{20,30}\/?$/.test(url.pathname)
+        || /^\/@[A-Za-z0-9._-]{3,30}\/?$/.test(url.pathname))) {
+      provider = "youtube";
+    } else if ((host === "soundcloud.com" || host === "www.soundcloud.com")
+      && /^\/[A-Za-z0-9_-]{2,100}\/?$/.test(url.pathname)
+      && !["discover", "you", "stream", "upload"].includes(url.pathname.split("/")[1]?.toLowerCase() ?? "")) {
+      provider = "soundcloud";
+    }
+    if (provider && !found.has(provider)) found.set(provider, url.toString());
+  }
+  return [...found.entries()].map(([provider, url]) => ({ provider, url }));
 }
 
 function cached<T>(key: string): T | null {
@@ -156,6 +193,7 @@ export function parseMusicBrainzArtists(payload: unknown): MusicArtistResult[] {
       beginDate: string(lifeSpan?.begin),
       disambiguation: string(artist.disambiguation),
       score: number(artist.score),
+      providerLinks: providerLinks(artist.relations),
     }];
   });
 }
@@ -197,9 +235,16 @@ export function parseMusicBrainzReleaseGroups(payload: unknown): MusicReleaseGro
     const secondaryTypes = Array.isArray(group["secondary-types"])
       ? group["secondary-types"].filter((value): value is string => typeof value === "string")
       : [];
+    const artistCredit = Array.isArray(group["artist-credit"])
+      ? group["artist-credit"].map(entry => {
+        const credit = object(entry);
+        return string(credit?.name) ?? string(object(credit?.artist)?.name);
+      }).filter((value): value is string => value !== null).join("")
+      : null;
     return [{
       id,
       title,
+      artistCredit: artistCredit || null,
       type: string(group["primary-type"]),
       secondaryTypes,
       firstReleaseDate: string(group["first-release-date"]),
@@ -266,6 +311,96 @@ export function parseSetlistFmSetlists(payload: unknown): MusicSetlist[] {
   });
 }
 
+
+export interface MusicSimilarTrack {
+  title: string;
+  artist: string;
+  match: number | null;
+  url: string;
+}
+
+export interface MusicSimilarAlbum {
+  title: string;
+  artist: string;
+  url: string;
+  sharedTags: string[];
+}
+
+export interface MusicSimilarResult {
+  tracks: MusicSimilarTrack[];
+  albums: MusicSimilarAlbum[];
+  sourceTags: string[];
+}
+
+export function parseLastFmAlbumInfo(payload: unknown): {
+  tracks: Array<{ title: string; artist: string }>;
+  tags: string[];
+} {
+  const album = object(object(payload)?.album);
+  if (!album) return { tracks: [], tags: [] };
+  const tracksRoot = object(album.tracks);
+  const rawTracks = tracksRoot?.track;
+  const tracks = (Array.isArray(rawTracks) ? rawTracks : rawTracks ? [rawTracks] : [])
+    .flatMap(value => {
+      const track = object(value);
+      const title = string(track?.name);
+      const artist = string(track?.artist) ?? string(object(track?.artist)?.name);
+      return title && artist ? [{ title, artist }] : [];
+    });
+  const tagsRoot = object(album.tags);
+  const rawTags = object(tagsRoot?.toptags)?.tag;
+  const tags = (Array.isArray(rawTags) ? rawTags : rawTags ? [rawTags] : [])
+    .flatMap(value => {
+      const name = string(object(value)?.name);
+      return name ? [name.toLocaleLowerCase("en")] : [];
+    });
+  return { tracks: tracks.slice(0, 20), tags: [...new Set(tags)].slice(0, 12) };
+}
+
+function lastFmAlbumUrl(value: unknown): string | null {
+  const raw = string(value);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!["last.fm", "www.last.fm"].includes(url.hostname.toLowerCase())) return null;
+    if (!url.pathname.startsWith("/music/")) return null;
+    url.protocol = "https:";
+    url.hostname = "www.last.fm";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function parseLastFmSimilarTracks(payload: unknown): MusicSimilarTrack[] {
+  const entries = object(object(payload)?.similartracks)?.track;
+  const list = Array.isArray(entries) ? entries : entries ? [entries] : [];
+  return list.flatMap(value => {
+    const track = object(value);
+    const title = string(track?.name);
+    const artistValue = track?.artist;
+    const artist = string(artistValue) ?? string(object(artistValue)?.name);
+    const url = lastFmAlbumUrl(track?.url);
+    if (!track || !title || !artist || !url) return [];
+    return [{ title, artist, match: number(track.match), url }];
+  }).slice(0, 20);
+}
+
+export function parseLastFmTagTopAlbums(payload: unknown, tag: string): Array<MusicSimilarAlbum> {
+  const entries = object(object(payload)?.albums)?.album;
+  const list = Array.isArray(entries) ? entries : entries ? [entries] : [];
+  return list.flatMap(value => {
+    const album = object(value);
+    const title = string(album?.name);
+    const artist = string(object(album?.artist)?.name) ?? string(album?.artist);
+    const url = lastFmAlbumUrl(album?.url);
+    if (!album || !title || !artist || !url) return [];
+    return [{ title, artist, url, sharedTags: [tag.toLocaleLowerCase("en")] }];
+  }).slice(0, 20);
+}
+
 export class MusicDiscovery {
   constructor(
     private readonly config: BotConfig,
@@ -276,8 +411,8 @@ export class MusicDiscovery {
   providerStatus(): { musicbrainz: boolean; lastfm: boolean; setlistfm: boolean } {
     return {
       musicbrainz: true,
-      lastfm: Boolean(this.config.lastFmApiKey),
-      setlistfm: Boolean(this.config.setlistFmApiKey),
+      lastfm: Boolean(this.config.lastFmApiKey && this.config.lastFmNonCommercialConfirmed),
+      setlistfm: Boolean(this.config.setlistFmApiKey && this.config.setlistFmNonCommercialConfirmed),
     };
   }
 
@@ -292,7 +427,7 @@ export class MusicDiscovery {
 
   async artist(id: string): Promise<MusicArtistResult | null> {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-    const result = await musicBrainzJson("/artist/" + encodeURIComponent(id) + "?fmt=json", this.fetcher, this.musicBrainzMinimumIntervalMs);
+    const result = await musicBrainzJson("/artist/" + encodeURIComponent(id) + "?inc=url-rels&fmt=json", this.fetcher, this.musicBrainzMinimumIntervalMs);
     const parsed = parseMusicBrainzArtists({ artists: [result] });
     return parsed[0] ?? null;
   }
@@ -310,6 +445,94 @@ export class MusicDiscovery {
     return parseMusicBrainzReleaseGroups(result);
   }
 
+  async searchReleaseGroups(
+    query: string,
+    scope: "recent" | "upcoming" = "recent",
+    type: MusicReleaseType | "all" = "all",
+  ): Promise<MusicReleaseGroup[]> {
+    const term = query.trim().replace(/\s+/g, " ").slice(0, 100);
+    if (term.length < 2) return [];
+    const today = new Date().toISOString().slice(0, 10);
+    const end = new Date(Date.now() + 366 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const start = scope === "upcoming"
+      ? today
+      : new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const phrase = term.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+    const clauses = [
+      'releasegroup:"' + phrase + '"',
+      "firstreleasedate:[" + start + " TO " + (scope === "upcoming" ? end : today) + "]",
+      ...(type === "all" ? [] : ["primarytype:" + (type === "ep" ? "EP" : type === "album" ? "Album" : "Single")]),
+    ];
+    const params = new URLSearchParams({ query: clauses.join(" AND "), fmt: "json", limit: "50", offset: "0" });
+    const groups = parseMusicBrainzReleaseGroups(await musicBrainzJson(
+      "/release-group?" + params.toString(),
+      this.fetcher,
+      this.musicBrainzMinimumIntervalMs,
+    ));
+    return groups
+      .filter(group => {
+        const date = group.firstReleaseDate;
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+        if (scope === "upcoming") return date > today && date <= end;
+        return date >= start && date <= today;
+      })
+      .filter(group => type === "all" || group.type?.toLocaleLowerCase("en-US") === type)
+      .sort((left, right) => scope === "upcoming"
+        ? (left.firstReleaseDate ?? "").localeCompare(right.firstReleaseDate ?? "")
+        : (right.firstReleaseDate ?? "").localeCompare(left.firstReleaseDate ?? ""))
+      .slice(0, 20);
+  }
+
+  async recentReleases(
+    artistId: string,
+    type: MusicReleaseType | "all" = "all",
+    scope: "recent" | "upcoming" = "recent",
+  ): Promise<MusicReleaseGroup[]> {
+    if (!/^[0-9a-f-]{36}$/i.test(artistId)) return [];
+
+    const currentYear = new Date().getUTCFullYear();
+    const firstYear = currentYear - 1;
+    const today = new Date().toISOString().slice(0, 10);
+    const end = new Date(Date.now() + 366 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const primaryType = type === "all" ? null : type === "album" ? "Album" : type === "ep" ? "EP" : "Single";
+    const dateRange = scope === "upcoming" ? "[" + today + " TO " + end + "]" : "[" + firstYear + " TO " + today + "]";
+    const clauses = [
+      "arid:" + artistId,
+      "firstreleasedate:" + dateRange,
+      ...(primaryType ? ["primarytype:" + primaryType] : []),
+    ];
+    const params = new URLSearchParams({
+      query: clauses.join(" AND "),
+      fmt: "json",
+      limit: "100",
+      offset: "0",
+    });
+    const payload = await musicBrainzJson(
+      "/release-group?" + params.toString(),
+      this.fetcher,
+      this.musicBrainzMinimumIntervalMs,
+    );
+
+    return parseMusicBrainzReleaseGroups(payload)
+      .filter(group => {
+        const date = group.firstReleaseDate;
+        if (!date || !/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date)) return false;
+        if (scope === "upcoming") return date.length === 10 && date > today && date <= end;
+        const year = Number(date.slice(0, 4));
+        if (year < firstYear || year > currentYear) return false;
+        if (date.length >= 7 && date.slice(0, 7) > today.slice(0, 7)) return false;
+        if (date.length === 10 && date > today) return false;
+        return type === "all" || group.type?.toLocaleLowerCase("en-US") === type;
+      })
+      .filter(group => scope === "upcoming" || type === "all" || group.type?.toLocaleLowerCase("en-US") === type)
+      .sort((left, right) => scope === "upcoming"
+        ? (left.firstReleaseDate ?? "").localeCompare(right.firstReleaseDate ?? "")
+          || left.title.localeCompare(right.title, "en")
+        : (right.firstReleaseDate ?? "").localeCompare(left.firstReleaseDate ?? "")
+          || left.title.localeCompare(right.title, "en"))
+      .slice(0, 100);
+  }
+
   async searchLabels(query: string): Promise<MusicLabelResult[]> {
     const term = query.trim();
     if (term.length < 2 || term.length > 100) return [];
@@ -325,7 +548,7 @@ export class MusicDiscovery {
   }
 
   async charts(kind: "artists" | "tracks"): Promise<MusicChartEntry[]> {
-    if (!this.config.lastFmApiKey) throw new Error("Last.fm is not configured.");
+    if (!this.providerStatus().lastfm) throw new Error("Last.fm requires an API key and LASTFM_NONCOMMERCIAL_CONFIRMED=true.");
     const url = new URL(LASTFM_API);
     url.search = new URLSearchParams({
       method: kind === "artists" ? "chart.gettopartists" : "chart.gettoptracks",
@@ -338,10 +561,99 @@ export class MusicDiscovery {
   }
 
   async setlists(artistMbid: string, page = 1): Promise<MusicSetlist[]> {
-    if (!this.config.setlistFmApiKey) throw new Error("setlist.fm is not configured.");
+    if (!this.providerStatus().setlistfm) throw new Error("setlist.fm requires an API key and SETLISTFM_NONCOMMERCIAL_CONFIRMED=true.");
     if (!/^[0-9a-f-]{36}$/i.test(artistMbid)) return [];
     const url = new URL(SETLISTFM_API + "/artist/" + encodeURIComponent(artistMbid) + "/setlists");
     url.searchParams.set("p", String(Math.max(1, Math.min(20, Math.floor(page)))));
     return parseSetlistFmSetlists(await cachedJson(url, { "x-api-key": this.config.setlistFmApiKey }, this.fetcher));
   }
+
+  async similarMusic(artist: string, album: string): Promise<MusicSimilarResult> {
+    const artistName = artist.trim().slice(0, 150);
+    const albumName = album.trim().slice(0, 180);
+    if (!artistName || !albumName) throw new Error("Provide an album title and artist.");
+    if (!this.providerStatus().lastfm) throw new Error("Last.fm requires an API key and LASTFM_NONCOMMERCIAL_CONFIRMED=true.");
+
+    const infoUrl = new URL(LASTFM_API);
+    infoUrl.search = new URLSearchParams({
+      method: "album.getInfo",
+      artist: artistName,
+      album: albumName,
+      api_key: this.config.lastFmApiKey,
+      format: "json",
+      autocorrect: "1",
+    }).toString();
+    const info = parseLastFmAlbumInfo(await cachedJson(infoUrl, {}, this.fetcher));
+
+    const trackRequests = info.tracks.slice(0, 3).map(async track => {
+      const url = new URL(LASTFM_API);
+      url.search = new URLSearchParams({
+        method: "track.getSimilar",
+        artist: track.artist,
+        track: track.title,
+        api_key: this.config.lastFmApiKey,
+        format: "json",
+        autocorrect: "1",
+        limit: "10",
+      }).toString();
+      return parseLastFmSimilarTracks(await cachedJson(url, {}, this.fetcher));
+    });
+    const tagRequests = info.tags.slice(0, 3).map(async tag => {
+      const url = new URL(LASTFM_API);
+      url.search = new URLSearchParams({
+        method: "tag.getTopAlbums",
+        tag,
+        api_key: this.config.lastFmApiKey,
+        format: "json",
+        limit: "15",
+      }).toString();
+      return parseLastFmTagTopAlbums(await cachedJson(url, {}, this.fetcher), tag);
+    });
+    const [trackResults, albumResults] = await Promise.all([
+      Promise.all(trackRequests),
+      Promise.all(tagRequests),
+    ]);
+
+    const trackMap = new Map<string, MusicSimilarTrack & { sources: number }>();
+    for (const result of trackResults) {
+      for (const track of result) {
+        const key = (track.artist + "\u0000" + track.title).toLocaleLowerCase("en");
+        const current = trackMap.get(key);
+        if (!current) trackMap.set(key, { ...track, sources: 1 });
+        else {
+          current.sources += 1;
+          if ((track.match ?? 0) > (current.match ?? 0)) current.match = track.match;
+        }
+      }
+    }
+    const sourceTrackKeys = new Set(info.tracks.map(track =>
+      (track.artist + "\u0000" + track.title).toLocaleLowerCase("en")));
+    const tracks = [...trackMap.entries()]
+      .filter(([key]) => !sourceTrackKeys.has(key))
+      .map(([, track]) => track)
+      .sort((left, right) => right.sources - left.sources || (right.match ?? 0) - (left.match ?? 0))
+      .slice(0, 8)
+      .map(({ sources: _sources, ...track }) => track);
+
+    const albumMap = new Map<string, MusicSimilarAlbum>();
+    for (const result of albumResults) {
+      for (const candidate of result) {
+        const key = (candidate.artist + "\u0000" + candidate.title).toLocaleLowerCase("en");
+        const current = albumMap.get(key);
+        if (current) {
+          if (!current.sharedTags.includes(candidate.sharedTags[0]!)) current.sharedTags.push(candidate.sharedTags[0]!);
+        } else albumMap.set(key, candidate);
+      }
+    }
+    const sourceAlbumKey = (artistName + "\u0000" + albumName).toLocaleLowerCase("en");
+    const albums = [...albumMap.entries()]
+      .filter(([key]) => key !== sourceAlbumKey)
+      .map(([, candidate]) => candidate)
+      .sort((left, right) => right.sharedTags.length - left.sharedTags.length
+        || left.title.localeCompare(right.title))
+      .slice(0, 8);
+
+    return { tracks, albums, sourceTags: info.tags };
+  }
+
 }

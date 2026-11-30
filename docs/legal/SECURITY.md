@@ -20,6 +20,15 @@ A useful private report includes the affected branch or commit, the relevant com
 - Give maintainers a reasonable opportunity to investigate and prepare a fix before public disclosure.
 - Do not publish secrets, private logs, or proof-of-concept material that exposes users or operators.
 
+## Security engineering references
+
+- [Security Requirements](../SECURITY_REQUIREMENTS.md) defines mandatory engineering controls and acceptance criteria.
+- [Threat Model](../THREAT_MODEL.md) documents assets, trust boundaries, attacker capabilities and prioritised threats.
+- [Security Architecture](../SECURITY_ARCHITECTURE.md) describes intended enforcement boundaries and data flows.
+- [Security Checklist](../SECURITY_CHECKLIST.md) separates source-visible controls from deployment verification and open hardening work.
+
+These documents are source-informed engineering baselines, not an independent security audit, certification or guarantee that any deployment is secure. Production OAuth registration, HTTPS termination, host firewalls, database and backup encryption, provider credentials, branch protection, alerting and live Discord permissions require deployment-specific verification.
+
 ## Maintainer response
 
 The maintainers will review reports in good faith and may request a minimal follow-up to confirm scope or impact. Response and remediation times depend on report completeness, severity, maintainer availability, and whether the issue can be reproduced. This policy does not promise a fixed service-level agreement.

@@ -2,6 +2,8 @@
 
 Thank you for helping improve Lemegeton. Contributions should strengthen the existing Discord-first product and preserve its multi-guild boundaries.
 
+Follow the [Code Style Guide](docs/CODE_STYLE_GUIDE.md), [Database Guide](docs/DATABASE.md), and [API Guide](docs/API_GUIDE.md) when working in those areas.
+
 ## Before changing code
 
 1. Read the [README](README.md) and [architecture guide](docs/ARCHITECTURE.md).
@@ -13,7 +15,7 @@ The active v3 implementation is developed on `lemegeton-v3` in the existing Draf
 
 ## Development setup
 
-Use Node.js 22.9 or newer and PostgreSQL. From the repository root:
+Use Node.js 22.9 or newer. The v3 runtime uses a local libSQL database file and a private RocksDB directory; it does not require an external PostgreSQL server. From the repository root:
 
 ```bash
 npm install --no-audit --no-fund
@@ -22,7 +24,7 @@ npm run typecheck
 npm test
 ```
 
-The test suite builds the TypeScript project before running Node's test runner. Configure the disposable database and storage services required by the relevant CI workflow; do not point tests at production data.
+The test suite builds the TypeScript project before running Node's test runner. Use disposable local storage paths for tests that exercise native storage; never point tests at production data.
 
 For dashboard changes:
 

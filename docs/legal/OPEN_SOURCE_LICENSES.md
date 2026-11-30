@@ -1,10 +1,12 @@
 # Open-Source & Third-Party Licences
 
-**Last reviewed: November 25, 2026**
+**Last reviewed: November 29, 2026**
 
 ## Project licence
 
-The Lemegeton source code is distributed under the MIT License. See [../LICENSE](../LICENSE) for the complete project licence text. That licence covers the project code within its scope; it does not license user submissions, external media, provider data, brand marks or third-party assets.
+Original Lemegeton project source code is distributed under the **Apache License, Version 2.0 (Apache-2.0)**. See the repository-root [LICENSE](../../LICENSE) for the complete, unmodified licence text and the repository-root [NOTICE](../../NOTICE) for project attribution. The project licence applies to original Lemegeton source code within its scope; it does not relicense user submissions, external media, provider data, brand marks, fonts, icons, dependencies or other third-party assets.
+
+The [README licensing section](../../README.md#licensing-and-attribution) summarises the source-code scope and downstream notice-preservation requirements. Apache-2.0 does not impose a separate README-credit condition.
 
 ## Direct dependency inventory
 

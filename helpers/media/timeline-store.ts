@@ -1,5 +1,5 @@
 import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import type { TimelineEvent } from "./timeline-events.js";
+import { normalizeTimelineDate, type TimelineEvent } from "./timeline-events.js";
 
 export type TimelineSequenceType = "in-universe" | "publication" | "release" | "adaptation" | "continuity";
 
@@ -18,13 +18,21 @@ function safeIdentity(value: string, label: string): string {
 
 function safeSourceUrl(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "https:" || !url.hostname) throw new TypeError("Timeline source URLs must use HTTPS.");
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+    throw new TypeError("Timeline source URLs must use HTTPS and cannot include embedded credentials.");
+  }
   return url.toString();
 }
 
-function safeDate(value: string | null): string | null {
-  if (value === null) return null;
-  if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value)) throw new TypeError("Timeline dates must retain year, month or day precision.");
+function safeDate(value: string | null, precision: TimelineEvent["date"]["precision"]): string | null {
+  if (value === null) {
+    if (precision !== "unknown") throw new TypeError("A missing Timeline date must use unknown precision.");
+    return null;
+  }
+  const normalized = normalizeTimelineDate(value);
+  if (normalized.value !== value || normalized.precision !== precision) {
+    throw new TypeError("Timeline dates must be valid calendar values with matching year, month or day precision.");
+  }
   return value;
 }
 
@@ -38,6 +46,9 @@ export async function saveTimelineEvents(input: {
   const providerId = safeIdentity(input.providerId, "Provider ID");
   let saved = 0;
   for (const event of input.events.slice(0, 100)) {
+    if (event.sequenceType !== input.sequenceType) {
+      throw new TypeError("Timeline event sequence type must match its storage sequence.");
+    }
     const eventKey = safeIdentity(event.id, "Timeline event key").slice(0, 400);
     const title = safeIdentity(event.title, "Timeline event title").slice(0, 500);
     const eventType = safeIdentity(event.eventType, "Timeline event type").slice(0, 100);
@@ -52,7 +63,7 @@ export async function saveTimelineEvents(input: {
          date_precision=excluded.date_precision,source_name=excluded.source_name,source_url=excluded.source_url,
          region=excluded.region,platform=excluded.platform,continuity=excluded.continuity,observed_at=CURRENT_TIMESTAMP`,
       [
-        provider,providerId,input.sequenceType,eventKey,title,eventType,safeDate(event.date.value),
+        provider,providerId,input.sequenceType,eventKey,title,eventType,safeDate(event.date.value,event.date.precision),
         event.date.precision,sourceName,sourceUrl,event.region ?? null,event.platform ?? null,event.continuity ?? null,
       ],
     );
@@ -184,8 +195,8 @@ export async function createTimelineCorrectionRequest(input: {
   evidenceUrl: string;
   createdBy: string;
 }): Promise<string | null> {
-  const date = safeDate(input.proposedDate);
-  if (!date) throw new TypeError("Enter a year, year-month or full date.");
+  const date = normalizeTimelineDate(input.proposedDate);
+  if (!date.value) throw new TypeError("Enter a valid calendar date with year, month or day precision.");
   const source = safeSourceUrl(input.evidenceUrl);
   const created = await queryOne<{ id: string | number }>(
     `INSERT INTO timeline_correction_requests
@@ -194,7 +205,7 @@ export async function createTimelineCorrectionRequest(input: {
     [
       input.guildId,safeIdentity(input.provider,"Provider"),safeIdentity(input.providerId,"Provider ID"),
       safeIdentity(input.entityTitle,"Entity title"),input.sequenceType,safeIdentity(input.eventKey,"Event key"),
-      date,source,input.createdBy,
+      date.value,source,input.createdBy,
     ],
   );
   return created ? String(created.id) : null;

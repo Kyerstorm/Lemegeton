@@ -37,7 +37,11 @@ use super::*;
         assert_eq!(loaded.user.id, "123456789012345678");
         assert_eq!(loaded.expires_at, 310);
 
-        let oauth = OAuthState { expires_at: 600, browser_nonce: "nonce".to_string() };
+        let oauth = OAuthState {
+            expires_at: 600,
+            browser_nonce: "nonce".to_string(),
+            code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
+        };
         assert!(first.insert_oauth_state("one-time-state", &oauth, 1, 5).await.unwrap());
         assert_eq!(second.take_oauth_state("one-time-state", 2).await.unwrap().unwrap().browser_nonce, "nonce");
         assert!(first.take_oauth_state("one-time-state", 2).await.unwrap().is_none());
@@ -49,6 +53,33 @@ use super::*;
         let _ = first.remove_session("session-one").await;
         drop(first);
         drop(second);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn existing_oauth_state_tables_receive_the_pkce_verifier_column() {
+        let (path, directory) = temporary_database();
+        let legacy = lemegeton_storage::LibSqlStore::open(&path).await.unwrap();
+        legacy.execute_batch(
+            "CREATE TABLE dashboard_oauth_states (
+                state_token TEXT PRIMARY KEY,
+                browser_nonce TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            )"
+        ).await.unwrap();
+        drop(legacy);
+
+        let store = DashboardStore::open(&path, None).unwrap();
+        let oauth = OAuthState {
+            expires_at: 600,
+            browser_nonce: "legacy-browser".to_string(),
+            code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
+        };
+        assert!(store.insert_oauth_state("pkce-state", &oauth, 1, 5).await.unwrap());
+        let restored = store.take_oauth_state("pkce-state", 2).await.unwrap().unwrap();
+        assert_eq!(restored.code_verifier, oauth.code_verifier);
+
+        drop(store);
         let _ = std::fs::remove_dir_all(directory);
     }
 

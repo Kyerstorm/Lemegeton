@@ -1,0 +1,271 @@
+# Lemegeton v3 — Security Architecture
+
+**Version:** 1.0 · **Reviewed against:** \`lemegeton-v3\` at \`d49e820099022300ca26557a42411b8562038a09\` (pre-hardening audit) · **Date:** 30 November 2026
+
+<p align="center">
+  <img src="../assets/security-architecture.svg" alt="Security architecture showing public Discord and browser ingress, server-side enforcement, private bridges, isolated workers, libSQL, RocksDB and backups." width="100%">
+</p>
+
+## 1. Architectural intent
+
+Lemegeton's security model is based on explicit trust boundaries and server-side authority. The dashboard is a control plane for the bot, not an independent source of truth. The TypeScript runtime remains the Discord application authority; the Rust dashboard backend validates the browser session and policy before calling the private bot bridge. The bot and dashboard use the shared v3 data architecture.
+
+The architecture favours:
+
+- one authoritative identity and permission decision at the server boundary;
+- separate service credentials for internal service-to-service calls;
+- guild-scoped data and operations;
+- public network access only where a feature requires it;
+- isolated workers with narrow inputs and outputs;
+- private structured and binary storage;
+- bounded resource consumption and fail-closed behaviour;
+- observable changes without leaking secrets or private content.
+
+## 2. Security zones and boundaries
+
+<p align="center">
+  <img src="../assets/threat-model.svg" alt="Trust zones and threat entry points across external users, the application plane, workers and private data." width="100%">
+</p>
+
+### Z0 — External actors and content
+
+Discord users and guild administrators, dashboard browsers, public source sites, provider APIs and GitHub contributors are external to the runtime. Their messages, content, identifiers, URLs and permission claims are untrusted. Discord's authenticated gateway context is useful identity evidence, but authorisation still belongs in the application.
+
+### Z1 — Public delivery
+
+The dashboard is served as a static Next.js export through the Rust/Axum service or a configured reverse proxy. The public delivery layer may serve login, policy and other public pages. It must not publish the bridge, database, object-store filesystem, worker administration API or raw operational logs.
+
+**Deployment rule:** HTTPS must terminate at a trusted proxy or the service. In production, the public origin, callback URI and secure-cookie configuration must agree. Only the intended public port may be reachable from the Internet. The Compose example binds the dashboard to host loopback and uses an internal worker service; operators must preserve this boundary when adapting the file.
+
+### Z2 — Authentication and policy enforcement
+
+The Rust/Axum backend is the browser-facing security boundary:
+
+<p align="center">
+  <img src="../assets/dashboard-oauth-security.svg" alt="Five-stage Discord OAuth sequence showing browser initiation, a server-stored PKCE verifier, Discord S256 authorization, verified token exchange, and a server-side session." width="100%">
+</p>
+
+- receives the OAuth start and callback;
+- derives PKCE S256 and stores the verifier with the single-use state and browser-bound nonce;
+- stores dashboard sessions server-side;
+- checks session validity and refreshes Discord tokens server-side;
+- validates Origin and CSRF for state-changing requests;
+- applies request rate limits;
+- resolves manageable guilds from Discord;
+- checks bot-moderator/owner authority for bot-wide endpoints;
+- applies security headers and consent policy;
+- calls only the configured private bridge.
+
+The TypeScript dashboard bridge is a second enforcement boundary. It authenticates the Rust service using a high-entropy bearer secret, resolves the guild from the live Discord client and rechecks the member's current guild authority before changing settings. The frontend's visibility rules are not an authorisation control.
+
+### Z3 — Discord application authority
+
+The Node.js bot owns the Discord client, command registry, interactions, scheduled work and domain helpers. Permission checks belong close to the action they protect. A command permission check does not automatically authorise a later button, modal, scheduled task or dashboard mutation.
+
+The command/component path should be understood as:
+
+1. accept interaction from Discord;
+2. derive actor and guild context from the interaction;
+3. require applicable consent and feature state;
+4. check command/role/channel policy;
+5. validate inputs and target records;
+6. re-check current permission and ownership before mutation;
+7. execute parameterised persistence operations;
+8. create a safe response and a bounded diagnostic/audit event.
+
+Any new command or component must preserve this path rather than inventing a parallel permission model.
+
+### Z4 — Restricted service execution
+
+The Custom Roles picker, Botasaurus worker and Firecrawl Local worker are restricted execution zones.
+
+- The picker accepts only the configured public origin, uses short-lived tokens scoped to a guild/member, limits requests and fetches only approved public image addresses.
+- Botasaurus is an optional browser worker. It must remain isolated from the bot's privileged environment and receive only the environment values required for its job.
+- Firecrawl Local is embedded in the dedicated Rust worker and accessed through a loopback API protected by a generated bearer token. The intended configuration disables Firecrawl Cloud and uses public-only network policy.
+- Workers must never receive the bot token, dashboard OAuth secret, database credential, general bridge secret or unrelated provider API keys.
+- Worker output is untrusted. It must be validated before entering domain services or persistence.
+
+Worker isolation reduces impact; it does not make scraped content trustworthy.
+
+### Z5 — Private data plane
+
+The v3 data plane separates structured records from binary objects:
+
+| Store | Data | Required boundary |
+|---|---|---|
+| Shared libSQL | Guild settings, profiles, archive/community records, sessions and metadata | Parameterised queries, transaction boundaries, guild predicates, private file/volume access |
+| RocksDB | Private media bytes and object chunks | Private local path, controlled key access, size/chunk/digest validation |
+| Backup directory | Consistent libSQL snapshot plus RocksDB checkpoint | Operator-only access, encryption, integrity manifest, retention and restore verification |
+| Logs and audit | Operational events, diagnostics, guild changes | Restricted access, redaction, bounded retention and guild scope |
+
+The Rust dashboard service and TypeScript bot are intended to share the v3 storage architecture. A legacy session database path is an import source only; it must not become a second independently writable active database.
+
+### Z6 — Build and release plane
+
+GitHub Actions, package registries, build scripts, Docker base images and artifact storage form a separate high-value trust zone. A malicious change here can bypass runtime checks.
+
+The inspected v3 workflow pins its visible GitHub Actions by full commit SHA, uses restricted workflow-level permissions and includes package audit, Bandit/pip-audit, Trivy, TypeScript, Rust and browser verification jobs. The Docker runtime uses UID 10001; the Compose services use read-only roots, dropped Linux capabilities and no-new-privileges. These are useful source-visible controls, not proof of protected branch settings or a secure host.
+
+## 3. Identity and authorisation flow
+
+### 3.1 Dashboard sign-in
+
+1. Browser initiates a same-origin POST to the OAuth start route.
+2. Rust confirms the Origin matches the configured public origin and checks sign-in rate limits.
+3. Rust creates random state, a distinct browser nonce and a PKCE verifier; it stores all three server-side with a short expiry and sets an HttpOnly browser-state cookie.
+4. Rust derives the S256 challenge and redirects the browser to Discord with the configured callback URI, minimum requested scopes and challenge. The verifier never enters the browser.
+5. Discord redirects to the callback with an authorisation code and state.
+6. Rust consumes the stored state exactly once, validates expiry and compares the browser nonce in constant time.
+7. Rust exchanges the code with Discord, fetches the authenticated user and creates a server-side session.
+8. Rust enumerates current manageable guilds and checks bot-moderator/owner authority where applicable.
+9. Rust verifies the current policy-consent state through the private bridge.
+10. Rust sets the session cookie and redirects to the dashboard.
+
+**Implemented:** the authorization request now carries a PKCE S256 challenge, and the callback sends the matching server-stored verifier to the token endpoint after consuming and validating the browser-bound transaction. The verifier is never returned to the frontend. The exact Discord application redirect and live provider exchange remain deployment acceptance checks.
+
+### 3.2 Authenticated dashboard request
+
+1. Browser sends the HttpOnly session cookie; the session ID is not a client-side authority claim.
+2. Rust loads the server-side session and checks expiry.
+3. The middleware applies rate limits and, for protected API routes, current consent.
+4. Reads verify authenticated session and required guild access.
+5. Writes additionally verify exact Origin and a per-session CSRF token using a constant-time comparison.
+6. Rust refreshes the Discord access token when needed using a database-backed refresh lease.
+7. Rust resolves current guild membership and Manage Server/Administrator authority.
+8. Rust forwards a narrow request to the loopback TypeScript bridge using the bridge secret.
+9. The bridge checks its bearer secret, resolves the guild and actor, and rechecks current Discord authority.
+10. The bot persists the mutation and returns a bounded result. Rust maps internal errors to safe public responses.
+
+### 3.3 Privilege separation
+
+| Principal | Allowed authority | Must not receive |
+|---|---|---|
+| Ordinary guild member | Member-facing features and records permitted by guild policy | Guild manager writes, bot-wide logs, other guild data |
+| Guild manager/admin | Configuration and management for their current guild | Bot-wide operator authority, other guilds |
+| Bot moderator | Explicit bot-wide moderation and diagnostics | Host shell, CI secrets, database filesystem by default |
+| Browser | Authenticated API requests with CSRF | Discord bot token, OAuth client secret, bridge secret, DB credentials |
+| Rust API | OAuth/session authority and allowed bridge calls | Arbitrary SQL or unrestricted worker execution |
+| TypeScript bridge | Narrow bot operations after secret and actor checks | Public listener, generic shell/DB/HTTP proxy |
+| Scraping worker | Bounded public-source extraction task | Bot credentials, full database, arbitrary private network access |
+| Database process | Structured records and private objects through approved APIs | Public network listeners or unrestricted browser access |
+
+## 4. Network and SSRF architecture
+
+### 4.1 Ingress
+
+Only the dashboard's intended public HTTPS listener should be exposed. Bridge and picker listeners remain private. Container-internal service names are not public API contracts. Operators must inspect effective firewall and Compose port mappings after deployment changes.
+
+### 4.2 External fetch
+
+Every server-side URL fetch creates an SSRF boundary:
+
+1. parse and canonicalise the URL;
+2. require allowed protocol and acceptable hostname/port;
+3. resolve the hostname and inspect all answers;
+4. reject non-public, local and reserved destinations;
+5. connect using the validated address or an equivalent egress policy;
+6. disable redirects or validate each redirect hop;
+7. apply connection and total timeouts;
+8. stream under a hard response-size limit;
+9. validate the returned content type and payload;
+10. retain provenance and a safe canonical source URL.
+
+DNS validation without binding the connection to the validated answer is vulnerable to rebinding. Application checks must be backed by worker/network egress policy. The Custom Roles image fetcher performs DNS answer checks; the Firecrawl bridge rejects private/reserved literal addresses and the isolated worker is configured for public-only network policy. These controls should be exercised end-to-end with adversarial DNS and redirect tests.
+
+### 4.3 Scraping worker
+
+The worker receives a narrowly scoped job and returns a bounded result. Its environment must be constructed from an explicit allowlist. It must not inherit the entire bot environment. Public-only policy and disabled cloud integration must be verified against the pinned worker version and at runtime. A worker crash or timeout must be isolated from unrelated Discord commands and guilds.
+
+## 5. Storage and data lifecycle architecture
+
+### 5.1 Structured data
+
+All structured application data flows through the shared libSQL API. Use parameterised values and transactions for related changes. Guild-owned tables must include their guild key or a documented ownership relation. Introspective cleanup must use a closed list of safe identifiers and preserve global records and retention settings deliberately.
+
+### 5.2 Binary objects
+
+The application resolves the caller's authority from libSQL metadata before retrieving or mutating a RocksDB object. An object key is an identifier, not a capability. Stream reads must verify declared size and chunk integrity. Incomplete uploads must not leave an apparently complete metadata record.
+
+### 5.3 Retention and deletion
+
+The first-run guild retention decision is an explicit policy gate. Unset/invalid choice is not consent to delete. Confirmed guild departure drives the selected delete/retain path. Data deletion must preserve the retention policy needed for retries and rejoin behaviour. Asset cleanup can be asynchronous, but pending work must be observable and retried safely.
+
+### 5.4 Backups
+
+A backup is a security-sensitive copy of the complete data plane. It must coordinate a consistent libSQL snapshot with a RocksDB checkpoint, create a manifest with component sizes and digests, encrypt the archive, restrict access and verify restoration in an isolated environment. Never validate a backup by overwriting the live database or object store.
+
+## 6. Browser security policy
+
+The dashboard API must set security headers on normal, error, redirect and static response paths:
+
+- Content-Security-Policy with explicit sources and no unnecessary inline execution;
+- X-Content-Type-Options: nosniff;
+- frame-ancestors 'none' or an equivalent frame denial;
+- strict Referrer-Policy;
+- restrictive Permissions-Policy;
+- Cache-Control: no-store for authenticated data;
+- HSTS only after HTTPS is reliably configured.
+
+The Rust middleware sets nosniff, X-Frame-Options: DENY, Referrer-Policy, Permissions-Policy, cross-origin isolation headers and no-store by default. HTML responses receive a fresh nonce on script/style elements, and CSP requires that nonce for script and style blocks. \`style-src-attr 'unsafe-inline'\` remains as a narrowly scoped compatibility exception for dynamic React style attributes. Test login, all dashboard routes, the picker proxy and browser console/network behaviour before production enforcement.
+
+The frontend must not make a client-side permission flag authoritative. A route guard improves user experience only; every API endpoint must verify identity, current guild access and specific permissions.
+
+## 7. Runtime and container boundaries
+
+The supplied Dockerfile runs the final application as UID/GID 10001. The Compose example enables read-only root filesystems, drops all Linux capabilities, sets no-new-privileges, places temporary files on bounded noexec/nosuid tmpfs, and limits process counts. Persistent data and logs are mounted explicitly.
+
+Operators must additionally verify:
+
+- production image digest and base image provenance;
+- host kernel and container runtime patch level;
+- outbound network rules, especially from workers;
+- no public port for internal bridge/worker APIs;
+- filesystem owner/mode of data, backup and log volumes;
+- CPU, memory, disk and process quotas;
+- service restart, health-check and shutdown behaviour;
+- no secrets in image history or build arguments;
+- reverse-proxy trust and forwarded-header configuration.
+
+## 8. Security decisions and trade-offs
+
+| Decision | Rationale | Constraint |
+|---|---|---|
+| Rust API owns browser security | Centralises OAuth, CSRF, sessions and web authorisation | The bridge must recheck actor and guild authority |
+| TypeScript bot remains Discord authority | Avoids duplicating Discord state and command execution | Rust cannot authorise from frontend state |
+| Shared libSQL architecture | One authoritative application database | Session and guild records require strict storage access |
+| RocksDB for private binary objects | Separates object bytes from structured metadata | Object keys cannot bypass metadata authorisation |
+| Separate workers | Limits blast radius of browser/scraping libraries | Workers receive minimal secrets and public-only network access |
+| BLA for shipped-artifact defence-in-depth | Raises reverse-engineering cost | Does not replace runtime security controls |
+| Static dashboard frontend | Reduces server-side frontend execution surface | API and browser XSS/CSRF boundaries still matter |
+
+## 9. Operational invariants
+
+A production deployment must never:
+
+- expose the dashboard bridge, Atlas bridge, picker listener or worker administration API publicly;
+- accept HTTP outside an explicitly isolated loopback development setup;
+- trust a browser-supplied guild ID or role/permission flag;
+- use a shared cache for private cookies, user data or authorization decisions;
+- fetch arbitrary internal URLs from a scraper or image fetcher;
+- pass bot/OAuth/database secrets to a browser worker;
+- treat an unverified backup hash as proof of authenticity;
+- mark security checks passed because a workflow started or a build completed;
+- claim ASVS/NIST compliance solely because the documents map to those frameworks.
+
+## 10. Related documents
+
+- [Security Requirements](SECURITY_REQUIREMENTS.md)
+- [Threat Model](THREAT_MODEL.md)
+- [Security Checklist](SECURITY_CHECKLIST.md)
+- [Data backups](DATA_BACKUPS.md)
+- [Dashboard architecture](DASHBOARD.md)
+- [Main architecture](ARCHITECTURE.md)
+- [Security policy and vulnerability reporting](legal/SECURITY.md)
+
+## 11. Normative references
+
+- [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)
+- [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0)
+- [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final)
+- [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use)

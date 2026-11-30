@@ -1,10 +1,10 @@
 # Intellectual Property Notice
 
-**Last reviewed: November 25, 2026**
+**Last reviewed: November 29, 2026**
 
 ## Software and project materials
 
-The Lemegeton source code is distributed under the MIT License in [docs/LICENSE](../LICENSE). That licence applies to the covered software and accompanying materials; it does not transfer ownership of Discord's marks, third-party media, provider data, or user submissions.
+Original Lemegeton project source code is distributed under the Apache License, Version 2.0 (Apache-2.0); see the repository-root [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE). This licence covers original project source code within its scope only. It does not transfer ownership of Discord's marks, third-party media, provider data, user submissions, fonts, icons or third-party dependencies.
 
 Third-party libraries, fonts, icons, logos and other assets remain subject to their own licences and brand terms. See the [Open Source & Third-Party Licences Register](OPEN_SOURCE_LICENSES.md). Product names and logos are used to identify compatible services, not to suggest endorsement or affiliation.
 

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -9,9 +9,7 @@ const wgslLoader = require("../../src/Components/Three/wgsl-loader.cjs") as (
   source: string | Buffer,
 ) => string;
 
-const shaderPath = fileURLToPath(
-  new URL("../../src/Components/Three/monochrome.wgsl", import.meta.url),
-);
+const shaderPath = resolve(process.cwd(), "src/Components/Three/monochrome.wgsl");
 
 describe("first-party WGSL loader", () => {
   it("emits a JavaScript module containing the original WGSL source", async () => {

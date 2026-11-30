@@ -9,7 +9,7 @@ import type {FeatureCommand} from "../../helpers/commands/command.js";
 import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
 import {
   advanceCouncilProposal,closeCouncilVoting,createCouncilProposal,getCouncilProposal,
-  listCouncilProposals,reviewCouncilAmendment,submitCouncilAmendment,submitCouncilVote,
+  listCouncilProposals,reviewCouncilAmendment,setCouncilEligibleRole,submitCouncilAmendment,submitCouncilVote,
 } from "../../helpers/community/council.js";
 
 function councilModal(customId:string,title:string,fields:Array<{id:string;label:string;paragraph?:boolean;required?:boolean;max?:number}>):ModalBuilder{
@@ -22,6 +22,11 @@ function councilModal(customId:string,title:string,fields:Array<{id:string;label
     ));
   }
   return result;
+}
+
+function memberRoleIds(interaction:StringSelectMenuInteraction):string[]{
+  const roles=interaction.member?.roles;
+  return !roles?[]:Array.isArray(roles)?roles:[...roles.cache.keys()];
 }
 
 function isManager(interaction:ButtonInteraction|ModalSubmitInteraction):boolean{
@@ -62,6 +67,16 @@ export class CouncilCommand implements FeatureCommand{
     if(!item){await interaction.reply({content:"That proposal was not found in this server.",flags:MessageFlags.Ephemeral});return true;}
     const owner=item.proposal.owner_id===interaction.user.id;
     if(action==="view"){await interaction.update(this.proposalPayload(item,interaction.user.id));return true;}
+    if(action==="eligibility"){
+      if(!owner||item.proposal.status!=="review"){
+        await interaction.reply({content:"Only the proposal owner can configure voter eligibility during review.",flags:MessageFlags.Ephemeral});
+        return true;
+      }
+      await interaction.showModal(councilModal("council:eligibility-submit:"+proposalId,"Configure voter eligibility",[
+        {id:"role",label:"Eligible role ID (blank allows all members)",max:20},
+      ]));
+      return true;
+    }
     if(action==="amend"){
       if(item.proposal.status!=="deliberation"){await interaction.reply({content:"Amendments are accepted only during deliberation.",flags:MessageFlags.Ephemeral});return true;}
       await interaction.showModal(councilModal("council:amend-submit:"+proposalId,"Suggest an amendment",[
@@ -149,6 +164,7 @@ export class CouncilCommand implements FeatureCommand{
       try{
         const receipt=await submitCouncilVote({
           guildId:interaction.guildId,proposalId,voterId:interaction.user.id,choices:interaction.values,
+          memberRoleIds:memberRoleIds(interaction),
         });
         await interaction.reply({
           content:"Your ballot was recorded. Receipt: `"+receipt+"`. Keep it for reference. Voter IDs are stored to prevent duplicate ballots; the ballot is not cryptographically anonymous.",
@@ -163,6 +179,35 @@ export class CouncilCommand implements FeatureCommand{
   async handleModal(interaction:ModalSubmitInteraction):Promise<boolean>{
     if(!interaction.customId.startsWith("council:"))return false;
     if(!interaction.guildId){await interaction.reply({content:"Council proposals are available inside a server.",flags:MessageFlags.Ephemeral});return true;}
+    const [,modalAction,modalProposalId]=interaction.customId.split(":");
+    if(modalAction==="eligibility-submit"&&modalProposalId){
+      await interaction.deferReply({flags:MessageFlags.Ephemeral});
+      try{
+        const rawRoleId=interaction.fields.getTextInputValue("role").trim();
+        if(rawRoleId&&!/^\d{17,20}$/.test(rawRoleId)){
+          await interaction.editReply({content:"Enter a valid Discord role ID, or leave the field blank for all members."});
+          return true;
+        }
+        if(rawRoleId){
+          const role=await interaction.guild?.roles.fetch(rawRoleId).catch(()=>null);
+          if(!role||role.guild.id!==interaction.guildId){
+            await interaction.editReply({content:"That role could not be found in this server."});
+            return true;
+          }
+        }
+        await setCouncilEligibleRole({
+          guildId:interaction.guildId,proposalId:modalProposalId,ownerId:interaction.user.id,
+          roleId:rawRoleId||null,
+        });
+        await interaction.editReply({
+          content:rawRoleId?"Voter eligibility is now limited to <@&"+rawRoleId+">. The role is checked again when each ballot is submitted."
+            :"Voter eligibility is open to all server members.",
+        });
+      }catch(error){
+        await interaction.editReply({content:error instanceof Error?error.message:"Voter eligibility could not be updated."});
+      }
+      return true;
+    }
     try{
       const [,action,proposalId]=interaction.customId.split(":");
       if(action==="create-submit"){
@@ -240,6 +285,7 @@ export class CouncilCommand implements FeatureCommand{
         {name:"Phase",value:proposal.status,inline:true},
         {name:"Method",value:proposal.voting_method,inline:true},
         {name:"Quorum",value:String(proposal.quorum),inline:true},
+        {name:"Eligible voters",value:proposal.eligible_role_id?"Members with <@&"+proposal.eligible_role_id+">":"All server members",inline:false},
       );
     if(proposal.status==="voting"&&proposal.ends_at){
       embed.addFields({name:"Voting ends",value:"<t:"+Math.floor(new Date(proposal.ends_at).getTime()/1_000)+":R>",inline:true});
@@ -259,7 +305,12 @@ export class CouncilCommand implements FeatureCommand{
     const rows:Array<ActionRowBuilder<ButtonBuilder>|ActionRowBuilder<StringSelectMenuBuilder>>=[];
     if(owner){
       const controls:ButtonBuilder[]=[];
-      if(proposal.status==="review")controls.push(new ButtonBuilder().setCustomId("council:deliberation:"+proposal.id).setLabel("Begin deliberation").setStyle(ButtonStyle.Primary));
+      if(proposal.status==="review"){
+        controls.push(
+          new ButtonBuilder().setCustomId("council:eligibility:"+proposal.id).setLabel("Voter role").setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder().setCustomId("council:deliberation:"+proposal.id).setLabel("Begin deliberation").setStyle(ButtonStyle.Primary),
+        );
+      }
       if(proposal.status==="deliberation")controls.push(new ButtonBuilder().setCustomId("council:freeze:"+proposal.id).setLabel("Freeze proposal").setStyle(ButtonStyle.Primary));
       if(proposal.status==="frozen")controls.push(new ButtonBuilder().setCustomId("council:start-voting:"+proposal.id).setLabel("Start voting").setStyle(ButtonStyle.Success));
       if(["review","deliberation","frozen"].includes(proposal.status))controls.push(new ButtonBuilder().setCustomId("council:cancel:"+proposal.id).setLabel("Cancel").setStyle(ButtonStyle.Danger));

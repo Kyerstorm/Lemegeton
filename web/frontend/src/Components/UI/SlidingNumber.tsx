@@ -17,6 +17,7 @@ export interface OdometerNumberProps {
 }
 
 type Direction = -1 | 0 | 1;
+type RenderedPart = { key: string; character: string; digit?: number };
 
 function OdometerDigit({
   digit,
@@ -116,7 +117,7 @@ export function OdometerNumber({
       ? [...part.value].filter(character => /\d/.test(character)).length
       : 0), 0);
 
-  const rendered = parts.flatMap((part, partIndex) => {
+  const rendered: RenderedPart[] = parts.flatMap((part, partIndex) => {
     if (part.type !== "integer") {
       return [...part.value].map((character, characterIndex) => ({
         key: `${part.type}-${partIndex}-${characterIndex}`,

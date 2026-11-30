@@ -7,10 +7,11 @@ const monochromeColor = wgslFn(monochromeShader);
 
 export function createWebGPUMonochromeMaterial(): MeshPhysicalNodeMaterial {
   const material = new MeshPhysicalNodeMaterial();
+  // wgslFn currently erases the WGSL return-vector type from its TypeScript declaration.
   material.colorNode = monochromeColor({
     normal: normalLocal,
     timeSeconds: time,
-  });
+  }) as unknown as NonNullable<MeshPhysicalNodeMaterial["colorNode"]>;
   material.roughness = 0.38;
   material.metalness = 0.2;
   material.clearcoat = 0.45;

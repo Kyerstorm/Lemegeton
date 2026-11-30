@@ -3,12 +3,12 @@ import { useEffect, useRef } from "react";
 const lockedDialogs = new Set<HTMLElement>();
 let initialBodyOverflow: string | null = null;
 
-export function useDialogFocus(
+export function useDialogFocus<T extends HTMLElement = HTMLElement>(
   open: boolean,
   initialFocusSelector?: string,
   onEscape?: () => void,
 ) {
-  const dialogRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<T | null>(null);
   const onEscapeRef = useRef(onEscape);
 
   useEffect(() => {

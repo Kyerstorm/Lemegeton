@@ -35,6 +35,7 @@ describe("mobile dashboard navigation", () => {
   it("announces the open drawer as a modal and moves focus into it", () => {
     render(<SidebarHarness />);
     const trigger = screen.getByRole("button", { name: "Open navigation" });
+    trigger.focus();
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole("dialog", { name: "Dashboard navigation" });
@@ -48,6 +49,7 @@ describe("mobile dashboard navigation", () => {
   it("keeps keyboard focus inside the open drawer", () => {
     render(<SidebarHarness />);
     const trigger = screen.getByRole("button", { name: "Open navigation" });
+    trigger.focus();
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole("dialog", { name: "Dashboard navigation" });
@@ -68,6 +70,7 @@ describe("mobile dashboard navigation", () => {
     render(<SidebarHarness />);
 
     const trigger = screen.getByRole("button", { name: "Open navigation" });
+    trigger.focus();
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: "Close drawer" }));
 
@@ -79,6 +82,7 @@ describe("mobile dashboard navigation", () => {
     render(<SidebarHarness />);
 
     const trigger = screen.getByRole("button", { name: "Open navigation" });
+    trigger.focus();
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "Dashboard navigation" })).toBeTruthy();
 

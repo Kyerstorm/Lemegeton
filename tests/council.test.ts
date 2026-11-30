@@ -6,8 +6,48 @@ import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
 import {
   advanceCouncilProposal,closeCouncilVoting,closeExpiredCouncilProposals,createCouncilProposal,getCouncilProposal,
-  reviewCouncilAmendment,submitCouncilAmendment,submitCouncilVote,verifyCouncilReceipt,
+  reviewCouncilAmendment,setCouncilEligibleRole,submitCouncilAmendment,submitCouncilVote,verifyCouncilReceipt,
 } from "../helpers/community/council.js";
+
+test("Council role eligibility is fixed during review and rechecked for each ballot",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-role-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const roleId="333333333333333333";
+    const proposalId=await createCouncilProposal({
+      guildId,ownerId,title:"Role-restricted decision",description:"Only the designated role may vote.",
+      options:["Approve","Decline"],
+    });
+    await assert.rejects(()=>setCouncilEligibleRole({
+      guildId,proposalId,ownerId:"444444444444444444",roleId,
+    }),/Only the proposal owner/);
+    await assert.rejects(()=>setCouncilEligibleRole({
+      guildId,proposalId,ownerId,roleId:"not-a-role",
+    }),/valid server role ID/);
+    await setCouncilEligibleRole({guildId,proposalId,ownerId,roleId});
+    assert.equal((await getCouncilProposal(guildId,proposalId))?.proposal.eligible_role_id,roleId);
+
+    await advanceCouncilProposal({guildId,proposalId,ownerId,action:"deliberation"});
+    await assert.rejects(()=>setCouncilEligibleRole({guildId,proposalId,ownerId,roleId:null}),/review phase/);
+    await advanceCouncilProposal({guildId,proposalId,ownerId,action:"freeze"});
+    await advanceCouncilProposal({guildId,proposalId,ownerId,action:"start-voting",durationMinutes:60});
+    const options=(await getCouncilProposal(guildId,proposalId))!.ballots;
+    const choices=[options[0]!.option_key];
+    await assert.rejects(()=>submitCouncilVote({
+      guildId,proposalId,voterId:"444444444444444444",choices,
+    }),/configured server role/);
+    await assert.rejects(()=>submitCouncilVote({
+      guildId,proposalId,voterId:"444444444444444444",choices,memberRoleIds:["555555555555555555"],
+    }),/configured server role/);
+    const receipt=await submitCouncilVote({
+      guildId,proposalId,voterId:"444444444444444444",choices,memberRoleIds:[roleId],
+    });
+    assert.equal(receipt.length,32);
+    assert.equal((await getCouncilProposal(guildId,proposalId))?.proposal.eligible_role_id,roleId);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
 
 test("Council proposal moves through deliberation, amendments and a unique voting result",async()=>{
   const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-"));

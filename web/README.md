@@ -173,9 +173,11 @@ Dashboard section changes are local UI state: switching between Overview, Comman
 
 ## 06 / SECURITY AND DATA BOUNDARIES
 
-**Authentication.** Discord OAuth2 is handled by Rust. OAuth state is short-lived, stored server-side and consumed once. Session cookies contain an opaque identifier; Discord tokens remain server-side.
+**Authentication.** Discord OAuth2 is handled by Rust using Authorization Code + PKCE S256. The short-lived state, browser nonce and verifier are stored server-side as one single-use transaction; only the challenge is sent to Discord, and the verifier is included in the server-to-server token exchange. Session cookies contain an opaque identifier; Discord tokens remain server-side.
 
 **Request protection.** Mutations require trusted same-origin requests and CSRF validation. HTTPS deployments use host-only secure cookies with `HttpOnly` and `SameSite=Lax`.
+
+**Browser policy.** Rust attaches a fresh nonce to script/style elements on HTML responses and uses that nonce in CSP. Un-nonced inline script and style blocks are blocked. `style-src-attr 'unsafe-inline'` remains a narrowly scoped allowance for current dynamic React style attributes and must be reviewed during real-browser acceptance testing.
 
 **Guild authorization.** Protected actions re-check the signed-in member's current guild membership and Manage Server or Administrator permission. Bot-wide diagnostics and runtime logs are restricted to bot moderators. Browser-supplied guild IDs and permission claims are not authority.
 

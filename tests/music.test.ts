@@ -6,7 +6,12 @@ import {
   extractSpotifyArtistId,
   extractYoutubeChannelId,
   extractYoutubeHandle,
+  musicPollJitter,
   musicReleaseKey,
+  musicRetryDelayMs,
+  nextMusicCheckAt,
+  normalizeMusicReleaseTypes,
+  parseMusicProviderState,
   parseSoundCloudFeed,
 } from "../helpers/integration/music.js";
 
@@ -60,4 +65,83 @@ test("music embed text neutralizes mass mentions and escapes markdown", () => {
   assert.ok(!cleaned.includes("@everyone"));
   assert.ok(!cleaned.includes("@here"));
   assert.ok(cleaned.includes("\\*new\\*"));
+});
+
+
+test("music release filters normalize invalid and duplicate values", () => {
+  assert.deepEqual(normalizeMusicReleaseTypes(["album", "single", "album", "unknown"]), ["album", "single"]);
+  assert.deepEqual(normalizeMusicReleaseTypes([]), ["album", "ep", "single", "compilation", "track", "video"]);
+  assert.deepEqual(normalizeMusicReleaseTypes(null), ["album", "ep", "single", "compilation", "track", "video"]);
+});
+
+test("music provider health state is parsed defensively and bounded", () => {
+  assert.deepEqual(parseMusicProviderState(null), {});
+  assert.deepEqual(parseMusicProviderState("{invalid"), {});
+  const state = parseMusicProviderState(JSON.stringify({
+    spotify: {
+      status: "rate_limited",
+      failures: 4,
+      seeded: true,
+      last_attempt_at: "2026-11-30T12:00:00.000Z",
+      retry_at: "2026-11-30T12:05:00.000Z",
+      last_error: "x".repeat(120),
+    },
+    unknown: { status: "healthy" },
+  }));
+  assert.equal(state.spotify?.status, "rate_limited");
+  assert.equal(state.spotify?.failures, 4);
+  assert.equal(state.spotify?.seeded, true);
+  assert.equal(state.spotify?.last_error?.length, 80);
+  assert.equal(state.youtube, undefined);
+});
+
+test("music retries use capped exponential backoff and bounded jitter", () => {
+  assert.equal(musicRetryDelayMs(1, 5), 5 * 60_000);
+  assert.equal(musicRetryDelayMs(2, 5), 10 * 60_000);
+  assert.equal(musicRetryDelayMs(3, 5, 0.1), 22 * 60_000);
+  assert.equal(musicRetryDelayMs(99, 60), 6 * 60 * 60_000);
+  assert.equal(musicRetryDelayMs(2, 5, 5), 11.5 * 60_000);
+});
+
+test("music polling jitter is stable, bounded and scoped to guild and tracker", () => {
+  const first = musicPollJitter("guild-a", "tracker-a");
+  assert.equal(musicPollJitter("guild-a", "tracker-a"), first);
+  assert.ok(first >= 0 && first < 0.15);
+  assert.notEqual(musicPollJitter("guild-a", "tracker-a"), musicPollJitter("guild-b", "tracker-a"));
+  assert.notEqual(musicPollJitter("guild-a", "tracker-a"), musicPollJitter("guild-a", "tracker-b"));
+});
+
+test("music scheduler honors provider cooldowns only when all providers are cooling down", () => {
+  const now = Date.parse("2026-11-30T12:00:00.000Z");
+  const spotifyRetry = new Date(now + 2 * 60_000).toISOString();
+  const youtubeRetry = new Date(now + 4 * 60_000).toISOString();
+  const states = {
+    spotify: {
+      status: "rate_limited" as const,
+      last_attempt_at: null,
+      last_success_at: null,
+      retry_at: spotifyRetry,
+      failures: 1,
+      seeded: true,
+      last_error: "rate_limited",
+    },
+    youtube: {
+      status: "error" as const,
+      last_attempt_at: null,
+      last_success_at: null,
+      retry_at: youtubeRetry,
+      failures: 1,
+      seeded: true,
+      last_error: "request_failed",
+    },
+  };
+  assert.equal(nextMusicCheckAt(now, 5, 0, states), spotifyRetry);
+  assert.equal(
+    nextMusicCheckAt(now, 5, 0, { spotify: states.spotify, youtube: { ...states.youtube, retry_at: null } }),
+    new Date(now + 5 * 60_000).toISOString(),
+  );
+  assert.equal(
+    nextMusicCheckAt(now, 5, 0.1, {}),
+    new Date(now + 5.5 * 60_000).toISOString(),
+  );
 });

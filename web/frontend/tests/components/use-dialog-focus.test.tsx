@@ -21,7 +21,7 @@ function TestDialog({ open, label, onEscape, children }: {
 }
 
 function NestedDialogHarness({ onOuterActionFocus }: { onOuterActionFocus: () => void }) {
-  const [outerOpen, setOuterOpen] = useState(true);
+  const [outerOpen, setOuterOpen] = useState(false);
   const [innerOpen, setInnerOpen] = useState(false);
 
   return (
@@ -44,7 +44,12 @@ describe("useDialogFocus", () => {
     const onOuterActionFocus = vi.fn();
     render(<NestedDialogHarness onOuterActionFocus={onOuterActionFocus} />);
 
+    const outerTrigger = screen.getByRole("button", { name: "Open outer dialog" });
+    outerTrigger.focus();
+    fireEvent.click(outerTrigger);
+
     const nestedTrigger = screen.getByRole("button", { name: "Open nested dialog" });
+    nestedTrigger.focus();
     fireEvent.click(nestedTrigger);
 
     const nestedFirst = screen.getByRole("button", { name: "Nested first action" });

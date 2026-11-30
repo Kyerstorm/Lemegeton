@@ -3,13 +3,103 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
-  findSimilarExchangeRequests, getExchangeCandidateReport, getExchangeRequest, listExchangeCandidateReports,
-  listExchangeRequests, rateExchangeCandidate, removeExchangeCandidate, reportExchangeCandidate,
-  reviewExchangeCandidateReport, setExchangeCandidateShortlist, setExchangeRequestVisibility,
+  deleteExchangeRequest, findSimilarExchangeRequests, getExchangeCandidateReport, getExchangeRequest,
+  listExchangeCandidateReports, listExchangeRequests, normalizeExchangeCategories,
+  parseExchangeClosingDate, rateExchangeCandidate, removeExchangeCandidate, reportExchangeCandidate,
+  reviewExchangeCandidateReport, setExchangeCandidateShortlist, setExchangeRequestClosingDate,
+  setExchangeRequestVisibility,
 } from "../helpers/community/exchange.js";
+
+test("Exchange categories normalize to a bounded list and closing times require an explicit future offset", () => {
+  assert.equal(normalizeExchangeCategories("Anime, manga; ANIME"), "anime,manga");
+  assert.equal(normalizeExchangeCategories(""), null);
+  assert.throws(() => normalizeExchangeCategories("anime,manga,book,webnovel,music,game"), /no more than five/);
+  assert.throws(() => normalizeExchangeCategories("anime,unknown"), /Unsupported media category/);
+
+  const future = new Date(Date.now() + 60 * 60_000).toISOString();
+  assert.equal(parseExchangeClosingDate(future), future);
+  assert.equal(parseExchangeClosingDate(""), null);
+  assert.throws(() => parseExchangeClosingDate("2030-01-05T12:30"), /explicit UTC offset/);
+  assert.throws(() => parseExchangeClosingDate("2031-02-29T12:30Z"), /real calendar date/);
+  assert.throws(() => parseExchangeClosingDate("2030-01-05T12:30+15:00"), /UTC offset/);
+  assert.throws(() => parseExchangeClosingDate("2000-01-05T12:30Z"), /at least one minute/);
+});
+
+test("Exchange deadlines filter discovery and block late submissions; owners can delete their requests", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-exchange-deadlines-"));
+  await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
+  try {
+    const guildId = "111111111111111111";
+    const ownerId = "222222222222222222";
+    const contributorId = "333333333333333333";
+    const requestId = await createExchangeRequest({
+      guildId, ownerId, title: "Multi-category request", description: "Looking for compatible media.",
+      mediaCategory: "Anime, Manga, anime",
+    });
+    const anotherId = await createExchangeRequest({
+      guildId, ownerId: "444444444444444444", title: "Printed fiction", description: "A translated novella.",
+      mediaCategory: "Light Novel",
+    });
+    const candidateId = await addExchangeCandidate({
+      guildId, requestId, submittedBy: contributorId, title: "Existing suggestion",
+      sourceUrl: "https://example.com/suggestion", explanation: "Fits both requested categories.",
+    });
+    const deadline = new Date(Date.now() + 60 * 60_000).toISOString();
+    await setExchangeRequestClosingDate({ guildId, requestId, ownerId, closesAt: deadline });
+    const request = await getExchangeRequest(guildId, requestId, ownerId);
+    assert.equal(request?.request.media_category, "anime,manga");
+    assert.equal(request?.request.closes_at, deadline);
+    assert.equal((await listExchangeRequests(guildId, 15, contributorId, "anime")).some(item => item.id === requestId), true);
+    assert.equal((await listExchangeRequests(guildId, 15, contributorId, "manga")).some(item => item.id === requestId), true);
+    assert.equal((await listExchangeRequests(guildId, 15, contributorId, "light novel")).some(item => item.id === anotherId), true);
+    assert.equal((await listExchangeRequests(guildId, 15, contributorId, "book")).length, 0);
+
+    await query("UPDATE exchange_requests SET closes_at=$1 WHERE id=$2 AND guild_id=$3", [
+      "2000-01-05T12:30:00.000Z", requestId, guildId,
+    ]);
+    assert.equal((await listExchangeRequests(guildId, 15, contributorId, "anime")).some(item => item.id === requestId), false);
+    assert.equal((await getExchangeRequest(guildId, requestId, ownerId))?.request.closes_at, "2000-01-05T12:30:00.000Z");
+    await assert.rejects(() => addExchangeCandidate({
+      guildId, requestId, submittedBy: contributorId, title: "Late suggestion",
+      sourceUrl: "https://example.com/late", explanation: "This arrived after the deadline.",
+    }), /open request is not available/);
+    await assert.rejects(() => addExchangeClarification({
+      guildId, requestId, authorId: contributorId, message: "Late clarification.",
+    }), /no longer available/);
+    await assert.rejects(() => setExchangeCandidateShortlist({
+      guildId, requestId, candidateId, ownerId, shortlisted: false,
+    }), /Only the request owner/);
+    await assert.rejects(() => rateExchangeCandidate({
+      guildId, requestId, candidateId, ownerId, feedback: "good_match",
+    }), /Only the request owner/);
+    await assert.rejects(() => reportExchangeCandidate({
+      guildId, requestId, candidateId, reportedBy: "555555555555555555", reason: "A late report.",
+    }), /not available/);
+    await assert.rejects(() => setExchangeRequestClosingDate({
+      guildId, requestId, ownerId, closesAt: null,
+    }), /active request/);
+    await assert.rejects(() => deleteExchangeRequest({
+      guildId, requestId, ownerId: contributorId,
+    }), /Only the request owner/);
+    await assert.rejects(() => deleteExchangeRequest({
+      guildId: "999999999999999999", requestId, ownerId,
+    }), /Only the request owner/);
+
+    await deleteExchangeRequest({ guildId, requestId, ownerId });
+    assert.equal(await getExchangeRequest(guildId, requestId, ownerId), null);
+    const remainingCandidates = await query<{ id: string }>(
+      "SELECT id::text AS id FROM exchange_candidates WHERE id=$1 AND guild_id=$2",
+      [candidateId,guildId],
+    );
+    assert.equal(remainingCandidates.length, 0);
+  } finally {
+    await closeDatabase();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("exchange requests and recommendations stay in their guild", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-exchange-"));
@@ -151,7 +241,13 @@ test("Exchange visibility, provider feedback, clarifications and reports stay gu
       reportId,
       reviewerId: "555555555555555555",
       decision: "reviewed",
+      reviewNote: "The source was checked and the recommendation is still available.",
     }), true);
+    const reviewedReport = await getExchangeCandidateReport("111111111111111111", reportId);
+    assert.equal(reviewedReport?.status, "reviewed");
+    assert.equal(reviewedReport?.reviewed_by, "555555555555555555");
+    assert.ok(reviewedReport?.reviewed_at);
+    assert.equal(reviewedReport?.review_note, "The source was checked and the recommendation is still available.");
     assert.equal((await listExchangeCandidateReports("111111111111111111")).length, 0);
 
     await setExchangeRequestVisibility({
