@@ -11,7 +11,7 @@ export interface BotConfig {
  tmdbBearerToken?:string; googleBooksApiKey?:string; igdbClientId?:string; igdbClientSecret?:string;
  steamApiKey?:string; spotifyClientId?:string; spotifyClientSecret?:string; youtubeApiKey?:string; soundcloudClientId?:string; soundcloudClientSecret?:string; lastFmApiKey?:string; lastFmNonCommercialConfirmed:boolean; setlistFmApiKey?:string; setlistFmNonCommercialConfirmed:boolean;
  myAnimeListClientId?:string; traktClientId?:string; tvdbApiKey?:string; tvdbSubscriberPin?:string; tvdbAccessEnabled:boolean; hardcoverApiToken?:string; comicVineApiKey?:string; comicVineNonCommercialConfirmed:boolean; redditClientId?:string; redditClientSecret?:string; redditApiAccessConfirmed:boolean; tvMazeAttributionConfirmed:boolean; comicBookHeraldRssNonCommercialConfirmed:boolean; mediaWikiEnabledSources:string[]; mediaSourceScrapeAllowlist:string[];
- musicPollIntervalMinutes:number; archiveUploadMaxBytes:number; logLevel:"debug"|"info"|"warn"|"error"; botModeratorGuildId:string|null; githubRepository:string; githubBranch:string; githubToken:string|null; githubPollIntervalMinutes:number; githubUpdateChannelId:string|null; expeditionAnswerSecret:string|null; casebookSolutionSecret:string|null;
+ musicPollIntervalMinutes:number; archiveUploadMaxBytes:number; logLevel:"debug"|"info"|"warn"|"error"; botModeratorGuildId:string|null; githubRepository:string; githubBranch:string; githubToken:string|null; githubPollIntervalMinutes:number; githubUpdateChannelId:string|null; expeditionAnswerSecret:string|null; casebookSolutionSecret:string|null; councilBallotEncryptionKey:string|null;
 }
 function required(env:NodeJS.ProcessEnv,key:string):string{const value=env[key]?.trim();if(!value)throw new Error(`Missing required environment variable: ${key}`);return value;}
 function booleanValue(value:string|undefined,key:string,fallback:boolean):boolean{
@@ -36,6 +36,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const discordToken=required(env,"DISCORD_TOKEN");const applicationId=env.DISCORD_CLIENT_ID?.trim()||env.CLIENT_ID?.trim()||required(env,"BOT_ID");
  const expeditionAnswerSecret=optionalSecret(env,"EXPEDITION_ANSWER_SECRET");
  const casebookSolutionSecret=optionalSecret(env,"CASEBOOK_SOLUTION_SECRET");
+  const councilBallotEncryptionKey=optionalSecret(env,"COUNCIL_BALLOT_ENCRYPTION_KEY");
  if(!/^\d{17,20}$/.test(applicationId))throw new Error("BOT_ID / CLIENT_ID / DISCORD_CLIENT_ID must be a valid Discord application ID.");
  const botModeratorGuildId=env.BOT_MODERATOR_GUILD_ID?.trim()||null;
  if(botModeratorGuildId&&!/^\d{17,20}$/.test(botModeratorGuildId))throw new Error("BOT_MODERATOR_GUILD_ID must be a valid 17–20 digit Discord server ID.");
@@ -131,7 +132,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const myAnimeListClientId=env.MAL_CLIENT_ID?.trim()||undefined;
  const traktClientId=env.TRAKT_CLIENT_ID?.trim()||undefined;
  const musicPollIntervalMinutes=positive(env.MUSIC_POLL_INTERVAL_MINUTES,10,"MUSIC_POLL_INTERVAL_MINUTES");
- return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,backupDirectory,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
+ return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,backupDirectory,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,councilBallotEncryptionKey,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
  ...(env.TMDB_BEARER_TOKEN?.trim()?{tmdbBearerToken:env.TMDB_BEARER_TOKEN.trim()}:{}),
  ...(env.GOOGLE_BOOKS_API_KEY?.trim()?{googleBooksApiKey:env.GOOGLE_BOOKS_API_KEY.trim()}:{}),
  ...(env.IGDB_CLIENT_ID?.trim()?{igdbClientId:env.IGDB_CLIENT_ID.trim()}:{}),
