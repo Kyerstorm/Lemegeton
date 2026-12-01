@@ -1,6 +1,6 @@
 # Lemegeton Privacy Policy
 
-**Effective date: November 28, 2026**
+**Effective date: December 1, 2026**
 
 This notice describes information the current Lemegeton v3 implementation may process. What is involved depends on the features enabled by a server, providers configured by the operator, and whether the optional dashboard is used. The source code is available at [Kyerstorm/Lemegeton](https://github.com/Kyerstorm/Lemegeton).
 
