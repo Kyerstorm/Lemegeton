@@ -412,7 +412,9 @@ test("Council moderation cancellation and reopening preserve audit reasons and i
     });
     const cancelled=await getCouncilProposal(guildId,cancelledId);
     assert.equal(cancelled?.proposal.status,"cancelled");
-    assert.equal(cancelled?.audit[0]?.reason,"The proposal is superseded by a newer policy.");
+    const cancellationEvent=cancelled?.audit.find(entry=>entry.action==="proposal.cancelled");
+    assert.ok(cancellationEvent);
+    assert.equal(cancellationEvent?.reason,"The proposal is superseded by a newer policy.");
     assert.equal((await listCouncilProposals(guildId)).some(proposal=>proposal.id===cancelledId),true);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
