@@ -657,6 +657,47 @@ export async function setCouncilDiscussionThread(input: {
   });
 }
 
+export async function addCouncilEvidence(input: {
+  guildId: string;
+  proposalId: string;
+  addedBy: string;
+  sources: readonly string[];
+}): Promise<number> {
+  const sources = parseEvidenceLinks(input.sources);
+  if (!sources.length) throw new Error("Provide at least one HTTPS evidence link or attachment.");
+  return transaction(async client => {
+    const proposalResult = await client.query(
+      "SELECT status FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.proposalId, input.guildId],
+    );
+    const proposal = proposalResult.rows[0] as { status: string } | undefined;
+    if (!proposal || !["review", "deliberation"].includes(proposal.status)) {
+      throw new Error("Evidence can only be added during review or deliberation.");
+    }
+    const current = await client.query(
+      "SELECT source_url FROM council_evidence WHERE proposal_id=$1 AND guild_id=$2",
+      [input.proposalId, input.guildId],
+    );
+    const existing = new Set(current.rows.map(row => (row as { source_url: string }).source_url));
+    const unique = sources.filter(source => !existing.has(source));
+    if (existing.size + unique.length > 5) throw new Error("A proposal can contain at most five evidence links or attachments.");
+    for (const sourceUrl of unique) {
+      await client.query(
+        "INSERT INTO council_evidence (proposal_id,guild_id,added_by,source_url) VALUES ($1,$2,$3,$4) ON CONFLICT (proposal_id,source_url) DO NOTHING",
+        [input.proposalId, input.guildId, input.addedBy, sourceUrl],
+      );
+    }
+    await auditCouncilAction(client, {
+      guildId: input.guildId,
+      proposalId: input.proposalId,
+      actorId: input.addedBy,
+      action: "evidence.added",
+      metadata: { sources: unique.length },
+    });
+    return unique.length;
+  });
+}
+
 export async function submitCouncilDiscussion(input: {
   guildId: string; proposalId: string; authorId: string; message: string; memberRoleIds?: readonly string[];
 }): Promise<string> {
