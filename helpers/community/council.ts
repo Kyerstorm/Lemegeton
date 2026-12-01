@@ -51,7 +51,7 @@ export interface CouncilAuditEvent {
   reason: string;
   previous_status: string | null;
   next_status: string | null;
-  metadata: string;
+  metadata: string | Record<string, unknown>;
   created_at: string;
 }
 export interface CouncilMerge {
