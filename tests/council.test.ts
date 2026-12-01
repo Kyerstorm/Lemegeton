@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
 import {
   advanceCouncilProposal,closeCouncilVoting,closeExpiredCouncilProposals,createCouncilProposal,getCouncilProposal,
-  getCouncilGuildSettings,mergeCouncilAmendments,reopenCouncilProposal,setCouncilDiscussionThread,setCouncilGuildSettings,submitCouncilDiscussion,reviewCouncilAmendment,setCouncilEligibleRole,submitCouncilAmendment,submitCouncilVote,verifyCouncilReceipt,
+  getCouncilGuildSettings,listCouncilProposals,mergeCouncilAmendments,reopenCouncilProposal,setCouncilDiscussionThread,setCouncilGuildSettings,submitCouncilDiscussion,reviewCouncilAmendment,setCouncilEligibleRole,submitCouncilAmendment,submitCouncilVote,verifyCouncilReceipt,
 } from "../helpers/community/council.js";
 
 test("Council role eligibility is fixed during review and rechecked for each ballot",async()=>{
@@ -255,7 +255,7 @@ test("Council guild roles, evidence, public thread metadata, discussion and amen
 
     await advanceCouncilProposal({guildId,proposalId,ownerId,action:"deliberation"});
     await assert.rejects(()=>setCouncilDiscussionThread({
-      guildId,proposalId,ownerId,channelId:"777777777777777777",threadId:"888888888888888888",
+      guildId,proposalId,ownerId:"444444444444444444",channelId:"777777777777777777",threadId:"888888888888888888",
     }),/Only the proposal owner/);
     await setCouncilDiscussionThread({
       guildId,proposalId,ownerId,channelId:"777777777777777777",threadId:"888888888888888888",
