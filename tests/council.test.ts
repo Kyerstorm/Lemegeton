@@ -123,3 +123,99 @@ test("expired Council ballots are finalized by the deadline worker",async()=>{
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
 
+test("Council ranked-choice ballots use instant-runoff and preserve preference order",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-ranked-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const roleId="333333333333333333";
+    const proposalId=await createCouncilProposal({
+      guildId,ownerId,title:"Ranked community decision",description:"Choose the next community priority.",
+      options:["Option A","Option B","Option C"],votingMethod:"ranked",quorum:3,
+    });
+    let item=(await getCouncilProposal(guildId,proposalId))!;
+    assert.equal(item.proposal.voting_method,"ranked");
+    assert.equal(item.proposal.max_choices,3);
+    assert.equal(await getCouncilProposal("999999999999999999",proposalId),null);
+    await setCouncilEligibleRole({guildId,proposalId,ownerId,roleId});
+    const phase=await query<{status:string}>(
+      "SELECT status FROM council_proposals WHERE id=$1 AND guild_id=$2",[proposalId,guildId],
+    );
+    assert.equal(phase[0]?.status,"review");
+    await query(
+      "UPDATE council_proposals SET status='voting',ends_at='2099-01-01 00:00:00' WHERE id=$1 AND guild_id=$2",
+      [proposalId,guildId],
+    );
+    item=(await getCouncilProposal(guildId,proposalId))!;
+    const optionA=item.ballots[0]!.option_key;
+    const optionB=item.ballots[1]!.option_key;
+    const optionC=item.ballots[2]!.option_key;
+    await assert.rejects(()=>submitCouncilVote({
+      guildId,proposalId,voterId:"400000000000000001",choices:[optionA,optionB],memberRoleIds:[],
+    }),/configured server role/);
+    await assert.rejects(()=>submitCouncilVote({
+      guildId,proposalId,voterId:"400000000000000001",choices:[optionA,optionA],memberRoleIds:[roleId],
+    }),/distinct ballot options/);
+    const rankings=[
+      [optionA,optionB,optionC],
+      [optionA,optionB,optionC],
+      [optionA,optionB,optionC],
+      [optionB,optionA,optionC],
+      [optionB,optionA,optionC],
+      [optionB,optionA,optionC],
+      [optionC,optionB,optionA],
+      [optionC],
+    ];
+    for(let index=0;index<rankings.length;index++){
+      const receipt=await submitCouncilVote({
+        guildId,proposalId,voterId:"40000000000000000"+(index+1),choices:rankings[index]!,memberRoleIds:[roleId],
+      });
+      assert.equal(receipt.length,32);
+    }
+    await query("UPDATE council_proposals SET ends_at='2000-01-01 00:00:00' WHERE id=$1",[proposalId]);
+    const closed=await closeCouncilVoting({guildId,proposalId,actorId:ownerId});
+    assert.equal(closed.status,"passed");
+    assert.equal(closed.votes,8);
+    assert.equal(closed.rounds.length,2);
+    assert.equal(closed.rounds[0]?.eliminated_option_key,optionC);
+    assert.equal(closed.rounds[1]?.winner_option_key,optionB);
+    assert.equal(closed.rounds[1]?.active_votes,7);
+    assert.equal(closed.rounds[1]?.exhausted_votes,1);
+    assert.equal(closed.tally.find(option=>option.option_key===optionB)?.votes,4);
+    assert.equal(closed.winnerOptionKey,optionB);
+    item=(await getCouncilProposal(guildId,proposalId))!;
+    assert.equal(item.rounds.length,2);
+    assert.equal(item.rounds[1]?.winner_option_key,optionB);
+    assert.equal(item.tally.find(option=>option.option_key===optionA)?.votes,3);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
+
+test("Council ranked-choice ties stop without selecting an arbitrary winner",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-ranked-tie-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const proposalId=await createCouncilProposal({
+      guildId,ownerId,title:"Tied ranked decision",description:"A tied final round has no winner.",
+      options:["North","South"],votingMethod:"ranked",quorum:1,
+    });
+    const phase=await query<{status:string}>(
+      "SELECT status FROM council_proposals WHERE id=$1 AND guild_id=$2",[proposalId,guildId],
+    );
+    assert.equal(phase[0]?.status,"review");
+    await query(
+      "UPDATE council_proposals SET status='voting',ends_at='2099-01-01 00:00:00' WHERE id=$1 AND guild_id=$2",
+      [proposalId,guildId],
+    );
+    const options=(await getCouncilProposal(guildId,proposalId))!.ballots;
+    await submitCouncilVote({guildId,proposalId,voterId:"444444444444444441",choices:[options[0]!.option_key,options[1]!.option_key]});
+    await submitCouncilVote({guildId,proposalId,voterId:"444444444444444442",choices:[options[1]!.option_key,options[0]!.option_key]});
+    await query("UPDATE council_proposals SET ends_at='2000-01-01 00:00:00' WHERE id=$1",[proposalId]);
+    const closed=await closeCouncilVoting({guildId,proposalId,actorId:ownerId});
+    assert.equal(closed.status,"failed");
+    assert.equal(closed.winnerOptionKey,null);
+    assert.deepEqual(closed.rounds[0]?.tied_option_keys,[options[0]!.option_key,options[1]!.option_key]);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
