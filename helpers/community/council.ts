@@ -662,17 +662,21 @@ export async function addCouncilEvidence(input: {
   proposalId: string;
   addedBy: string;
   sources: readonly string[];
+  canModerate?: boolean;
 }): Promise<number> {
   const sources = parseEvidenceLinks(input.sources);
   if (!sources.length) throw new Error("Provide at least one HTTPS evidence link or attachment.");
   return transaction(async client => {
     const proposalResult = await client.query(
-      "SELECT status FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      "SELECT owner_id::text,status FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
       [input.proposalId, input.guildId],
     );
-    const proposal = proposalResult.rows[0] as { status: string } | undefined;
+    const proposal = proposalResult.rows[0] as { owner_id: string; status: string } | undefined;
     if (!proposal || !["review", "deliberation"].includes(proposal.status)) {
       throw new Error("Evidence can only be added during review or deliberation.");
+    }
+    if (proposal.owner_id !== input.addedBy && !input.canModerate) {
+      throw new Error("Only the proposal owner or a server moderator can add evidence.");
     }
     const current = await client.query(
       "SELECT source_url FROM council_evidence WHERE proposal_id=$1 AND guild_id=$2",
