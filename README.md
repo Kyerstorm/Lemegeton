@@ -275,7 +275,7 @@ npm install --no-audit --no-fund
 cp .env.example .env
 ~~~
 
-Configure the environment in **.env**. At minimum, provide the Discord bot credentials and persistent paths for **LIBSQL_PATH** and **ROCKSDB_PATH**. Configure OAuth values and provider credentials only for the features you intend to enable. Never commit **.env** or production secrets.
+Configure the environment in **.env**. At minimum, provide the Discord bot credentials and persistent paths for **LIBSQL_PATH** and **ROCKSDB_PATH**. Configure OAuth values and provider credentials only for the features you intend to enable. Never commit **.env** or production secrets. Secret Council ballots additionally require **COUNCIL_BALLOT_ENCRYPTION_KEY** (at least 32 UTF-8 bytes); without it, secret-ballot proposals cannot be created. Keep the key stable and protected because rotating or losing it makes existing secret ballots unreadable.
 
 ### Optional local Firecrawl engine
 
