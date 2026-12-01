@@ -1522,6 +1522,11 @@ const schemaStatements = [
     closed_at TEXT
   )`,
   "CREATE INDEX IF NOT EXISTS council_proposals_guild_status_idx ON council_proposals (guild_id, status, created_at DESC)",
+  `CREATE TABLE IF NOT EXISTS council_ranked_proposals (
+    proposal_id BIGINT NOT NULL REFERENCES council_proposals(id) ON DELETE CASCADE,
+    guild_id BIGINT NOT NULL,
+    PRIMARY KEY (proposal_id, guild_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS council_voter_roles (
     proposal_id BIGINT NOT NULL REFERENCES council_proposals(id) ON DELETE CASCADE,
     guild_id BIGINT NOT NULL,
