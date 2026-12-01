@@ -10,7 +10,7 @@ import {
   addCouncilEvidence, advanceCouncilProposal, closeCouncilVoting, createCouncilProposal, getCouncilGuildSettings,
   getCouncilProposal, listCouncilProposals, mergeCouncilAmendments, reopenCouncilProposal,
   reviewCouncilAmendment, setCouncilDiscussionThread, setCouncilEligibleRole, setCouncilGuildSettings,
-  submitCouncilAmendment, submitCouncilDiscussion, submitCouncilVote,
+  submitCouncilAmendment, submitCouncilDiscussion, submitCouncilVote, verifyCouncilReceipt,
 } from "../../helpers/community/council.js";
 
 function councilModal(
@@ -137,6 +137,12 @@ export class CouncilCommand implements FeatureCommand {
       await interaction.update(this.proposalPayload(item, interaction.user.id, canModerate));
       return true;
     }
+    if (action === "verify") {
+      await interaction.showModal(councilModal("council:verify-submit:" + proposalId, "Verify ballot receipt", [
+        { id: "receipt", label: "32-character ballot receipt", required: true, max: 32 },
+      ]));
+      return true;
+    }
     if (action === "rank") {
       if (item.proposal.status !== "voting" || item.proposal.voting_method !== "ranked") {
         await interaction.reply({ content: "This proposal is not accepting a ranked ballot.", flags: MessageFlags.Ephemeral });
@@ -252,6 +258,12 @@ export class CouncilCommand implements FeatureCommand {
             await this.createDiscussionThread(interaction, proposalId, item.proposal.title);
           } catch {
             // The phase change is durable; the owner can retry thread creation from the proposal view.
+          }
+        } else if (item.proposal.discussion_thread_id) {
+          const thread = await interaction.client.channels.fetch(item.proposal.discussion_thread_id).catch(() => null);
+          if (thread?.isThread()) {
+            await thread.setLocked(true).catch(() => undefined);
+            await thread.setArchived(true).catch(() => undefined);
           }
         }
         const refreshed = await getCouncilProposal(interaction.guildId, proposalId);
@@ -507,6 +519,22 @@ export class CouncilCommand implements FeatureCommand {
         });
         return true;
       }
+      if (action === "verify-submit") {
+        const receipt = interaction.fields.getTextInputValue("receipt").trim();
+        const valid = await verifyCouncilReceipt({
+          guildId: interaction.guildId,
+          proposalId,
+          voterId: interaction.user.id,
+          receipt,
+        });
+        await interaction.reply({
+          content: valid
+            ? "Receipt verified. A ballot was recorded for your account in this proposal."
+            : "Receipt not verified. Check that you entered the receipt for this proposal and your current server account.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return true;
+      }
       if (action === "rank-submit") {
         const item = await getCouncilProposal(interaction.guildId, proposalId);
         if (!item || item.proposal.voting_method !== "ranked") {
@@ -679,6 +707,14 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
+        const closed = await getCouncilProposal(interaction.guildId, proposalId);
+        if (closed?.proposal.discussion_thread_id) {
+          const thread = await interaction.client.channels.fetch(closed.proposal.discussion_thread_id).catch(() => null);
+          if (thread?.isThread()) {
+            await thread.setLocked(true).catch(() => undefined);
+            await thread.setArchived(true).catch(() => undefined);
+          }
+        }
         await interaction.reply({
           content: "Voting closed: **" + result.status.toUpperCase() + "** · " + result.votes
             + " vote(s) · quorum " + result.quorum + ". The result is now available in the proposal.",
@@ -695,6 +731,14 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
+        const cancelled = await getCouncilProposal(interaction.guildId, proposalId);
+        if (cancelled?.proposal.discussion_thread_id) {
+          const thread = await interaction.client.channels.fetch(cancelled.proposal.discussion_thread_id).catch(() => null);
+          if (thread?.isThread()) {
+            await thread.setLocked(true).catch(() => undefined);
+            await thread.setArchived(true).catch(() => undefined);
+          }
+        }
         await interaction.reply({ content: "The proposal was cancelled and the reason recorded in its audit history.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -711,6 +755,7 @@ export class CouncilCommand implements FeatureCommand {
           const thread = await interaction.client.channels.fetch(previous.proposal.discussion_thread_id).catch(() => null);
           if (thread?.isThread()) {
             await thread.setArchived(false).catch(() => undefined);
+            await thread.setLocked(false).catch(() => undefined);
             await thread.send({
               content: "This Council proposal has been reopened for a new review round.",
               allowedMentions: { parse: [] },
@@ -1028,6 +1073,8 @@ export class CouncilCommand implements FeatureCommand {
         .setURL("https://discord.com/channels/" + proposal.guild_id + "/" + proposal.discussion_thread_id)
         .setLabel("Public discussion"));
     }
+    footerButtons.push(new ButtonBuilder().setCustomId("council:verify:" + proposal.id)
+      .setLabel("Verify receipt").setStyle(ButtonStyle.Secondary));
     footerButtons.push(new ButtonBuilder().setCustomId("council:browse").setLabel("Browse").setStyle(ButtonStyle.Secondary));
     rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(footerButtons));
     return { embeds: [embed], components: rows.slice(0, 5) };
