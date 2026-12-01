@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, AutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder,
+  ActionRowBuilder, AutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, FileUploadBuilder, LabelBuilder,
   MessageFlags, ModalBuilder, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder,
   TextInputBuilder, TextInputStyle, type ButtonInteraction, type ChatInputCommandInteraction,
   type ModalSubmitInteraction, type StringSelectMenuInteraction,
@@ -7,7 +7,7 @@ import {
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import {
-  advanceCouncilProposal, closeCouncilVoting, createCouncilProposal, getCouncilGuildSettings,
+  addCouncilEvidence, advanceCouncilProposal, closeCouncilVoting, createCouncilProposal, getCouncilGuildSettings,
   getCouncilProposal, listCouncilProposals, mergeCouncilAmendments, reopenCouncilProposal,
   reviewCouncilAmendment, setCouncilDiscussionThread, setCouncilEligibleRole, setCouncilGuildSettings,
   submitCouncilAmendment, submitCouncilDiscussion, submitCouncilVote,
@@ -107,13 +107,17 @@ export class CouncilCommand implements FeatureCommand {
       return true;
     }
     if (action === "create") {
-      await interaction.showModal(councilModal("council:create-submit", "Create a proposal", [
+      const modal = councilModal("council:create-submit", "Create a proposal", [
         { id: "title", label: "Proposal title", required: true, max: 180 },
         { id: "description", label: "Context and proposal details", required: true, paragraph: true, max: 2_000 },
         { id: "options", label: "Ballot options, one per line (2–10)", required: true, paragraph: true, max: 700 },
         { id: "settings", label: "single/multiple/ranked; quorum=3; max=2; secret", max: 100 },
-        { id: "evidence", label: "Evidence HTTPS links, one per line (up to 5)", paragraph: true, max: 2_500 },
-      ]));
+      ]);
+      modal.addLabelComponents(new LabelBuilder()
+        .setLabel("Evidence attachments (optional)")
+        .setDescription("Up to five public PNG, JPEG, WebP, PDF or text files; uploaded files are published to the current channel.")
+        .setFileUploadComponent(new FileUploadBuilder().setCustomId("attachments").setMinValues(0).setMaxValues(5).setRequired(false)));
+      await interaction.showModal(modal);
       return true;
     }
     if (action === "browse") {
@@ -173,6 +177,22 @@ export class CouncilCommand implements FeatureCommand {
       ]));
       return true;
     }
+    if (action === "evidence") {
+      if ((!owner && !canModerate) || !["review", "deliberation"].includes(item.proposal.status)) {
+        await interaction.reply({ content: "Only the proposal owner or a server moderator can add evidence during review or deliberation.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      const modal = councilModal("council:evidence-submit:" + proposalId, "Add proposal evidence", [
+        { id: "links", label: "HTTPS evidence links, one per line", paragraph: true, max: 2_500 },
+      ]);
+      modal.addLabelComponents(new LabelBuilder()
+        .setLabel("Evidence attachments (optional)")
+        .setDescription("Up to five public PNG, JPEG, WebP, PDF or text files; uploaded files are published to the current channel.")
+        .setFileUploadComponent(new FileUploadBuilder().setCustomId("attachments").setMinValues(0).setMaxValues(5).setRequired(false)));
+      await interaction.showModal(modal);
+      return true;
+    }
+
     if (action === "create-thread") {
       if (!owner || item.proposal.status !== "deliberation") {
         await interaction.reply({ content: "Only the proposal owner can create its thread during deliberation.", flags: MessageFlags.Ephemeral });
@@ -401,8 +421,27 @@ export class CouncilCommand implements FeatureCommand {
         const rawOptions = interaction.fields.getTextInputValue("options")
           .split(/\r?\n/).map(value => value.trim()).filter(Boolean);
         const settings = parseProposalSettings(interaction.fields.getTextInputValue("settings"));
-        const evidence = interaction.fields.getTextInputValue("evidence")
-          .split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+        const attachments = [...(interaction.fields.getUploadedFiles("attachments")?.values() ?? [])];
+        if (attachments.length > 5) throw new Error("A proposal can include up to five evidence attachments.");
+        const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain"]);
+        let totalBytes = 0;
+        for (const attachment of attachments) {
+          const contentType = attachment.contentType?.split(";")[0] ?? "";
+          if (!allowedTypes.has(contentType)) {
+            throw new Error("Evidence files must be PNG, JPEG, WebP, PDF or plain text.");
+          }
+          if (attachment.size < 1 || attachment.size > 10 * 1024 * 1024) {
+            throw new Error("Each evidence attachment must be 10 MB or smaller.");
+          }
+          totalBytes += attachment.size;
+        }
+        if (totalBytes > 25 * 1024 * 1024) throw new Error("Evidence attachments must total 25 MB or less.");
+        const evidenceChannel = interaction.channel;
+        if (attachments.length && (!evidenceChannel
+          || (evidenceChannel.type !== ChannelType.GuildText && evidenceChannel.type !== ChannelType.GuildAnnouncement))) {
+          throw new Error("Open /council in a server text or announcement channel to publish evidence attachments.");
+        }
+
         const id = await createCouncilProposal({
           guildId: interaction.guildId,
           ownerId: interaction.user.id,
@@ -413,11 +452,31 @@ export class CouncilCommand implements FeatureCommand {
           quorum: settings.quorum,
           maxChoices: settings.maxChoices,
           secretBallot: settings.secretBallot,
-          evidence,
           memberRoleIds: memberRoleIds(interaction),
         });
+        let attachmentNotice = "";
+        if (attachments.length && evidenceChannel) {
+          try {
+            const published = await evidenceChannel.send({
+              content: "Public evidence attachments for Council proposal #" + id + ".",
+              files: attachments.map(file => ({ attachment: file.url, name: file.name })),
+              allowedMentions: { parse: [] },
+            });
+            const evidenceUrls = [...published.attachments.values()].map(file => file.url);
+            await addCouncilEvidence({
+              guildId: interaction.guildId,
+              proposalId: id,
+              addedBy: interaction.user.id,
+              sources: evidenceUrls,
+            });
+            attachmentNotice = " " + evidenceUrls.length + " evidence attachment(s) were published in this channel.";
+          } catch {
+            attachmentNotice = " The proposal was created, but the evidence files could not be published. Open it and use Add evidence to retry.";
+          }
+        }
         await interaction.reply({
-          content: "Proposal **#" + id + "** created in review. Its public discussion thread becomes available when deliberation begins.",
+          content: "Proposal **#" + id + "** created in review." + attachmentNotice
+            + " Its public discussion thread becomes available when deliberation begins.",
           components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId("council:view:" + id).setLabel("Open proposal").setStyle(ButtonStyle.Primary),
           )],
@@ -470,6 +529,51 @@ export class CouncilCommand implements FeatureCommand {
         await interaction.reply({
           content: "Your ranked ballot was recorded. Receipt: " + receipt
             + ". Voter identity checks are separate from ballot preferences only when secret ballot mode is enabled.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return true;
+      }
+      if (action === "evidence-submit") {
+        const links = interaction.fields.getTextInputValue("links")
+          .split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+        const attachments = [...(interaction.fields.getUploadedFiles("attachments")?.values() ?? [])];
+        if (!links.length && !attachments.length) throw new Error("Add at least one HTTPS link or evidence attachment.");
+        if (attachments.length > 5) throw new Error("A proposal can include up to five evidence attachments.");
+        const item = await getCouncilProposal(interaction.guildId, proposalId);
+        if (!item || !["review", "deliberation"].includes(item.proposal.status)) {
+          throw new Error("Evidence can only be added during review or deliberation.");
+        }
+        const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain"]);
+        let totalBytes = 0;
+        for (const attachment of attachments) {
+          const contentType = attachment.contentType?.split(";")[0] ?? "";
+          if (!allowedTypes.has(contentType)) throw new Error("Evidence files must be PNG, JPEG, WebP, PDF or plain text.");
+          if (attachment.size < 1 || attachment.size > 10 * 1024 * 1024) throw new Error("Each evidence attachment must be 10 MB or smaller.");
+          totalBytes += attachment.size;
+        }
+        if (totalBytes > 25 * 1024 * 1024) throw new Error("Evidence attachments must total 25 MB or less.");
+        const evidenceChannel = interaction.channel;
+        if (attachments.length && (!evidenceChannel
+          || (evidenceChannel.type !== ChannelType.GuildText && evidenceChannel.type !== ChannelType.GuildAnnouncement))) {
+          throw new Error("Open /council in a server text or announcement channel to publish evidence attachments.");
+        }
+        let attachmentUrls: string[] = [];
+        if (attachments.length && evidenceChannel) {
+          const published = await evidenceChannel.send({
+            content: "Additional public evidence for Council proposal #" + proposalId + ".",
+            files: attachments.map(file => ({ attachment: file.url, name: file.name })),
+            allowedMentions: { parse: [] },
+          });
+          attachmentUrls = [...published.attachments.values()].map(file => file.url);
+        }
+        const added = await addCouncilEvidence({
+          guildId: interaction.guildId,
+          proposalId,
+          addedBy: interaction.user.id,
+          sources: [...links, ...attachmentUrls],
+        });
+        await interaction.reply({
+          content: added + " evidence item(s) added to proposal #" + proposalId + ".",
           flags: MessageFlags.Ephemeral,
         });
         return true;
@@ -841,6 +945,11 @@ export class CouncilCommand implements FeatureCommand {
         ...(proposal.status === "voting"
           ? [new ButtonBuilder().setCustomId("council:close-voting:" + proposal.id).setLabel("Close voting").setStyle(ButtonStyle.Secondary)]
           : []),
+      ));
+    }
+    if ((proposal.status === "review" || proposal.status === "deliberation") && (owner || canModerate)) {
+      rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId("council:evidence:" + proposal.id).setLabel("Add evidence").setStyle(ButtonStyle.Secondary),
       ));
     }
     if (proposal.status === "deliberation") {
