@@ -306,6 +306,12 @@ test("Council secret ballots encrypt choices separately from voter eligibility r
     const guildId="111111111111111111";
     const ownerId="222222222222222222";
     const voterId="333333333333333333";
+    delete process.env.COUNCIL_BALLOT_ENCRYPTION_KEY;
+    await assert.rejects(()=>createCouncilProposal({
+      guildId,ownerId,title:"Key required",description:"Secret ballots require a stable encryption key.",
+      options:["Choice A","Choice B"],secretBallot:true,
+    }),/COUNCIL_BALLOT_ENCRYPTION_KEY/);
+    process.env.COUNCIL_BALLOT_ENCRYPTION_KEY="council-test-key-with-at-least-thirty-two-bytes";
     const proposalId=await createCouncilProposal({
       guildId,ownerId,title:"Private preference",description:"Keep ballot choices encrypted at rest.",
       options:["Choice A","Choice B"],secretBallot:true,quorum:1,
