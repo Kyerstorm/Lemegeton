@@ -745,7 +745,7 @@ Support a small, well-defined set of voting methods only after tests demonstrate
 
 - Single choice.
 - Multiple choice with a maximum selection count.
-- Ranked choice as a later phase, with a fully tested tabulation method and transparent explanation.
+- Ranked choice using instant-runoff tabulation: each ballot's highest-ranked remaining option receives its vote, a unique lowest option is eliminated per round, and the final output explains transfers, exhausted ballots and tie handling.
 
 Do not promise anonymity without a precise data model. A private/secret ballot can hide voter identities from public result displays while retaining a restricted voter receipt for duplicate-vote prevention and eligibility checks. Explain that distinction in the UI and privacy documentation.
 
@@ -772,15 +772,17 @@ The public message should summarize the proposal, status, deadlines and current 
 - Public output never reveals identities for a secret ballot.
 - The system is a decision tool, not a financial, wagering or prediction service.
 
-### Current v3 implementation (2026-11-27)
+### Current v3 implementation (2026-12-01)
 
-- `/council` creates guild-scoped proposals with two to ten options, single- or multiple-choice voting, a configurable quorum and an owner-controlled lifecycle: review, deliberation, frozen and voting.
+- `/council` creates guild-scoped proposals with two to ten options, single-choice, multiple-choice or ranked-choice voting, a configurable quorum and an owner-controlled lifecycle: review, deliberation, frozen and voting.
+- Ranked-choice ballots preserve each member's submitted preference order and use instant-runoff tabulation. Each round assigns a ballot to its highest-ranked remaining option, eliminates a unique lowest option, and publishes the round counts, active ballots and exhausted ballots. Tied lowest options stop the count without an arbitrary tie-break; quorum is measured against all submitted ballots and majority is measured against active ballots in each round.
+- Ranked ballots may omit options. A ballot becomes exhausted when none of its ranked options remain. The ranking modal uses the numbered option list shown in the proposal so the order is explicit and independent of Discord select-menu ordering.
 - Members can submit amendments; only the proposal owner can accept or reject them. Voting duration is configured when voting starts, and the owner or an authorized moderator can close an active ballot.
 - Votes are persisted per guild/proposal/member. Vote validation and insert are serialized against closure, duplicate and late ballots are rejected, and voters can verify their one-time receipt without retrieving their ballot choices.
 - Proposal owners can optionally restrict voting to one verified guild role during the review phase. The chosen role is frozen when deliberation begins and checked against the member-role list included with each Discord vote interaction before a ballot is stored.
-- The background worker checks expired ballots every minute and closes them through the same locked tally path used by manual closure. Final results record the tally, quorum and pass/fail outcome. Focused tests cover lifecycle, amendments, receipt verification, automatic deadline finalization and guild isolation.
+- The background worker checks expired ballots every minute and closes them through the same locked tally path used by manual closure. Final results record the tally, quorum and pass/fail outcome. Focused tests cover lifecycle, amendments, receipt verification, automatic deadline finalization, ranked transfers/exhaustion, tie handling and guild isolation.
 
-Not implemented yet: ranked-choice tabulation, public deliberation threads, amendment merging, moderator audit notes for cancellation/reopening, and a cryptographically private ballot model. Current stored vote records retain voter IDs and ballot values; they must not be described as anonymous.
+Not implemented yet: public deliberation threads, amendment merging, moderator audit notes for cancellation/reopening, and a cryptographically private ballot model. Current stored vote records retain voter IDs and ballot values, including ranked preferences; they must not be described as anonymous.
 
 ---
 
