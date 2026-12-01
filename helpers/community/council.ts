@@ -491,17 +491,17 @@ export async function getCouncilProposal(guildId: string, proposalId: string): P
     ),
     query<CouncilAmendment>(
       `SELECT id::text,author_id::text,amendment,status,review_note
-       FROM council_amendments WHERE proposal_id=$1 AND guild_id=$2 ORDER BY created_at ASC LIMIT 25`,
+       FROM council_amendments WHERE proposal_id=$1 AND guild_id=$2 ORDER BY created_at ASC,id ASC LIMIT 25`,
       [proposalId, guildId],
     ),
     query<CouncilEvidence>(
       `SELECT id::text,added_by::text,source_url,created_at FROM council_evidence
-       WHERE proposal_id=$1 AND guild_id=$2 ORDER BY created_at ASC LIMIT 5`,
+       WHERE proposal_id=$1 AND guild_id=$2 ORDER BY created_at ASC,id ASC LIMIT 5`,
       [proposalId, guildId],
     ),
     query<CouncilDiscussionPost>(
       `SELECT id::text,author_id::text,message,created_at FROM council_discussion_posts
-       WHERE proposal_id=$1 AND guild_id=$2 ORDER BY created_at DESC LIMIT 20`,
+       WHERE proposal_id=$1 AND guild_id=$2 ORDER BY created_at DESC,id DESC LIMIT 20`,
       [proposalId, guildId],
     ),
     query<CouncilAuditEvent>(
@@ -513,7 +513,7 @@ export async function getCouncilProposal(guildId: string, proposalId: string): P
     query<Omit<CouncilMerge, "amendment_ids">>(
       `SELECT id::text,merged_by::text,merged_text,merge_reason,created_at
        FROM council_amendment_merges WHERE proposal_id=$1 AND guild_id=$2
-       ORDER BY created_at DESC LIMIT 10`,
+       ORDER BY created_at DESC,id DESC LIMIT 10`,
       [proposalId, guildId],
     ),
     query<{ merge_id: string; amendment_id: string }>(
