@@ -20,11 +20,19 @@ test("libSQL initializes the v3 schema and keeps guild data isolated", async () 
     );
     assert.deepEqual(removedLanguageTables, []);
     const tables = await query<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users','guild_retention_settings','media_assets','media_relationship_graph','media_timeline_provider_events','timeline_correction_requests','industry_directory_pins','industry_correction_requests','identify_cases','identify_candidates','identify_evidence','identify_candidate_votes','identify_case_reports','exchange_requests','exchange_candidates','relay_chains','relay_members','relay_contributions','workshop_projects','workshop_sections','workshop_revisions','time_capsules','time_capsule_contributions','council_proposals','council_ranked_proposals','council_amendments','council_ballots','council_votes','expeditions','expedition_stages','expedition_participants','expedition_submissions','casebook_cases','casebook_evidence','casebook_theories') ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users','guild_retention_settings','media_assets','media_relationship_graph','media_timeline_provider_events','timeline_correction_requests','industry_directory_pins','industry_correction_requests','identify_cases','identify_candidates','identify_evidence','identify_candidate_votes','identify_case_reports','exchange_requests','exchange_candidates','relay_chains','relay_members','relay_contributions','workshop_projects','workshop_sections','workshop_revisions','time_capsules','time_capsule_contributions','council_proposals','council_ranked_proposals','council_amendments','council_ballots','council_votes','council_guild_settings','council_evidence','council_discussion_posts','council_audit_events','council_amendment_merges','council_amendment_merge_items','council_secret_voters','council_secret_ballots','expeditions','expedition_stages','expedition_participants','expedition_submissions','casebook_cases','casebook_evidence','casebook_theories') ORDER BY name",
+    );
+    const proposalColumns = await query<{ name: string }>("PRAGMA table_info(council_proposals)");
+    assert.deepEqual(
+      proposalColumns.map(column => column.name).filter(name => ["secret_ballot", "discussion_channel_id", "discussion_thread_id"].includes(name)).sort(),
+      ["discussion_channel_id", "discussion_thread_id", "secret_ballot"],
     );
     assert.deepEqual(tables.map(row => row.name), [
       "casebook_cases", "casebook_evidence", "casebook_theories",
-      "council_amendments", "council_ballots", "council_proposals", "council_ranked_proposals", "council_votes",
+      "council_amendment_merge_items", "council_amendment_merges", "council_amendments",
+      "council_audit_events", "council_ballots", "council_discussion_posts", "council_evidence",
+      "council_guild_settings", "council_proposals", "council_ranked_proposals",
+      "council_secret_ballots", "council_secret_voters", "council_votes",
       "exchange_candidates", "exchange_requests", "expedition_participants", "expedition_stages", "expedition_submissions", "expeditions",
       "guild_retention_settings",
       "identify_candidate_votes", "identify_candidates", "identify_case_reports", "identify_cases", "identify_evidence",
