@@ -543,6 +543,12 @@ export class CouncilCommand implements FeatureCommand {
         if (!item || !["review", "deliberation"].includes(item.proposal.status)) {
           throw new Error("Evidence can only be added during review or deliberation.");
         }
+        if (item.proposal.owner_id !== interaction.user.id && !isManager(interaction)) {
+          throw new Error("Only the proposal owner or a server moderator can add evidence.");
+        }
+        if (item.evidence.length + links.length + attachments.length > 5) {
+          throw new Error("A proposal can contain at most five evidence links or attachments.");
+        }
         const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain"]);
         let totalBytes = 0;
         for (const attachment of attachments) {
@@ -571,6 +577,7 @@ export class CouncilCommand implements FeatureCommand {
           proposalId,
           addedBy: interaction.user.id,
           sources: [...links, ...attachmentUrls],
+          canModerate: isManager(interaction),
         });
         await interaction.reply({
           content: added + " evidence item(s) added to proposal #" + proposalId + ".",
