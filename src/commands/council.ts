@@ -745,11 +745,13 @@ export class CouncilCommand implements FeatureCommand {
         .setFooter({ text: "Lemegeton Council · Guild-scoped discussion" })],
       allowedMentions: { parse: [] },
     });
+    let createdThreadId: string | null = null;
     try {
       const thread = await anchor.startThread({
         name: ("Council #" + proposalId + " · " + title).slice(0, 100),
         autoArchiveDuration: AutoArchiveDuration.OneWeek,
       });
+      createdThreadId = thread.id;
       await setCouncilDiscussionThread({
         guildId: interaction.guildId!,
         proposalId,
@@ -758,6 +760,10 @@ export class CouncilCommand implements FeatureCommand {
         threadId: thread.id,
       });
     } catch (error) {
+      if (createdThreadId) {
+        const createdThread = await interaction.client.channels.fetch(createdThreadId).catch(() => null);
+        if (createdThread?.isThread()) await createdThread.delete().catch(() => undefined);
+      }
       await anchor.delete().catch(() => undefined);
       throw error;
     }
