@@ -24,7 +24,7 @@ function councilModal(customId:string,title:string,fields:Array<{id:string;label
   return result;
 }
 
-function memberRoleIds(interaction:StringSelectMenuInteraction):string[]{
+function memberRoleIds(interaction:ButtonInteraction|ModalSubmitInteraction|StringSelectMenuInteraction):string[]{
   const roles=interaction.member?.roles;
   return !roles?[]:Array.isArray(roles)?roles:[...roles.cache.keys()];
 }
@@ -54,7 +54,7 @@ export class CouncilCommand implements FeatureCommand{
         {id:"title",label:"Proposal title",required:true,max:180},
         {id:"description",label:"Context and proposal details",required:true,paragraph:true,max:2_000},
         {id:"options",label:"Ballot options, one per line (2–10)",required:true,paragraph:true,max:700},
-        {id:"method",label:"Voting method: single or multiple",max:20},
+        {id:"method",label:"Voting method: single, multiple or ranked",max:20},
         {id:"quorum",label:"Minimum votes required (0 = none)",max:5},
       ]));
       return true;
@@ -67,6 +67,15 @@ export class CouncilCommand implements FeatureCommand{
     if(!item){await interaction.reply({content:"That proposal was not found in this server.",flags:MessageFlags.Ephemeral});return true;}
     const owner=item.proposal.owner_id===interaction.user.id;
     if(action==="view"){await interaction.update(this.proposalPayload(item,interaction.user.id));return true;}
+    if(action==="rank"){
+      if(item.proposal.status!=="voting"||item.proposal.voting_method!=="ranked"){
+        await interaction.reply({content:"This proposal is not accepting a ranked ballot.",flags:MessageFlags.Ephemeral});return true;
+      }
+      await interaction.showModal(councilModal("council:rank-submit:"+proposalId,"Rank your preferences",[
+        {id:"ranking",label:"Option numbers, best first",required:true,max:60},
+      ]));
+      return true;
+    }
     if(action==="eligibility"){
       if(!owner||item.proposal.status!=="review"){
         await interaction.reply({content:"Only the proposal owner can configure voter eligibility during review.",flags:MessageFlags.Ephemeral});
@@ -213,8 +222,8 @@ export class CouncilCommand implements FeatureCommand{
       if(action==="create-submit"){
         const rawOptions=interaction.fields.getTextInputValue("options").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         const methodRaw=interaction.fields.getTextInputValue("method").trim().toLowerCase();
-        if(methodRaw&&methodRaw!=="single"&&methodRaw!=="multiple"){
-          await interaction.reply({content:"Voting method must be single or multiple.",flags:MessageFlags.Ephemeral});return true;
+        if(methodRaw&&methodRaw!=="single"&&methodRaw!=="multiple"&&methodRaw!=="ranked"){
+          await interaction.reply({content:"Voting method must be single, multiple or ranked.",flags:MessageFlags.Ephemeral});return true;
         }
         const quorumRaw=interaction.fields.getTextInputValue("quorum").trim();
         const quorum=quorumRaw?Number(quorumRaw):0;
@@ -222,7 +231,7 @@ export class CouncilCommand implements FeatureCommand{
           guildId:interaction.guildId,ownerId:interaction.user.id,
           title:interaction.fields.getTextInputValue("title"),
           description:interaction.fields.getTextInputValue("description"),
-          options:rawOptions,votingMethod:methodRaw==="multiple"?"multiple":"single",quorum,
+          options:rawOptions,votingMethod:methodRaw==="multiple"?"multiple":methodRaw==="ranked"?"ranked":"single",quorum,
         });
         await interaction.reply({
           content:"Proposal **#"+id+"** created in review.",
@@ -233,6 +242,25 @@ export class CouncilCommand implements FeatureCommand{
         });return true;
       }
       if(!proposalId)return false;
+      if(action==="rank-submit"){
+        const item=await getCouncilProposal(interaction.guildId,proposalId);
+        if(!item||item.proposal.voting_method!=="ranked")throw new Error("This proposal is not using ranked-choice voting.");
+        const entries=interaction.fields.getTextInputValue("ranking").split(",").map(value=>value.trim());
+        const positions=entries.map(value=>Number(value));
+        if(!entries.length||entries.some(value=>!/^\d{1,2}$/.test(value))
+          ||new Set(positions).size!==positions.length||positions.some(value=>value<1||value>item.ballots.length)){
+          throw new Error("Enter distinct option numbers from 1 to "+item.ballots.length+", separated by commas.");
+        }
+        const choices=positions.map(position=>item.ballots[position-1]!.option_key);
+        const receipt=await submitCouncilVote({
+          guildId:interaction.guildId,proposalId,voterId:interaction.user.id,choices,memberRoleIds:memberRoleIds(interaction),
+        });
+        await interaction.reply({
+          content:"Your ranked ballot was recorded. Receipt: "+receipt+". Voter IDs and ordered preferences are stored; this is not an anonymous ballot.",
+          flags:MessageFlags.Ephemeral,
+        });
+        return true;
+      }
       if(action==="amend-submit"){
         const id=await submitCouncilAmendment({
           guildId:interaction.guildId,proposalId,authorId:interaction.user.id,
@@ -280,10 +308,10 @@ export class CouncilCommand implements FeatureCommand{
     const owner=proposal.owner_id===viewerId;
     const embed=new EmbedBuilder().setColor(proposal.status==="passed"?EMBED_COLOURS.success:EMBED_COLOURS.primary)
       .setTitle("#"+proposal.id+" · "+proposal.title)
-      .setDescription(proposal.description.slice(0,2_500))
+      .setDescription(proposal.description.slice(0,proposal.voting_method==="ranked"&&(proposal.status==="passed"||proposal.status==="failed")?1_500:2_500))
       .addFields(
         {name:"Phase",value:proposal.status,inline:true},
-        {name:"Method",value:proposal.voting_method,inline:true},
+        {name:"Method",value:proposal.voting_method==="ranked"?"ranked choice (instant-runoff)":proposal.voting_method,inline:true},
         {name:"Quorum",value:String(proposal.quorum),inline:true},
         {name:"Eligible voters",value:proposal.eligible_role_id?"Members with <@&"+proposal.eligible_role_id+">":"All server members",inline:false},
       );
@@ -293,10 +321,33 @@ export class CouncilCommand implements FeatureCommand{
     if(item.amendments.length){
       embed.addFields({name:"Amendments",value:item.amendments.slice(0,8).map(x=>
         "**#"+x.id+" · "+x.status+"** by <@"+x.author_id+">\n"+x.amendment.slice(0,180),
-      ).join("\n\n").slice(0,2_000)});
+      ).join("\n\n").slice(0,proposal.voting_method==="ranked"&&(proposal.status==="passed"||proposal.status==="failed")?1_000:2_000)});
     }
     if(proposal.status==="passed"||proposal.status==="failed"){
-      embed.addFields({name:"Final tally",value:item.tally.map(x=>"**"+x.option_label+"** · "+x.votes).join("\n").slice(0,1_000)||"No ballots recorded."});
+      if(proposal.voting_method==="ranked"){
+        const optionNumbers=new Map(item.ballots.map((option,index)=>[option.option_key,index+1]));
+        embed.addFields({
+          name:"Ranked options",
+          value:item.ballots.map((option,index)=>(index+1)+". "+option.option_label).join("\n").slice(0,1_024),
+        });
+        if(!item.rounds.length){
+          embed.addFields({name:"Instant-runoff",value:"No ranked ballots recorded."});
+        }
+        for(const round of item.rounds){
+          const counts=round.counts.map(option=>"#"+(optionNumbers.get(option.option_key)??"?")+": "+option.votes).join(" · ");
+          const outcome=round.winner_option_key
+            ?(proposal.status==="passed"?"Winner: ":"Majority leader (quorum not met): ")+"option #"+(optionNumbers.get(round.winner_option_key)??"?")
+            :round.eliminated_option_key?"Eliminated: option #"+(optionNumbers.get(round.eliminated_option_key)??"?")
+            :round.tied_option_keys.length?"Tie for elimination: "+round.tied_option_keys.map(key=>"#"+(optionNumbers.get(key)??"?")).join(", ")
+            :"No active preferences remain";
+          embed.addFields({
+            name:"Instant-runoff · Round "+round.round,
+            value:(round.active_votes+" active · "+round.exhausted_votes+" exhausted\n"+counts+"\n"+outcome).slice(0,1_024),
+          });
+        }
+      }else{
+        embed.addFields({name:"Final tally",value:item.tally.map(x=>"**"+x.option_label+"** · "+x.votes).join("\n").slice(0,1_000)||"No ballots recorded."});
+      }
       embed.setFooter({text:proposal.vote_count+" vote(s) · Final outcome: "+proposal.status});
     }else{
       embed.addFields({name:"Ballot options",value:item.ballots.map((x,i)=>(i+1)+". "+x.option_label).join("\n").slice(0,1_000)});
@@ -328,11 +379,20 @@ export class CouncilCommand implements FeatureCommand{
       }
     }
     if(proposal.status==="voting"){
+      if(proposal.voting_method==="ranked"){
+        embed.addFields({name:"Ranking guide",value:"Enter option numbers from most to least preferred, separated by commas. You may omit options; a ballot is exhausted when all of its ranked options are eliminated."});
+      }
       if(new Date(proposal.ends_at??"").getTime()>Date.now()){
-        const vote=new StringSelectMenuBuilder().setCustomId("council:vote:"+proposal.id).setPlaceholder("Select your ballot option")
-          .setMinValues(1).setMaxValues(proposal.max_choices)
-          .addOptions(item.ballots.map(x=>({label:x.option_label.slice(0,100),value:x.option_key})));
-        rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(vote));
+        if(proposal.voting_method==="ranked"){
+          rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId("council:rank:"+proposal.id).setLabel("Rank preferences").setStyle(ButtonStyle.Primary),
+          ));
+        }else{
+          const vote=new StringSelectMenuBuilder().setCustomId("council:vote:"+proposal.id).setPlaceholder("Select your ballot option")
+            .setMinValues(1).setMaxValues(proposal.max_choices)
+            .addOptions(item.ballots.map(x=>({label:x.option_label.slice(0,100),value:x.option_key})));
+          rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(vote));
+        }
       }
       if(owner)rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId("council:close-voting:"+proposal.id).setLabel("Close voting").setStyle(ButtonStyle.Secondary),
