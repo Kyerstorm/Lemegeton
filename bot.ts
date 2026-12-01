@@ -173,6 +173,9 @@ function componentOpensModal(interaction:Interaction):boolean{
   case "settings":
    return ["settings:automation:add","settings:media-digest:configure","settings:media-region:open","settings:media-follows:add","settings:media-follows:subscriptions"].includes(interaction.customId);
   case "moderators":return action==="add"||action==="remove";
+  case "council":
+   return ["settings","create","rank","eligibility","amend","discussion","evidence","accept-amendment",
+    "reject-amendment","merge","start-voting","close-voting","cancel","reopen"].includes(action??"");
   default:return false;
  }
 }
@@ -193,6 +196,7 @@ function interactionLoadingActivity(interaction:Interaction):string{
   play:"Loading game session data…",
   profile:"Fetching server profile data…",
   "custom-role":"Checking role permissions…",
+  council:"Loading Council proposals…",
   settings:"Fetching server settings…",
   music:"Fetching artist and release data…",
   help:"Preparing the command guide…",
@@ -258,6 +262,7 @@ function interactionLoadingActivity(interaction:Interaction):string{
    archive:"Saving your Archive contribution…",
    community:"Saving community changes…",
    "custom-role":"Updating your role settings…",
+   council:"Saving Council changes…",
    discover:"Searching media providers…",
    music:"Adding the artist tracker…",
    play:"Saving game content…",
@@ -280,6 +285,8 @@ function interactionLoadingActivity(interaction:Interaction):string{
   if(prefix==="settings")return "Fetching server settings…";
   if(prefix==="music")return "Fetching artist and release data…";
   if(prefix==="moderators")return "Fetching moderator access…";
+  if(prefix==="council")return action==="vote"?"Recording your ballot…"
+   :action==="browse"||action==="view"?"Fetching Council proposals…":"Updating Council records…";
   if(prefix==="admin-login")return "Refreshing dashboard access…";
   return "Processing your request…";
  }
