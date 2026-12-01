@@ -175,7 +175,7 @@ function componentOpensModal(interaction:Interaction):boolean{
   case "moderators":return action==="add"||action==="remove";
   case "council":
    return ["settings","create","rank","eligibility","amend","discussion","evidence","accept-amendment",
-    "reject-amendment","merge","start-voting","close-voting","cancel","reopen"].includes(action??"");
+    "reject-amendment","merge","start-voting","close-voting","cancel","reopen","verify"].includes(action??"");
   default:return false;
  }
 }
