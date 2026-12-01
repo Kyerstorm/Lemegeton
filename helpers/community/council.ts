@@ -633,15 +633,20 @@ export async function setCouncilDiscussionThread(input: {
   }
   await transaction(async client => {
     const result = await client.query(
-      "SELECT owner_id::text,status FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      "SELECT owner_id::text,status,discussion_thread_id::text FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
       [input.proposalId, input.guildId],
     );
-    const proposal = result.rows[0] as { owner_id: string; status: string } | undefined;
+    const proposal = result.rows[0] as {
+      owner_id: string; status: string; discussion_thread_id: string | null;
+    } | undefined;
     if (!proposal || proposal.owner_id !== input.ownerId) {
       throw new Error("Only the proposal owner can connect its discussion thread.");
     }
     if (proposal.status !== "deliberation") {
       throw new Error("A public discussion thread can only be connected during deliberation.");
+    }
+    if (proposal.discussion_thread_id) {
+      throw new Error("This proposal already has a connected public discussion thread.");
     }
     await client.query(
       "UPDATE council_proposals SET discussion_channel_id=$1,discussion_thread_id=$2 WHERE id=$3 AND guild_id=$4",
