@@ -101,7 +101,7 @@ test("Council votes cannot be submitted through another guild",async()=>{
       guildId:"111111111111111111",ownerId:"222222222222222222",title:"Test proposal",
       description:"Guild isolation",options:["Yes","No"],
     });
-    await assert.rejects(()=>advanceCouncilProposal({guildId:"222222222222222222",proposalId,ownerId:"222222222222222222",action:"deliberation"}),/Only the proposal owner/);
+    await assert.rejects(()=>advanceCouncilProposal({guildId:"222222222222222222",proposalId,ownerId:"222222222222222222",action:"deliberation"}),/not found in this server/);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
 
@@ -386,7 +386,9 @@ test("Council moderation cancellation and reopening preserve audit reasons and i
     const event=item?.audit.find(entry=>entry.action==="proposal.reopened");
     assert.ok(event);
     assert.equal(event?.reason,"The original decision needs a documented second review.");
-    const metadata=JSON.parse(event!.metadata) as {previousVoteCount:number;ballotReceiptsInvalidated:boolean};
+    const metadata = typeof event!.metadata === "string"
+      ? JSON.parse(event!.metadata) as { previousVoteCount: number; ballotReceiptsInvalidated: boolean }
+      : event!.metadata as unknown as { previousVoteCount: number; ballotReceiptsInvalidated: boolean };
     assert.equal(metadata.previousVoteCount,1);
     assert.equal(metadata.ballotReceiptsInvalidated,true);
 
