@@ -507,7 +507,7 @@ export async function getCouncilProposal(guildId: string, proposalId: string): P
     query<CouncilAuditEvent>(
       `SELECT id::text,actor_id::text,action,reason,previous_status,next_status,metadata,created_at
        FROM council_audit_events WHERE proposal_id=$1 AND guild_id=$2
-       ORDER BY created_at DESC LIMIT 20`,
+       ORDER BY created_at DESC,id DESC LIMIT 20`,
       [proposalId, guildId],
     ),
     query<Omit<CouncilMerge, "amendment_ids">>(
