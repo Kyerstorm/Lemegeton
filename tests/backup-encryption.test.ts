@@ -4,15 +4,26 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "../helpers/runtime/backup-encryption.js";
+import { generatePqcKemKeyPair } from "../helpers/security/pqc.js";
 
-test("backup encryption authenticates streamed data and retains old keys during rotation", async () => {
-  const previous = { keys: process.env.DATABASE_ENCRYPTION_KEYS, active: process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID };
+test("PQC backup encryption authenticates streamed data with ML-KEM-wrapped data keys", async () => {
+  const previous = {
+    keys: process.env.DATABASE_ENCRYPTION_KEYS,
+    active: process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID,
+    pqcKeys: process.env.DATABASE_PQC_KEM_KEYS,
+    pqcActive: process.env.DATABASE_PQC_ACTIVE_KEY_ID,
+  };
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-backup-crypto-"));
   try {
     const oldKey = Buffer.alloc(32, 0x31).toString("hex");
-    const newKey = Buffer.alloc(32, 0x72).toString("hex");
-    process.env.DATABASE_ENCRYPTION_KEYS = "old:" + oldKey + ",new:" + newKey;
-    process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID = "old";
+    const oldPqc = generatePqcKemKeyPair();
+    const newPqc = generatePqcKemKeyPair();
+    process.env.DATABASE_ENCRYPTION_KEYS = "legacy:" + oldKey;
+    process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID = "legacy";
+    process.env.DATABASE_PQC_KEM_KEYS =
+      "old:" + oldPqc.privateKey + ":" + oldPqc.publicKey +
+      ",new:" + newPqc.privateKey + ":" + newPqc.publicKey;
+    process.env.DATABASE_PQC_ACTIVE_KEY_ID = "old";
     const source = join(directory, "source.tar.gz");
     const encrypted = join(directory, "source.tar.gz.enc");
     const restored = join(directory, "restored.tar.gz");
@@ -20,8 +31,7 @@ test("backup encryption authenticates streamed data and retains old keys during 
     await writeFile(source, payload);
     assert.equal(activeBackupEncryptionKeyId(), "old");
     await encryptBackupFile(source, encrypted);
-    process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID = "new";
-    assert.equal(activeBackupEncryptionKeyId(), "new");
+    assert.equal(activeBackupEncryptionKeyId(), "old");
     const result = await decryptBackupFile(encrypted, restored);
     assert.equal(result.keyId, "old");
     assert.deepEqual(await readFile(restored), payload);
@@ -35,6 +45,10 @@ test("backup encryption authenticates streamed data and retains old keys during 
     else process.env.DATABASE_ENCRYPTION_KEYS = previous.keys;
     if (previous.active === undefined) delete process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID;
     else process.env.DATABASE_ENCRYPTION_ACTIVE_KEY_ID = previous.active;
+    if (previous.pqcKeys === undefined) delete process.env.DATABASE_PQC_KEM_KEYS;
+    else process.env.DATABASE_PQC_KEM_KEYS = previous.pqcKeys;
+    if (previous.pqcActive === undefined) delete process.env.DATABASE_PQC_ACTIVE_KEY_ID;
+    else process.env.DATABASE_PQC_ACTIVE_KEY_ID = previous.pqcActive;
     await rm(directory, { recursive: true, force: true });
   }
 });

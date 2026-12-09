@@ -269,7 +269,7 @@ Off-site storage is optional and operator-provided through **BACKUP_OFFSITE_URL*
 
 For recovery, stop both writers, preserve the current data directory, decrypt/extract to a separate restricted path, verify the manifest and both stores, and follow an owner-approved restore procedure. Never extract over a live data directory. Keep an off-host copy until the restored application has been checked.
 
-For deployment details, see [Data backups](DATA_BACKUPS.md) and [Security architecture](SECURITY_ARCHITECTURE.md).
+For deployment details, see [Data backups](DATA_BACKUPS.md) and [Security architecture](SECURITY_ARCHITECTURE.md) and [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md).
 
 ## 9. Database change checklist
 

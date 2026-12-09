@@ -15,7 +15,7 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [Botasaurus browser worker](../workers/botasaurus.py) — isolated optional browser worker; see its [container definition](../workers/Dockerfile) and [dependencies](../workers/requirements.txt).
 - [Firecrawl Local integration](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — embedded Rust worker, local v2 endpoints, browser/document support and cloud-off security boundary.
 - [Dashboard](DASHBOARD.md) — Next.js frontend, Rust API, Discord OAuth, private bridge, and deployment.
-- [Data backups](DATA_BACKUPS.md) — backup verification and recovery boundaries.
+- [Data backups](DATA_BACKUPS.md) — backup verification, PQC wrapping and recovery boundaries.
 - [Design System](DESIGN.md) — normative visual source of truth, design tokens, responsive layouts, accessibility, motion and the complete UI/design-principles catalogue.
 - [Interaction and UX guidelines](UX_GUIDELINES.md) — Discord components, loading states, embeds, errors, accessibility, and interaction contracts.
 
@@ -24,6 +24,7 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [Security Requirements](SECURITY_REQUIREMENTS.md) — normative security baseline and acceptance criteria for the v3 application and deployment.
 - [Threat Model](THREAT_MODEL.md) — assets, actors, trust boundaries, STRIDE analysis, abuse cases and prioritised risks.
 - [Security Architecture](SECURITY_ARCHITECTURE.md) — trust zones, authentication/authorisation paths, private services, workers and storage boundaries.
+- [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md) — FIPS 203/204 primitives, Rust/AWS-LC engine, storage formats, key setup and rotation.
 - [Security Checklist](SECURITY_CHECKLIST.md) — source-visible controls, hardening priorities and per-release/deployment verification.
 - [Security Policy](legal/SECURITY.md) — private vulnerability reporting and researcher expectations.
 

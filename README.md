@@ -377,6 +377,7 @@ Lemegeton does not sell personal data. The privacy notice explains that informat
 | [Dashboard](docs/DASHBOARD.md) | Frontend, Rust API, OAuth, private bridge and deployment. |
 | [Database Guide](docs/DATABASE.md) | Shared libSQL, migrations, encrypted sessions, outbox, search and storage observability. |
 | [Security Architecture](docs/SECURITY_ARCHITECTURE.md) | Trust boundaries, key management, at-rest encryption and backup security. |
+| [Post-quantum Cryptography](docs/POST_QUANTUM_CRYPTOGRAPHY.md) | ML-KEM-768, ML-DSA-65, shared Rust/N-API implementation, key setup and rotation. |
 | [Data Backups](docs/DATA_BACKUPS.md) | Backup creation, verification and recovery boundaries. |
 | [Command Expansions](Command%20Expansions.md) | Consolidated command systems and expansion notes. |
 | [Custom Roles Specification](docs/CUSTOM_ROLES_SPEC.md) | Role lifecycle and configuration requirements. |

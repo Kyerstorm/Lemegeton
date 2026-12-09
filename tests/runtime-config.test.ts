@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../helpers/runtime/config.js";
+import { generatePqcKemKeyPair } from "../helpers/security/pqc.js";
+
+const testPqcKeyPair = generatePqcKemKeyPair();
 
 function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
@@ -8,6 +11,8 @@ function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     BOT_ID: "123456789012345678",
     DATABASE_ENCRYPTION_KEYS: "primary:" + "ab".repeat(32),
     DATABASE_ENCRYPTION_ACTIVE_KEY_ID: "primary",
+    DATABASE_PQC_KEM_KEYS: "primary:" + testPqcKeyPair.privateKey + ":" + testPqcKeyPair.publicKey,
+    DATABASE_PQC_ACTIVE_KEY_ID: "primary",
     ...overrides,
   };
 }
@@ -295,4 +300,20 @@ test("requires a valid active database encryption key ring", () => {
     DATABASE_ENCRYPTION_KEYS: "old:" + "cd".repeat(32) + ",primary:" + "ab".repeat(32),
     DATABASE_ENCRYPTION_ACTIVE_KEY_ID: "primary",
   })));
+});
+
+test("requires a structurally valid active ML-KEM-768 key ring", () => {
+  assert.doesNotThrow(() => loadConfig(environment()));
+  assert.throws(
+    () => loadConfig(environment({ DATABASE_PQC_KEM_KEYS: "" })),
+    /DATABASE_PQC_KEM_KEYS and DATABASE_PQC_ACTIVE_KEY_ID are required/,
+  );
+  assert.throws(
+    () => loadConfig(environment({ DATABASE_PQC_ACTIVE_KEY_ID: "missing" })),
+    /must identify a key/,
+  );
+  assert.throws(
+    () => loadConfig(environment({ DATABASE_PQC_KEM_KEYS: "primary:private:public" })),
+    /canonical base64url|2400-byte private key/,
+  );
 });

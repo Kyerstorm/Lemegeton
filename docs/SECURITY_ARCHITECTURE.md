@@ -198,15 +198,23 @@ The configured HTTPS off-site endpoint receives only the encrypted artifact. Its
 
 Rehearsal decrypts into a temporary directory, validates the manifest against the extracted components, opens the extracted libSQL database for integrity inspection and opens the RocksDB checkpoint through a separate native handle. It never replaces a live store. This is a component restore rehearsal, not proof of a production cutover or end-to-end Discord operation.
 
-### 5.5 Persisted secret encryption and key lifecycle
+### 5.5 Post-quantum persisted encryption and key lifecycle
 
-The shared Rust storage crate provides a ChaCha20-Poly1305 envelope for sensitive persisted values. Each value receives a fresh 96-bit nonce; associated data binds ciphertext to its record and field context. The versioned envelope includes its key ID, so a value cannot be copied to another session or OAuth field and still decrypt successfully.
+The shared Rust storage crate now uses a post-quantum envelope for new persisted values. FIPS 203 **ML-KEM-768** establishes per-value/shared data keys, HKDF-SHA-512 derives context-separated 256-bit AEAD keys, and ChaCha20-Poly1305 encrypts/authenticates the payload. The authenticated context binds the envelope to its record, field, object, or backup purpose. New records use the versioned `pqc2` envelope; V1 ChaCha20-Poly1305 values remain readable only for migration and recovery.
 
-The dashboard stores OAuth session payloads (including access/refresh tokens), the browser nonce and the PKCE verifier as authenticated ciphertext. Session IDs and OAuth state tokens are SHA-256 hashed before storage. An ordered dashboard schema migration transactionally upgrades existing plaintext session/OAuth rows and legacy imported rows; it does not delete the source legacy database. A missing previous key or authentication failure stops the dashboard from opening the affected data rather than silently falling back to plaintext.
+FIPS 204 **ML-DSA-65** is exposed for domain-separated application attestations. It is not an encryption primitive. Its deterministic seed is derived from the retained legacy key ring with a dedicated HKDF-SHA-512 context. RSA-2048 is not a post-quantum algorithm and is not used as a replacement.
 
-The TypeScript libSQL facade exposes the same context-bound encryption/decryption primitive for additional sensitive records. Existing Council ballot encryption remains feature-specific. Do not assume that all application columns or the database file are transparently encrypted: only values explicitly passed through the envelope API and the encrypted backup artifact receive this protection.
+The provider is pinned to AWS-LC through `aws-lc-rs = 1.19.0`. It builds the maintained C/C++ and platform-optimized assembly implementation behind the Rust API. The project does not hand-roll cryptographic assembly.
 
-Both services use DATABASE_ENCRYPTION_KEYS and DATABASE_ENCRYPTION_ACTIVE_KEY_ID. Keep previous 256-bit keys available until all sessions and backups using them have expired or have been re-encrypted. Rotate by adding the new key to the ring, switching the active key ID, allowing session reads to re-envelope live session payloads, and retaining old key material for historical backups. Removing an old key early makes those dependent records/backups unrecoverable.
+The dashboard stores OAuth session payloads (including access/refresh tokens), browser nonce and PKCE verifier as authenticated PQC2 ciphertext. Session IDs and OAuth state tokens are SHA-256 hashed before storage. Dashboard schema migration version 3 upgrades plaintext and V1 records transactionally; a missing previous key or authentication failure aborts migration rather than falling back to plaintext.
+
+New RocksDB objects use a per-object random data key wrapped by ML-KEM-768; both metadata and chunks are encrypted and authenticated. Existing plaintext objects are migrated at store startup through a temporary object key and an atomic RocksDB WriteBatch replacement. The backup writer creates a random per-backup data key, wraps it with ML-KEM-768, and streams the bundle through ChaCha20-Poly1305 in the LMBACK02 format. The LMBACK01 reader remains for historical recovery only.
+
+The TypeScript bot and Rust dashboard share the same Rust engine: the native N-API boundary exposes it through `libsql-client.ts`, and the Rust dashboard links to `lemegeton-storage` directly. Native key rings are process-cached, so rotations require restarting both processes.
+
+The legacy `DATABASE_ENCRYPTION_KEYS` ring remains required to decrypt V1 values and old backups, and to derive ML-DSA signing seeds. `DATABASE_PQC_KEM_KEYS` and `DATABASE_PQC_ACTIVE_KEY_ID` configure the active and retained ML-KEM-768 pairs. Retain all key IDs while dependent sessions, objects, signatures and backups remain necessary.
+
+Do not assume all application columns or the live database file are transparently encrypted: only values explicitly routed through the envelope API, newly written RocksDB objects and encrypted backup artifacts receive this protection. This cannot force arbitrary websites to negotiate post-quantum TLS; that depends on both endpoints and the negotiated TLS protocol. See [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md) for the formats, setup, rotation and compatibility contract.
 
 ### 5.6 Transactional events and search isolation
 
@@ -278,6 +286,7 @@ A production deployment must never:
 - [Threat Model](THREAT_MODEL.md)
 - [Security Checklist](SECURITY_CHECKLIST.md)
 - [Data backups](DATA_BACKUPS.md)
+- [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md)
 - [Dashboard architecture](DASHBOARD.md)
 - [Main architecture](ARCHITECTURE.md)
 - [Security policy and vulnerability reporting](legal/SECURITY.md)

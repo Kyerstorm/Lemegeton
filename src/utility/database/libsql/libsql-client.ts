@@ -21,6 +21,13 @@ interface NativeStorage {
   rollbackTransaction(id: string): Promise<void>;
   encryptData(plaintext: string, context: string): string;
   decryptData(envelope: string, context: string): string;
+  generatePqcKemKeyPair(): string;
+  pqcActiveKeyId(): string;
+  wrapPqcSecret(secretBase64url: string, context: string): string;
+  unwrapPqcSecret(keyId: string, kemCiphertext: string, nonce: string, ciphertext: string, context: string): string;
+  signPqcMessage(context: string, message: string): string;
+  verifyPqcMessage(context: string, message: string, signature: string): boolean;
+  getPqcSigningPublicKey(keyId: string): string;
 }
 
 const require = createRequire(resolve(process.cwd(), "package.json"));
@@ -168,4 +175,56 @@ export function encryptLibSqlValue(plaintext: string, context: string): string {
 export function decryptLibSqlValue(envelope: string, context: string): string {
   if (!context.trim() || context.length > 256) throw new Error("A stable database encryption context is required.");
   return native.decryptData(envelope, context);
+}
+
+export interface PqcKemKeyPair {
+  algorithm: "ML-KEM-768";
+  privateKey: string;
+  publicKey: string;
+}
+
+export interface PqcWrappedSecret {
+  keyId: string;
+  kemCiphertext: string;
+  nonce: string;
+  ciphertext: string;
+}
+
+export function generatePqcKemKeyPair(): PqcKemKeyPair {
+  return JSON.parse(native.generatePqcKemKeyPair()) as PqcKemKeyPair;
+}
+
+export function pqcActiveKeyId(): string {
+  return native.pqcActiveKeyId();
+}
+
+export function wrapPqcSecret(secret: Uint8Array, context: string): PqcWrappedSecret {
+  if (!context.trim() || context.length > 256) throw new Error("A stable PQC wrapping context is required.");
+  return JSON.parse(native.wrapPqcSecret(Buffer.from(secret).toString("base64url"), context)) as PqcWrappedSecret;
+}
+
+export function unwrapPqcSecret(envelope: PqcWrappedSecret, context: string): Buffer {
+  if (!context.trim() || context.length > 256) throw new Error("A stable PQC wrapping context is required.");
+  const secret = native.unwrapPqcSecret(
+    envelope.keyId,
+    envelope.kemCiphertext,
+    envelope.nonce,
+    envelope.ciphertext,
+    context,
+  );
+  return Buffer.from(secret, "base64url");
+}
+
+export function signPqcMessage(context: string, message: string): string {
+  if (!context.trim() || context.length > 256) throw new Error("A stable ML-DSA signing context is required.");
+  return native.signPqcMessage(context, message);
+}
+
+export function verifyPqcMessage(context: string, message: string, signature: string): boolean {
+  if (!context.trim() || context.length > 256) throw new Error("A stable ML-DSA verification context is required.");
+  return native.verifyPqcMessage(context, message, signature);
+}
+
+export function getPqcSigningPublicKey(keyId: string): string {
+  return native.getPqcSigningPublicKey(keyId);
 }

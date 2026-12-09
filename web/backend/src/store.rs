@@ -247,11 +247,10 @@ impl DashboardStore {
     }
 
     pub(super) fn decode_session(&self, session_id: &str, payload: &str) -> Result<crate::state::Session, String> {
-        let plaintext = if payload.starts_with("v1.") {
-            self.cipher.decrypt(&format!("dashboard-session:{session_id}"), payload)?
-        } else {
-            payload.to_string()
-        };
+        if !payload.starts_with("pqc2.") {
+            return Err("Stored dashboard session is not protected by a PQC2 envelope.".to_string());
+        }
+        let plaintext = self.cipher.decrypt(&format!("dashboard-session:{session_id}"), payload)?;
         serde_json::from_str(&plaintext).map_err(|_| "Stored dashboard session is invalid.".to_string())
     }
 
@@ -260,11 +259,10 @@ impl DashboardStore {
     }
 
     pub(super) fn decode_oauth_field(&self, state_key: &str, field: &str, value: &str) -> Result<String, String> {
-        if value.starts_with("v1.") {
-            self.cipher.decrypt(&format!("dashboard-oauth:{state_key}:{field}"), value)
-        } else {
-            Ok(value.to_string())
+        if !value.starts_with("pqc2.") {
+            return Err("Stored dashboard OAuth state is not protected by a PQC2 envelope.".to_string());
         }
+        self.cipher.decrypt(&format!("dashboard-oauth:{state_key}:{field}"), value)
     }
 
     pub(super) fn oauth_storage_key(state_token: &str) -> String {
@@ -274,11 +272,11 @@ impl DashboardStore {
 
 async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCipher) -> Result<(), String> {
     let migration = database.query(
-        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 2",
+        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 3",
         Vec::new(),
     ).await?;
     if migration.rows.first().and_then(|row| row.get("checksum")).and_then(JsonValue::as_str)
-        == Some("dashboard-secret-envelope-v2") {
+        == Some("dashboard-pqc-envelope-v3") {
         return Ok(());
     }
 
@@ -291,9 +289,9 @@ async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCiphe
         let raw_id = string_field(&row, "session_id")?;
         let key = if raw_id.starts_with("h1:") { raw_id.clone() } else { session_storage_key(&raw_id) };
         let old_payload = string_field(&row, "payload")?;
-        let plaintext = if old_payload.starts_with("v1.") {
-            let old_key = if raw_id.starts_with("h1:") { raw_id.as_str() } else { key.as_str() };
-            cipher.decrypt(&format!("dashboard-session:{old_key}"), &old_payload)?
+        let context = format!("dashboard-session:{key}");
+        let plaintext = if old_payload.starts_with("v1.") || old_payload.starts_with("pqc2.") {
+            cipher.decrypt(&context, &old_payload)?
         } else {
             old_payload
         };
@@ -328,10 +326,10 @@ async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCiphe
         let state_key = if raw_state.starts_with("h1:") { raw_state.clone() } else { oauth_storage_key(&raw_state) };
         let nonce = string_field(&row, "browser_nonce")?;
         let verifier = string_field(&row, "code_verifier")?;
-        let plain_nonce = if nonce.starts_with("v1.") {
+        let plain_nonce = if nonce.starts_with("v1.") || nonce.starts_with("pqc2.") {
             cipher.decrypt(&format!("dashboard-oauth:{raw_state}:nonce"), &nonce)?
         } else { nonce };
-        let plain_verifier = if verifier.starts_with("v1.") {
+        let plain_verifier = if verifier.starts_with("v1.") || verifier.starts_with("pqc2.") {
             cipher.decrypt(&format!("dashboard-oauth:{raw_state}:verifier"), &verifier)?
         } else { verifier };
         let encrypted_nonce = cipher.encrypt(&format!("dashboard-oauth:{state_key}:nonce"), &plain_nonce)?;
@@ -359,7 +357,7 @@ async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCiphe
     }
 
     transaction.query(
-        "INSERT INTO dashboard_schema_migrations (version,name,checksum) VALUES (2,'authenticated-oauth-session-encryption','dashboard-secret-envelope-v2')",
+        "INSERT INTO dashboard_schema_migrations (version,name,checksum) VALUES (3,'post-quantum-session-and-oauth-encryption','dashboard-pqc-envelope-v3')",
         Vec::new(),
     ).await?;
     transaction.commit().await?;

@@ -14,6 +14,8 @@ This guide describes the current `lemegeton-v3` source tree.
 4. Services use the shared libSQL module in `src/utility/database/libsql/`, provider adapters, and the private RocksDB object store in `src/utility/database/rocksdb/`.
 5. Responses and scheduled deliveries return through the bot's Discord client.
 
+The shared Rust storage crate provides ML-KEM-768 value/key wrapping, HKDF-SHA-512 derivation, ChaCha20-Poly1305 payload protection and ML-DSA-65 signatures. The N-API layer exposes the same engine to TypeScript; the Rust dashboard uses the crate directly. See [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md).
+
 The optional dashboard is a separate control plane: the Next.js frontend calls the Rust/Axum service, which handles OAuth, sessions, and server-side authorization before forwarding approved operations through the private bridge in the running bot. It does not create another Discord gateway.
 
 ## Module map
@@ -21,7 +23,7 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | Area | Responsibility |
 |:--|:--|
 | `bot.ts` | Discord client, lifecycle, workers, and bridge startup |
-| `src/utility/database/libsql/` | Shared libSQL schema, queries, transactions, and Rust native binding |
+| `src/utility/database/libsql/` | Shared libSQL schema, queries, transactions, Rust native binding, and PQC engine |
 | `src/utility/database/rocksdb/` | RocksDB wrapper, native binding configuration, and C++ addon |
 | `src/utility/database/build-native.mjs` | Builds both native storage addons |
 | `src/registry.ts` | Command registration |
@@ -36,7 +38,7 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `helpers/media/` | Search, relationships, provenance, comparisons, Atlas, and storage |
 | `helpers/runtime/` | Configuration, guild retention, backups, and diagnostics |
 | `helpers/dashboard/` | Private dashboard bridge, guild permissions, Archive settings and server setup |
-| `helpers/security/` | Cryptographic utilities, consent, and security controls |
+| `helpers/security/` | SHA-512 utilities, PQC TypeScript bridge, consent, and security controls |
 | `web/frontend/` · `web/backend/` | Next.js dashboard and Rust/Axum control plane |
 | `tests/` · `.github/workflows/` | Bot, provider, storage, dashboard, security, and repository checks |
 

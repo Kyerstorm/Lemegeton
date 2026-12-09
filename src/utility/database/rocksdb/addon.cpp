@@ -11,13 +11,16 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
 constexpr std::size_t kChunkBytes = 1024 * 1024;
+constexpr std::size_t kEncryptedChunkOverhead = 28;
 constexpr std::size_t kMaximumReadBytes = 256ULL * 1024ULL * 1024ULL;
 
 std::string object_prefix(const std::string& key) {
@@ -34,7 +37,7 @@ std::string chunk_key(const std::string& key, std::size_t index) {
   return object_prefix(key) + suffix.str();
 }
 
-enum class Operation { Put, PutChunk, Finish, Get, Info, ReadChunk, Delete, Checkpoint };
+enum class Operation { Put, PutChunk, Finish, Get, Info, ReadChunk, Delete, Checkpoint, List, Replace };
 
 class ObjectWorker final : public Napi::AsyncWorker {
  public:
@@ -106,6 +109,12 @@ class ObjectWorker final : public Napi::AsyncWorker {
       case Operation::Checkpoint:
         create_checkpoint();
         break;
+      case Operation::List:
+        list_objects();
+        break;
+      case Operation::Replace:
+        replace_object();
+        break;
     }
   }
 
@@ -117,6 +126,17 @@ class ObjectWorker final : public Napi::AsyncWorker {
       case Operation::Finish:
       case Operation::Delete:
       case Operation::Checkpoint:
+        deferred_.Resolve(env.Undefined());
+        break;
+      case Operation::List: {
+        Napi::Array keys = Napi::Array::New(env, object_keys_.size());
+        for (std::size_t index = 0; index < object_keys_.size(); ++index) {
+          keys.Set(index, Napi::String::New(env, object_keys_[index]));
+        }
+        deferred_.Resolve(keys);
+        break;
+      }
+      case Operation::Replace:
         deferred_.Resolve(env.Undefined());
         break;
       case Operation::Info:
@@ -168,7 +188,10 @@ class ObjectWorker final : public Napi::AsyncWorker {
       }
       actual_size += chunk.size();
     }
-    if (actual_size != expected_size) {
+    const bool encrypted = metadata_.find("\"__lemegeton_pqc_v2\"") != std::string::npos;
+    const std::size_t expected_stored_size = expected_size
+      + (encrypted ? chunk_ * kEncryptedChunkOverhead : 0);
+    if (actual_size != expected_stored_size) {
       SetError("RocksDB object size does not match its uploaded chunks.");
       return;
     }
@@ -235,9 +258,13 @@ class ObjectWorker final : public Napi::AsyncWorker {
       SetError("RocksDB object exceeds the maximum read size.");
       return;
     }
+    const std::string encoded_metadata((std::istreambuf_iterator<char>(fields)), std::istreambuf_iterator<char>());
+    const bool encrypted = encoded_metadata.find("\"__lemegeton_pqc_v2\"") != std::string::npos;
+    const std::size_t expected_stored_size = expected_size
+      + (encrypted ? count * kEncryptedChunkOverhead : 0);
 
     result_.clear();
-    result_.reserve(expected_size);
+    result_.reserve(expected_stored_size);
     for (std::size_t index = 0; index < count; ++index) {
       std::string chunk;
       status = database_->Get(rocksdb::ReadOptions(), chunk_key(key_, index), &chunk);
@@ -247,7 +274,7 @@ class ObjectWorker final : public Napi::AsyncWorker {
       }
       result_.append(chunk);
     }
-    if (result_.size() != expected_size) {
+    if (result_.size() != expected_stored_size) {
       SetError("RocksDB object size does not match its metadata.");
       return;
     }
@@ -282,6 +309,72 @@ class ObjectWorker final : public Napi::AsyncWorker {
     if (!status.ok()) SetError(status.ToString());
   }
 
+  void list_objects() {
+    constexpr const char* kPrefix = "object/";
+    constexpr const char* kMetadataSuffix = "/!meta";
+    const std::string prefix(kPrefix);
+    const std::string suffix(kMetadataSuffix);
+    std::unique_ptr<rocksdb::Iterator> iterator(database_->NewIterator(rocksdb::ReadOptions()));
+    for (iterator->Seek(prefix); iterator->Valid(); iterator->Next()) {
+      const std::string key = iterator->key().ToString();
+      if (key.compare(0, prefix.size(), prefix) != 0) break;
+      if (key.size() <= prefix.size() + suffix.size()
+          || key.compare(key.size() - suffix.size(), suffix.size(), suffix) != 0) {
+        continue;
+      }
+      object_keys_.push_back(key.substr(prefix.size(), key.size() - prefix.size() - suffix.size()));
+    }
+    if (!iterator->status().ok()) {
+      SetError(iterator->status().ToString());
+      return;
+    }
+    std::sort(object_keys_.begin(), object_keys_.end());
+    object_keys_.erase(std::unique(object_keys_.begin(), object_keys_.end()), object_keys_.end());
+  }
+
+  void replace_object() {
+    const std::string source_prefix = object_prefix(key_);
+    const std::string destination_prefix = object_prefix(bytes_);
+    if (source_prefix == destination_prefix
+        || source_prefix.compare(0, destination_prefix.size(), destination_prefix) == 0
+        || destination_prefix.compare(0, source_prefix.size(), source_prefix) == 0) {
+      SetError("RocksDB object replacement keys must be distinct and non-overlapping.");
+      return;
+    }
+
+    rocksdb::WriteBatch batch;
+    std::unique_ptr<rocksdb::Iterator> destination(database_->NewIterator(rocksdb::ReadOptions()));
+    for (destination->Seek(destination_prefix); destination->Valid(); destination->Next()) {
+      if (destination->key().ToString().compare(0, destination_prefix.size(), destination_prefix) != 0) break;
+      batch.Delete(destination->key());
+    }
+    if (!destination->status().ok()) {
+      SetError(destination->status().ToString());
+      return;
+    }
+
+    bool found_metadata = false;
+    std::unique_ptr<rocksdb::Iterator> source(database_->NewIterator(rocksdb::ReadOptions()));
+    for (source->Seek(source_prefix); source->Valid(); source->Next()) {
+      const std::string source_key = source->key().ToString();
+      if (source_key.compare(0, source_prefix.size(), source_prefix) != 0) break;
+      const std::string suffix = source_key.substr(source_prefix.size());
+      if (suffix == "!meta") found_metadata = true;
+      batch.Put(destination_prefix + suffix, source->value());
+      batch.Delete(source->key());
+    }
+    if (!source->status().ok()) {
+      SetError(source->status().ToString());
+      return;
+    }
+    if (!found_metadata) {
+      SetError("The temporary RocksDB object is incomplete and cannot be promoted.");
+      return;
+    }
+    const rocksdb::Status status = database_->Write(rocksdb::WriteOptions(), &batch);
+    if (!status.ok()) SetError(status.ToString());
+  }
+
   Napi::Promise::Deferred deferred_;
   std::shared_ptr<rocksdb::DB> database_;
   Operation operation_;
@@ -291,6 +384,7 @@ class ObjectWorker final : public Napi::AsyncWorker {
   std::size_t chunk_;
   std::string result_;
   bool found_ = false;
+  std::vector<std::string> object_keys_;
 };
 
 }  // namespace
@@ -307,6 +401,8 @@ class RocksStore final : public Napi::ObjectWrap<RocksStore> {
       InstanceMethod("readChunk", &RocksStore::ReadChunk),
       InstanceMethod("deleteObject", &RocksStore::DeleteObject),
       InstanceMethod("createCheckpoint", &RocksStore::CreateCheckpoint),
+      InstanceMethod("listObjectKeys", &RocksStore::ListObjectKeys),
+      InstanceMethod("replaceObject", &RocksStore::ReplaceObject),
       InstanceMethod("close", &RocksStore::Close),
     });
     constructor = Napi::Persistent(type);
@@ -415,6 +511,23 @@ class RocksStore final : public Napi::ObjectWrap<RocksStore> {
       return info.Env().Undefined();
     }
     return queue(info.Env(), Operation::Checkpoint, "checkpoint", path);
+  }
+
+  Napi::Value ListObjectKeys(const Napi::CallbackInfo& info) {
+    return queue(info.Env(), Operation::List, "list");
+  }
+
+  Napi::Value ReplaceObject(const Napi::CallbackInfo& info) {
+    if (info.Length() < 2 || !info[0].IsString() || !info[1].IsString()) {
+      Napi::TypeError::New(info.Env(), "replaceObject requires (temporaryKey, destinationKey).").ThrowAsJavaScriptException();
+      return info.Env().Undefined();
+    }
+    const std::string destination = info[1].As<Napi::String>().Utf8Value();
+    if (destination.empty() || destination.size() > 512 || destination == info[0].As<Napi::String>().Utf8Value()) {
+      Napi::RangeError::New(info.Env(), "The replacement destination is invalid.").ThrowAsJavaScriptException();
+      return info.Env().Undefined();
+    }
+    return queue(info.Env(), Operation::Replace, info[0].As<Napi::String>().Utf8Value(), destination);
   }
 
   Napi::Value Close(const Napi::CallbackInfo& info) {

@@ -17,7 +17,7 @@ Each encrypted .tar.gz.enc bundle contains:
 - a RocksDB checkpoint;
 - manifest.json, with the backup format/version, libSQL snapshot size, and RocksDB file count and total size.
 
-The tar stream is encrypted with streaming ChaCha20-Poly1305. The authenticated header includes the format marker, key ID and nonce. The metadata row records the encrypted bundle's byte size and SHA-256 digest. The optional redb cache is not backed up because it is disposable.
+The new LMBACK02 bundle creates a random 256-bit data key, wraps it with FIPS 203 ML-KEM-768, then encrypts/authenticates the tar stream with ChaCha20-Poly1305. HKDF-SHA-512 derives context-separated AEAD keys for the KEM envelope. The authenticated header binds the format marker, key ID, KEM ciphertext, wrapped data key and file nonce. The LMBACK01 reader remains for old backups encrypted with DATABASE_ENCRYPTION_KEYS. The metadata row records the encrypted bundle's byte size, PQC key ID and SHA-256 digest. The optional redb cache is not backed up because it is disposable.
 
 ## Schedule, off-site copies and retention
 
@@ -46,6 +46,8 @@ Verification checks:
 6. that the extracted RocksDB checkpoint can be opened and closed through a separate native handle.
 
 A rehearsal extracts into a private temporary directory and removes it afterward. This validates that both storage engines can reopen the recovered components. It is not a production cutover, a live Discord integration test, or a full end-to-end application restore. Keep those as deployment acceptance checks.
+
+See [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md) for ML-KEM key setup and rotation.
 
 ## Recovery boundary
 

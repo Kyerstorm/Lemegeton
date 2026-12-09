@@ -4,7 +4,9 @@ use std::{collections::HashMap, path::Path, sync::{Arc, Mutex}};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 mod crypto;
+mod pqc;
 pub use crypto::StorageCipher;
+pub use pqc::{PqcKeyRing, WrappedSecret};
 
 #[cfg(bla_shield)]
 mod bla_shield;
