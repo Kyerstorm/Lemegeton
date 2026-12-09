@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
+import { searchDatabaseContent } from "../helpers/runtime/database-search.js";
+
+const GUILD_ONE = "111111111111111111";
+const GUILD_TWO = "222222222222222222";
+const ACTOR = "333333333333333333";
+
+test("database outbox triggers capture dashboard changes transactionally with guild scope", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-outbox-"));
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
+    await query(
+      "INSERT INTO guild_feature_settings (guild_id,feature_name,enabled,updated_by) VALUES ($1,'discover',FALSE,$3),($2,'discover',TRUE,$3)",
+      [GUILD_ONE, GUILD_TWO, ACTOR],
+    );
+    const events = await query<{ guild_id: string; event_type: string; status: string }>(
+      "SELECT guild_id,event_type,status FROM database_event_outbox ORDER BY guild_id",
+    );
+    assert.deepEqual(events.map(event => [event.guild_id, event.event_type, event.status]), [
+      [GUILD_ONE, "dashboard.guild-feature-settings.changed", "pending"],
+      [GUILD_TWO, "dashboard.guild-feature-settings.changed", "pending"],
+    ]);
+    await query(
+      "UPDATE guild_feature_settings SET enabled=TRUE WHERE guild_id=$1 AND feature_name='discover'",
+      [GUILD_ONE],
+    );
+    const counts = await query<{ guild_id: string; count: number }>(
+      "SELECT guild_id,COUNT(*) AS count FROM database_event_outbox GROUP BY guild_id ORDER BY guild_id",
+    );
+    assert.deepEqual(counts.map(row => [row.guild_id, Number(row.count)]), [
+      [GUILD_ONE, 2],
+      [GUILD_TWO, 1],
+    ]);
+  } finally {
+    await closeDatabase().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("FTS search indexes Archive, Workshop, community and media while enforcing guild isolation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-search-"));
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
+    await query(
+      "INSERT INTO community_archive_entries (archive_type,title,content,media_type,status,created_by,created_guild_id,visibility) " +
+      "VALUES ('entry','Moonlight archive one','A moonlight field guide','Other','approved',$1,$2,'server')," +
+      "('entry','Moonlight archive two','A private moonlight note','Other','approved',$1,$3,'server')," +
+      "('entry','Global moonlight index','A global moonlight entry','Other','approved',$1,$2,'global')",
+      [ACTOR, GUILD_ONE, GUILD_TWO],
+    );
+    await query(
+      "INSERT INTO workshop_projects (guild_id,owner_id,title,description,status) VALUES ($1,$3,'Moonlight Workshop','Guild one notes','open')",
+      [GUILD_ONE, GUILD_TWO, ACTOR],
+    );
+    await query(
+      "INSERT INTO community_discussions (guild_id,channel_id,creator_id,title,prompt,media_title) VALUES ($1,$2,$3,'Moonlight discussion','Discuss the moonlight arc','Moonlight media')",
+      [GUILD_ONE, "444444444444444444", ACTOR],
+    );
+    await query(
+      "INSERT INTO media_relationship_graph (source_title,source_title_key,source_category,target_title,target_title_key,target_category,relationship_type,source_kind,source_label,guild_id,evidence) " +
+      "VALUES ('Moonlight origin','moonlight origin','NOVEL','Moonlight adaptation','moonlight adaptation','ANIME','ADAPTATION','community','Community record',$1,'Moonlight relationship evidence')",
+      [GUILD_ONE],
+    );
+
+    const firstGuild = await searchDatabaseContent({ guildId: GUILD_ONE, queryText: "moonlight", limit: 30 });
+    const secondGuild = await searchDatabaseContent({ guildId: GUILD_TWO, queryText: "moonlight", limit: 30 });
+    assert.ok(firstGuild.some(result => result.kind === "archive" && result.title === "Moonlight archive one"));
+    assert.ok(firstGuild.some(result => result.kind === "workshop" && result.title === "Moonlight Workshop"));
+    assert.ok(firstGuild.some(result => result.kind === "community" && result.title === "Moonlight discussion"));
+    assert.ok(firstGuild.some(result => result.kind === "media" && result.title.includes("Moonlight origin")));
+    assert.ok(firstGuild.some(result => result.kind === "archive" && result.title === "Global moonlight index"));
+    assert.equal(firstGuild.some(result => result.title === "Moonlight archive two"), false);
+    assert.equal(secondGuild.some(result => result.title === "Moonlight archive one"), false);
+    assert.equal(secondGuild.some(result => result.title === "Moonlight archive two"), true);
+    assert.equal(secondGuild.some(result => result.kind === "workshop"), false);
+  } finally {
+    await closeDatabase().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("FTS search validates guild context, category and result limit", async () => {
+  await assert.rejects(
+    () => searchDatabaseContent({ guildId: "not-a-guild", queryText: "moonlight" }),
+    /valid guild context/,
+  );
+  await assert.rejects(
+    () => searchDatabaseContent({ guildId: GUILD_ONE, queryText: "moonlight", kinds: ["sessions" as never] }),
+    /category is not supported/,
+  );
+  await assert.rejects(
+    () => searchDatabaseContent({ guildId: GUILD_ONE, queryText: "moonlight", limit: 31 }),
+    /limit/,
+  );
+});

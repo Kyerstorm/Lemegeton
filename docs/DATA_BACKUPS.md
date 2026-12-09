@@ -1,6 +1,6 @@
 # Database backups
 
-The Data & Backup Centre is available through /settings action:data-backups only to bot moderators in the configured operations server. The bot also schedules backups after Discord becomes ready.
+The Data & Backup Centre is available through /settings action:data-backups only to bot moderators in the configured operations server. The bot starts its backup scheduler after libSQL initializes, before Discord login, so scheduled backups do not depend on gateway readiness.
 
 ## Storage and encryption
 

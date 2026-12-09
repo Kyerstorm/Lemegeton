@@ -77,6 +77,7 @@ export async function decryptBackupFile(source: string, destination: string): Pr
     const keyIdLength = fixed[MAGIC.length]!;
     if (keyIdLength < 1 || keyIdLength > MAX_KEY_BYTES) throw new Error("The encrypted backup key ID is invalid.");
     const headerLength = fixed.length + keyIdLength + NONCE_BYTES;
+    if (file.size < headerLength + TAG_BYTES) throw new Error("The encrypted backup has no authenticated payload.");
     const header = Buffer.alloc(headerLength);
     const headerRead = await handle.read(header, 0, headerLength, 0);
     if (headerRead.bytesRead !== headerLength) throw new Error("The encrypted backup header is truncated.");

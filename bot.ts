@@ -22,6 +22,7 @@ import {closeDatabase,initDatabase} from "./src/utility/database/libsql/database
 import {closeCache,openCache} from "./src/utility/database/Redis/cache.js";
 import {startDatabaseOutboxWorker,type DashboardOutboxWorker} from "./helpers/runtime/database-outbox.js";
 import {startDatabaseBackupScheduler,type DatabaseBackupScheduler} from "./helpers/runtime/database-backup-scheduler.js";
+import {activeBackupEncryptionKeyId} from "./helpers/runtime/backup-encryption.js";
 import {processDashboardOutboxEvent} from "./helpers/dashboard/bridge.js";
 import {claimDueMediaNightResults,dueDailyDeliveries,dueDailySchedules,markDailyDelivery,markMediaNightResultPublished,prepareDailyDelivery,rankingResults,dueReleaseDeliveries,dueReleaseSchedules,markReleaseDelivery,prepareReleaseDelivery,releaseDailyDeliveryClaim,releaseMediaNightResultClaim,releaseReleaseDeliveryClaim,upcomingProviderReleases} from "./helpers/community/community.js";
 import {claimDueReadingReminders,markReadingReminderSent,releaseReadingReminderClaim} from "./helpers/community/community-reading.js";
@@ -443,8 +444,6 @@ client.once(Events.ClientReady,ready=>{
  startMediaNotificationScheduler(client,config);
  databaseOutboxWorker ??= startDatabaseOutboxWorker(event => processDashboardOutboxEvent(client,commands,event));
  databaseOutboxWorker.start();
- databaseBackupScheduler ??= startDatabaseBackupScheduler(config);
- databaseBackupScheduler.start();
  startMusicScheduler(client,config);
  startGitHubTracker(client,config);
  for(const guild of ready.guilds.cache.values()){
@@ -867,7 +866,11 @@ async function shutdown(signal:NodeJS.Signals):Promise<void>{
  await closeDatabase().catch(error=>logger.error("Database shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
 }
 async function start():Promise<void>{
- await initDatabase(config.database);await openCache({redisUrl:config.cacheRedisUrl,l3Path:config.cacheL3Path,l1MaxBytes:config.cacheL1MaxBytes,l3MaxEntries:config.cacheL3MaxEntries,l3MaxBytes:config.cacheL3MaxBytes,maxEntryBytes:config.cacheMaxEntryBytes,defaultTtlSeconds:config.cacheDefaultTtlSeconds,redisConnectTimeoutMs:config.cacheRedisConnectTimeoutMs});await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker();
+ activeBackupEncryptionKeyId();
+ await initDatabase(config.database);await openCache({redisUrl:config.cacheRedisUrl,l3Path:config.cacheL3Path,l1MaxBytes:config.cacheL1MaxBytes,l3MaxEntries:config.cacheL3MaxEntries,l3MaxBytes:config.cacheL3MaxBytes,maxEntryBytes:config.cacheMaxEntryBytes,defaultTtlSeconds:config.cacheDefaultTtlSeconds,redisConnectTimeoutMs:config.cacheRedisConnectTimeoutMs});
+ databaseBackupScheduler ??= startDatabaseBackupScheduler(config);
+ databaseBackupScheduler.start();
+ await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker();
  dailyWorkerTimer=setInterval(()=>scheduleDailyDrops(),30_000);dailyWorkerTimer.unref();
  scheduleDailyDrops();
 }

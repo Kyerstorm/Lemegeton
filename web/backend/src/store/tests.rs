@@ -33,6 +33,17 @@ use super::*;
         let second = DashboardStore::open(&path, None).unwrap();
 
         assert!(first.insert_session("session-one", &session(), 1, 5).await.unwrap());
+        let stored_session = first.database.query(
+            "SELECT session_id,payload FROM dashboard_sessions",
+            Vec::new(),
+        ).await.unwrap();
+        let stored_session = stored_session.rows.first().unwrap();
+        let stored_session_id = stored_session.get("session_id").and_then(JsonValue::as_str).unwrap();
+        let stored_payload = stored_session.get("payload").and_then(JsonValue::as_str).unwrap();
+        assert!(stored_session_id.starts_with("h1:"));
+        assert!(stored_payload.starts_with("v1."));
+        assert!(!stored_payload.contains("access-token"));
+        assert!(!stored_payload.contains("refresh-token"));
         let loaded = second.get_session("session-one", 10, 300).await.unwrap().unwrap();
         assert_eq!(loaded.user.id, "123456789012345678");
         assert_eq!(loaded.expires_at, 310);
@@ -43,6 +54,18 @@ use super::*;
             code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
         };
         assert!(first.insert_oauth_state("one-time-state", &oauth, 1, 5).await.unwrap());
+        let stored_oauth = first.database.query(
+            "SELECT state_token,browser_nonce,code_verifier FROM dashboard_oauth_states",
+            Vec::new(),
+        ).await.unwrap();
+        let stored_oauth = stored_oauth.rows.first().unwrap();
+        assert!(stored_oauth.get("state_token").and_then(JsonValue::as_str).unwrap().starts_with("h1:"));
+        let stored_nonce = stored_oauth.get("browser_nonce").and_then(JsonValue::as_str).unwrap();
+        let stored_verifier = stored_oauth.get("code_verifier").and_then(JsonValue::as_str).unwrap();
+        assert!(stored_nonce.starts_with("v1."));
+        assert!(stored_verifier.starts_with("v1."));
+        assert_ne!(stored_nonce, "nonce");
+        assert!(!stored_verifier.contains(&oauth.code_verifier));
         assert_eq!(second.take_oauth_state("one-time-state", 2).await.unwrap().unwrap().browser_nonce, "nonce");
         assert!(first.take_oauth_state("one-time-state", 2).await.unwrap().is_none());
 

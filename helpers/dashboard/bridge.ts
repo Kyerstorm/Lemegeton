@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import type { Dirent } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { isIP } from "node:net";
 import { ApplicationIntegrationType, InteractionContextType, type Client, type Guild } from "discord.js";
@@ -8,10 +9,9 @@ import type { BotConfig } from "../runtime/config.js";
 import { FEATURE_NAMES, getFeatureSettings, isFeatureName, setFeatureEnabled, type FeatureName } from "../runtime/settings.js";
 import { query, queryOne } from "../../src/utility/database/libsql/database.js";
 import { databaseOutboxStats } from "../runtime/database-outbox.js";
-import { cacheInvalidateNamespace } from "../../src/utility/database/Redis/cache.js";
+import { cacheInvalidateNamespace, cacheStats } from "../../src/utility/database/Redis/cache.js";
 import type { DashboardOutboxEvent } from "../runtime/database-outbox.js";
 import { searchDatabaseContent } from "../runtime/database-search.js";
-import { cacheStats } from "../../src/utility/database/Redis/cache.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 
 
@@ -208,7 +208,7 @@ async function storageDirectorySnapshot(path: string): Promise<{ bytes: number; 
   let files = 0;
   while (pending.length && files < 10_000) {
     const current = pending.pop()!;
-    let entries: Awaited<ReturnType<typeof readdir>>;
+    let entries: Dirent[];
     try {
       entries = await readdir(current, { withFileTypes: true });
     } catch {
@@ -344,13 +344,16 @@ async function overview(
   const settings = await getFeatureSettings(guild.id);
   const rows = dashboardCommandRows(commands, settings);
   const state = await collectRuntimeHealth(client, commands, undefined, config);
+  const databaseState = state.database && typeof state.database === "object"
+    ? state.database as Record<string, unknown>
+    : {};
   return {
     guild: { id: guild.id, name: guild.name },
     bot: {
       ready: state.ready,
       status: state.status,
       latency_ms: state.latency_ms,
-      database: state.database,
+      database: { status: databaseState.status, latency_ms: databaseState.latency_ms },
       guild_count: state.guild_count,
       member_count: guild.memberCount ?? null,
       command_count: commands.length,
@@ -1135,8 +1138,8 @@ async function handleRequest(
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }
-    if (!await isGuildSetupComplete(guild.id)) {
-      errorResponse(response, 423, "Complete the server data-retention setup before searching its database.");
+    if (!(await isGuildSetupComplete(guild.id))) {
+      errorResponse(response, 423, "Complete this server data-retention setup before searching its content.");
       return;
     }
     const queryText = url.searchParams.get("q") ?? "";

@@ -5347,6 +5347,41 @@ body {
 }
 
 
+.database-search-form {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:12px;
+}
+.database-search-form .form-control { margin:0; min-width:0; }
+.database-search-form button { min-height:44px; }
+.database-search-results { display:grid; margin-top:14px; }
+.database-search-result {
+  display:grid;
+  min-width:0;
+  gap:6px;
+  padding:14px 0;
+  border-top:1px solid var(--line-soft);
+}
+.database-search-result-meta {
+  color:var(--muted);
+  font:10px var(--mono);
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+.database-search-result strong { font-size:13px; overflow-wrap:anywhere; }
+.database-search-result p {
+  margin:0;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+@media(max-width:560px) {
+  .database-search-form { grid-template-columns:minmax(0,1fr); }
+  .database-search-form button { width:100%; }
+}
+
 `;
 
 export function GlobalStyles() {

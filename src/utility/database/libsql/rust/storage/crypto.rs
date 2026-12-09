@@ -21,7 +21,7 @@ impl StorageCipher {
         for entry in raw.split(',').map(str::trim).filter(|entry| !entry.is_empty()) {
             let (id, encoded) = entry.split_once(':')
                 .ok_or_else(|| "DATABASE_ENCRYPTION_KEYS contains an invalid key entry.".to_string())?;
-            if !valid_key_id(id) || encoded.len() != 64 {
+            if !valid_key_id(id) || encoded.len() != 64 || !encoded.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return Err("DATABASE_ENCRYPTION_KEYS must use key IDs and 64-character hexadecimal keys.".to_string());
             }
             let mut key = [0_u8; 32];

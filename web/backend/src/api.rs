@@ -109,7 +109,10 @@ pub async fn accept_policy_consent(
 }
 
 pub async fn system(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    let _ = session_from_headers(&state, &headers).await?;
+    let (_, session) = session_from_headers(&state, &headers).await?;
+    if !is_bot_moderator(&state, &session.user.id).await? {
+        return Err(ApiError::forbidden("Only registered bot moderators can view runtime and storage diagnostics."));
+    }
     match bridge_json(&state, Method::GET, "/health", None).await {
         Ok(mut current) => {
             current["observed_at"] = json!(crate::state::now_secs());
