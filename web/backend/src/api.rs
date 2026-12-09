@@ -137,6 +137,37 @@ pub async fn overview(State(state): State<AppState>, headers: HeaderMap, Path(gu
     Ok(Json(bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/overview"), None).await?))
 }
 
+pub async fn database_search(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(guild_id): Path<String>,
+    Query(parameters): Query<HashMap<String, String>>,
+) -> ApiResult<Json<Value>> {
+    let _ = authorized_guild(&state, &headers, &guild_id).await?;
+    let query_text = parameters.get("q").map(String::as_str).unwrap_or("").trim();
+    if query_text.is_empty() || query_text.len() > 160 {
+        return Err(ApiError::bad_request("Enter a search query between 1 and 160 characters."));
+    }
+    let limit = parameters.get("limit").map(|value| value.parse::<u8>())
+        .transpose().map_err(|_| ApiError::bad_request("Search limit must be a number."))?
+        .unwrap_or(15);
+    if !(1..=30).contains(&limit) {
+        return Err(ApiError::bad_request("Search limit must be between 1 and 30."));
+    }
+    let kinds = parameters.get("kinds").map(String::as_str).unwrap_or("archive,media,workshop,community");
+    let allowed = ["archive", "media", "workshop", "community"];
+    let selected: Vec<&str> = kinds.split(',').filter(|value| !value.is_empty()).collect();
+    if selected.is_empty() || selected.iter().any(|value| !allowed.contains(value)) {
+        return Err(ApiError::bad_request("Choose supported database search categories."));
+    }
+    let path = format!(
+        "/guilds/{guild_id}/search?q={}&kinds={}&limit={limit}",
+        urlencoding::encode(query_text),
+        urlencoding::encode(&selected.join(",")),
+    );
+    Ok(Json(bridge_json(&state, Method::GET, &path, None).await?))
+}
+
 pub async fn server_settings(
     State(state): State<AppState>,
     headers: HeaderMap,

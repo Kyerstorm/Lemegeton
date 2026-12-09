@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
+import { Readable } from "node:stream";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { query, queryOne, backupDatabase, inspectDatabase } from "../../src/utility/database/libsql/database.js";
-import { createRocksCheckpoint, openRocksDb } from "../../src/utility/database/rocksdb/rocksdb.js";
+import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "../../src/utility/database/rocksdb/rocksdb.js";
+import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "./backup-encryption.js";
 import type { BotConfig } from "./config.js";
 
 export interface DatabaseBackupRecord {
@@ -21,6 +23,10 @@ export interface DatabaseBackupRecord {
   rehearsal_status: "not_run" | "passed" | "failed";
   rehearsal_error: string | null;
   rehearsal_at: Date | null;
+  encryption_key_id: string | null;
+  offsite_status: "not_configured" | "pending" | "uploaded" | "failed";
+  offsite_path: string | null;
+  expires_at: Date | null;
 }
 
 const MAX_BACKUP_BYTES = 8 * 1024 * 1024 * 1024;
@@ -32,7 +38,7 @@ export function databaseBackupObjectKey(id: string, createdAt: Date): string {
   }
   if (!Number.isFinite(createdAt.getTime())) throw new Error("The backup date is invalid.");
   const month = createdAt.toISOString().slice(0, 7);
-  return `database-backups/${month.slice(0, 4)}/${month.slice(5, 7)}/${id}.tar.gz`;
+  return `database-backups/${month.slice(0, 4)}/${month.slice(5, 7)}/${id}.tar.gz.enc`;
 }
 
 export function databaseRehearsalName(id: string): string {
@@ -43,7 +49,7 @@ export function databaseRehearsalName(id: string): string {
 }
 
 function backupFilePath(config: BotConfig, key: string): string {
-  if (!/^database-backups\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.tar\.gz$/i.test(key)) {
+  if (!/^database-backups\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.tar\.gz(?:\.enc)?$/i.test(key)) {
     throw new Error("The stored backup path is invalid.");
   }
   const root = resolve(config.backupDirectory);
@@ -117,14 +123,36 @@ async function extractVerifiedArchive(archivePath: string, directory: string): P
     if (normalized.startsWith("/") || normalized.split("/").some(part => part === "..")) {
       throw new Error("The database backup archive contains an unsafe file path.");
     }
-    if (normalized !== "bot.db" && normalized !== "objects" && !normalized.startsWith("objects/")) {
+    if (normalized !== "manifest.json" && normalized !== "bot.db" && normalized !== "objects" && !normalized.startsWith("objects/")) {
       throw new Error("The database backup archive contains an unexpected file.");
     }
   }
-  if (!entries.includes("bot.db") || !entries.includes("objects/")) {
-    throw new Error("The backup must contain the libSQL database and RocksDB checkpoint.");
+  if (!entries.includes("bot.db") || !entries.includes("objects/") || !entries.includes("manifest.json")) {
+    throw new Error("The backup must contain its manifest, libSQL database and RocksDB checkpoint.");
   }
   await runProcess("tar", ["-xzf", archivePath, "--no-same-owner", "--no-same-permissions", "-C", directory]);
+}
+
+async function directorySnapshot(path: string): Promise<{ fileCount: number; sizeBytes: number }> {
+  const pending = [path];
+  let fileCount = 0;
+  let sizeBytes = 0;
+  while (pending.length && fileCount < 100_000) {
+    const current = pending.pop()!;
+    const entries = await readdir(current, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) throw new Error("The backup contains a symbolic link.");
+      const child = join(current, entry.name);
+      if (entry.isDirectory()) pending.push(child);
+      else if (entry.isFile()) {
+        const details = await stat(child);
+        fileCount += 1;
+        sizeBytes += details.size;
+      }
+    }
+  }
+  if (pending.length) throw new Error("The RocksDB checkpoint contains too many files.");
+  return { fileCount, sizeBytes };
 }
 
 async function verifyArchive(archivePath: string, expectedDigest: string, expectedSize: number): Promise<number> {
@@ -138,17 +166,42 @@ async function verifyArchive(archivePath: string, expectedDigest: string, expect
 
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-backup-verify-"));
   try {
-    await extractVerifiedArchive(archivePath, directory);
-    const databasePath = join(directory, "bot.db");
-    const objectsPath = join(directory, "objects");
+    const extraction = join(directory, "restore");
+    await mkdir(extraction, { mode: 0o700 });
+    let readableArchive = archivePath;
+    if (archivePath.endsWith(".enc")) {
+      readableArchive = join(directory, "restore.tar.gz");
+      await decryptBackupFile(archivePath, readableArchive);
+    }
+    await extractVerifiedArchive(readableArchive, extraction);
+    const databasePath = join(extraction, "bot.db");
+    const objectsPath = join(extraction, "objects");
+    const manifest = JSON.parse(await readFile(join(extraction, "manifest.json"), "utf8")) as {
+      format?: string;
+      version?: number;
+      database?: { file?: string; size_bytes?: number };
+      rocksdb?: { directory?: string; file_count?: number; size_bytes?: number };
+    };
+    if (manifest.format !== "lemegeton-database-backup" || manifest.version !== 1
+      || manifest.database?.file !== "bot.db" || manifest.rocksdb?.directory !== "objects") {
+      throw new Error("The backup manifest is invalid or unsupported.");
+    }
+    const databaseSize = (await stat(databasePath)).size;
+    const rocksSnapshot = await directorySnapshot(objectsPath);
+    if (!Number.isSafeInteger(manifest.database.size_bytes) || manifest.database.size_bytes !== databaseSize
+      || !Number.isSafeInteger(manifest.rocksdb.file_count) || manifest.rocksdb.file_count !== rocksSnapshot.fileCount
+      || !Number.isSafeInteger(manifest.rocksdb.size_bytes) || manifest.rocksdb.size_bytes !== rocksSnapshot.sizeBytes) {
+      throw new Error("The backup manifest does not match the extracted storage components.");
+    }
     const inspection = await inspectDatabase(databasePath);
     if (inspection.integrity !== "ok" || inspection.tableCount < 1) {
-      throw new Error("The bundled libSQL database failed its integrity check.");
+      throw new Error("The restored libSQL database failed its integrity check.");
     }
     const objects = await readdir(objectsPath);
     if (!objects.includes("CURRENT") || !objects.some(name => name.startsWith("MANIFEST-"))) {
-      throw new Error("The bundled RocksDB checkpoint is incomplete.");
+      throw new Error("The restored RocksDB checkpoint is incomplete.");
     }
+    await verifyRocksCheckpoint(objectsPath);
     return inspection.tableCount;
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -159,7 +212,7 @@ export async function listDatabaseBackups(limit = 5): Promise<DatabaseBackupReco
   const boundedLimit = Math.max(1, Math.min(20, Math.floor(limit) || 5));
   return query<DatabaseBackupRecord>(
     "SELECT id, object_key, sha256, size_bytes, status, verification_error, created_by, created_at, verified_at, " +
-    "rehearsal_status, rehearsal_error, rehearsal_at " +
+    "rehearsal_status, rehearsal_error, rehearsal_at, encryption_key_id, offsite_status, offsite_path, expires_at " +
     "FROM bot_database_backups ORDER BY created_at DESC LIMIT $1",
     [boundedLimit],
   );
@@ -168,7 +221,7 @@ export async function listDatabaseBackups(limit = 5): Promise<DatabaseBackupReco
 async function getBackup(id: string): Promise<DatabaseBackupRecord> {
   const row = await queryOne<DatabaseBackupRecord>(
     "SELECT id, object_key, sha256, size_bytes, status, verification_error, created_by, created_at, verified_at, " +
-    "rehearsal_status, rehearsal_error, rehearsal_at FROM bot_database_backups WHERE id = $1",
+    "rehearsal_status, rehearsal_error, rehearsal_at, encryption_key_id, offsite_status, offsite_path, expires_at FROM bot_database_backups WHERE id = $1",
     [id],
   );
   if (!row) throw new Error("That database backup was not found.");
@@ -190,6 +243,100 @@ async function updateBackupStatus(
   );
 }
 
+
+async function uploadOffsiteBackup(config: BotConfig, archivePath: string, objectKey: string, digest: string): Promise<void> {
+  if (!config.backupOffsiteUrl || !config.backupOffsiteToken) return;
+  const keyPath = objectKey.split("/").map(encodeURIComponent).join("/");
+  const target = new URL(keyPath, config.backupOffsiteUrl.replace(/\/$/, "") + "/");
+  const body = Readable.toWeb(createReadStream(archivePath)) as ReadableStream<Uint8Array>;
+  const response = await fetch(target, {
+    method: "PUT",
+    headers: {
+      authorization: "Bearer " + config.backupOffsiteToken,
+      "content-type": "application/vnd.lemegeton.encrypted-backup",
+      "x-content-sha256": digest,
+    },
+    body,
+    redirect: "error",
+    signal: AbortSignal.timeout(BACKUP_PROCESS_TIMEOUT_MS),
+    duplex: "half",
+  } as RequestInit);
+  if (!response.ok) throw new Error("The off-site endpoint rejected the encrypted backup (HTTP " + response.status + ").");
+}
+
+async function deleteOffsiteBackup(config: BotConfig, objectKey: string): Promise<void> {
+  if (!config.backupOffsiteUrl || !config.backupOffsiteToken) {
+    throw new Error("Remote deletion requires the configured backup destination.");
+  }
+  const keyPath = objectKey.split("/").map(encodeURIComponent).join("/");
+  const target = new URL(keyPath, config.backupOffsiteUrl.replace(/\/$/, "") + "/");
+  const response = await fetch(target, {
+    method: "DELETE",
+    headers: { authorization: "Bearer " + config.backupOffsiteToken },
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error("The off-site endpoint did not confirm deletion (HTTP " + response.status + ").");
+  }
+}
+
+async function updateOffsiteStatus(
+  id: string,
+  status: "uploaded" | "failed",
+  objectKey: string | null,
+  error?: string,
+): Promise<void> {
+  await query(
+    "UPDATE bot_database_backups SET offsite_status=$2,offsite_path=$3," +
+    " verification_error=CASE WHEN $2='failed' THEN $4 ELSE verification_error END WHERE id=$1",
+    [id, status, objectKey, error?.slice(0, 1000) ?? null],
+  );
+}
+
+/** Prunes expired copies while retaining at least three verified local recovery points. */
+export async function pruneDatabaseBackups(config: BotConfig): Promise<number> {
+  const minimumLocalBackups = 3;
+  const [expired, total] = await Promise.all([
+    query<{ id: string; object_key: string; offsite_status: string }>(
+      "SELECT id,object_key,offsite_status FROM bot_database_backups WHERE status='verified'" +
+      " AND expires_at IS NOT NULL" +
+      " AND CAST(strftime('%s',expires_at) AS INTEGER) <= CAST(strftime('%s','now') AS INTEGER)" +
+      " ORDER BY created_at ASC LIMIT 100",
+    ),
+    queryOne<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM bot_database_backups WHERE status='verified'",
+    ),
+  ]);
+  let retained = Math.max(0, Number(total?.count) || 0);
+  let removed = 0;
+  for (const backup of expired) {
+    if (retained <= minimumLocalBackups) break;
+    try {
+      if (backup.offsite_status === "uploaded") {
+        if (!config.backupOffsiteUrl || !config.backupOffsiteToken) continue;
+        await deleteOffsiteBackup(config, backup.object_key);
+      } else if (backup.offsite_status !== "not_configured" || config.backupOffsiteUrl) {
+        // Pending or failed uploads remain local until a remote copy is confirmed.
+        continue;
+      }
+      await rm(backupFilePath(config, backup.object_key), { force: true });
+      await query(
+        "DELETE FROM bot_database_backups WHERE id=$1 AND status='verified' AND offsite_status=$2",
+        [backup.id, backup.offsite_status],
+      );
+      retained -= 1;
+      removed += 1;
+    } catch (error) {
+      logger.warn("Expired backup retained because cleanup was not confirmed", {
+        backupId: backup.id,
+        reason: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+  return removed;
+}
+
 export async function createDatabaseBackup(config: BotConfig, createdBy: string): Promise<DatabaseBackupRecord> {
   await ensureBackupDirectory(config);
   const id = randomUUID();
@@ -199,23 +346,50 @@ export async function createDatabaseBackup(config: BotConfig, createdBy: string)
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-storage-backup-"));
   const databasePath = join(directory, "bot.db");
   const objectsPath = join(directory, "objects");
+  const plainArchivePath = join(directory, "backup.tar.gz");
+  const encryptionKeyId = activeBackupEncryptionKeyId();
+  const expiresAt = new Date(Date.now() + config.backupRetentionDays * 24 * 60 * 60 * 1000).toISOString();
 
   await query(
-    "INSERT INTO bot_database_backups (id, object_key, sha256, size_bytes, created_by, status) " +
-    "VALUES ($1,$2,$3,0,$4,'creating')",
-    [id, objectKey, "0".repeat(64), createdBy],
+    "INSERT INTO bot_database_backups (id, object_key, sha256, size_bytes, created_by, status, encryption_key_id, offsite_status, expires_at) " +
+    "VALUES ($1,$2,$3,0,$4,'creating',$5,$6,$7)",
+    [id, objectKey, "0".repeat(64), createdBy, encryptionKeyId, config.backupOffsiteUrl ? "pending" : "not_configured", expiresAt],
   );
 
   try {
     await backupDatabase(databasePath);
     await openRocksDb(config.rocksDbPath);
     await createRocksCheckpoint(objectsPath);
-    await runProcess("tar", ["-czf", archivePath, "-C", directory, "bot.db", "objects"]);
+    const databaseSize = (await stat(databasePath)).size;
+    const rocksSnapshot = await directorySnapshot(objectsPath);
+    const manifest = {
+      format: "lemegeton-database-backup",
+      version: 1,
+      created_at: new Date().toISOString(),
+      database: { file: "bot.db", size_bytes: databaseSize },
+      rocksdb: { directory: "objects", file_count: rocksSnapshot.fileCount, size_bytes: rocksSnapshot.sizeBytes },
+    };
+    await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { flag: "wx", mode: 0o600 });
+    await runProcess("tar", ["-czf", plainArchivePath, "-C", directory, "bot.db", "objects", "manifest.json"]);
+    await encryptBackupFile(plainArchivePath, archivePath);
     await chmod(archivePath, 0o600);
     const file = await stat(archivePath);
     const digest = await hashFile(archivePath);
     await verifyArchive(archivePath, digest, file.size);
     await updateBackupStatus(id, "verified", digest, file.size);
+    if (config.backupOffsiteUrl && config.backupOffsiteToken) {
+      try {
+        await uploadOffsiteBackup(config, archivePath, objectKey, digest);
+        await updateOffsiteStatus(id, "uploaded", objectKey);
+      } catch (error) {
+        await updateOffsiteStatus(id, "failed", null, error instanceof Error ? error.message : "Off-site upload failed.");
+        logger.error("Encrypted backup was verified locally but its off-site copy failed", {
+          backupId: id,
+          reason: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+    }
+    await pruneDatabaseBackups(config);
     return await getBackup(id);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown backup failure.";

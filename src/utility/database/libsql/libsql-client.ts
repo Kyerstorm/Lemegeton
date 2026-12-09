@@ -19,6 +19,8 @@ interface NativeStorage {
   queryTransaction(id: string, sql: string, params: string): Promise<string>;
   commitTransaction(id: string): Promise<void>;
   rollbackTransaction(id: string): Promise<void>;
+  encryptData(plaintext: string, context: string): string;
+  decryptData(envelope: string, context: string): string;
 }
 
 const require = createRequire(resolve(process.cwd(), "package.json"));
@@ -155,3 +157,15 @@ export async function applyLibSqlSchemaStatement(
 }
 
 export const libSqlNative = native;
+
+/** Encrypts sensitive persisted text with an authenticated, context-bound envelope. */
+export function encryptLibSqlValue(plaintext: string, context: string): string {
+  if (!context.trim() || context.length > 256) throw new Error("A stable database encryption context is required.");
+  return native.encryptData(plaintext, context);
+}
+
+/** Decrypts a context-bound value; missing/rotated keys and authentication failures are fatal. */
+export function decryptLibSqlValue(envelope: string, context: string): string {
+  if (!context.trim() || context.length > 256) throw new Error("A stable database encryption context is required.");
+  return native.decryptData(envelope, context);
+}

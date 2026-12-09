@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1040" role="img" aria-labelledby="title desc">
-  <title id="title">Lemegeton database and cache architecture</title>
-  <desc id="desc">The Discord bot and Rust dashboard use one Rust cache manager with Moka process memory and optional shared Redis RESP3. The bot can additionally open a bounded local redb disk cache; the dashboard does not open this L3 tier. Authoritative records remain in libSQL, binary media objects remain in RocksDB, and cache entries are disposable.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1280" role="img" aria-labelledby="title desc">
+  <title id="title">Lemegeton v3 database security and reliability architecture</title>
+  <desc id="desc">The TypeScript Discord bot and Next.js dashboard use a Rust Axum authorization boundary and a private TypeScript bot bridge. Both services use one authoritative libSQL database; the bot stores private binary objects in RocksDB and uses disposable Moka, Redis and redb cache tiers. libSQL owns versioned migrations, guild-scoped FTS5 indexes, an event outbox and encrypted dashboard session data. Scheduled backups package a libSQL snapshot, RocksDB checkpoint and manifest, encrypt the bundle with ChaCha20-Poly1305, verify restore components and optionally upload to an operator-managed HTTPS endpoint.</desc>
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#9aa5a2"/>
     </marker>
-    <marker id="accent-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="accent-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#e98562"/>
     </marker>
     <style>
@@ -22,96 +22,98 @@
       .panel-soft { fill: #0e1413; stroke: #2a3431; stroke-width: 1; }
       .panel-accent { fill: #1b1715; stroke: #b66a4e; stroke-width: 1.5; }
       .eyebrow { font-size: 12px; font-weight: 650; }
-      .heading { font-size: 24px; font-weight: 600; }
+      .heading { font-size: 23px; font-weight: 600; }
       .body { font-size: 15px; }
       .small { font-size: 13px; }
     </style>
   </defs>
 
-  <rect width="1440" height="1040" fill="#090d0c"/>
+  <rect width="1440" height="1280" fill="#090d0c"/>
   <path d="M72 44H1368" class="rule"/>
   <text x="72" y="76" class="mono muted eyebrow">LEMEGETON V3 / DATABASE SYSTEM</text>
-  <text x="72" y="132" font-size="38" font-weight="620" letter-spacing="-1.1">Cache is derived. Storage is truth.</text>
-  <text x="72" y="164" class="muted body">One cache engine across runtimes. Two durable stores with separate ownership.</text>
-  <text x="1368" y="76" text-anchor="end" class="mono muted small">ARCHITECTURE / 01</text>
+  <text x="72" y="132" font-size="38" font-weight="620" letter-spacing="-1.1">Security around one source of truth.</text>
+  <text x="72" y="164" class="muted body">Guild-scoped application data, authenticated secret storage, durable events and verified recovery.</text>
+  <text x="1368" y="76" text-anchor="end" class="mono muted small">ARCHITECTURE / 02</text>
 
   <g aria-label="Application runtimes">
-    <rect x="72" y="212" width="616" height="108" rx="8" class="panel"/>
-    <text x="100" y="244" class="mono muted eyebrow">RUNTIME / 01</text>
-    <text x="100" y="280" font-size="22" font-weight="600">Discord bot</text>
-    <text x="100" y="302" class="muted small">TypeScript · Discord.js · N-API bridge</text>
+    <rect x="72" y="208" width="616" height="112" rx="8" class="panel"/>
+    <text x="100" y="240" class="mono muted eyebrow">APPLICATION / 01</text>
+    <text x="100" y="276" class="heading">Discord bot</text>
+    <text x="100" y="301" class="muted small">TypeScript · Discord.js · domain services · native storage facade</text>
 
-    <rect x="752" y="212" width="616" height="108" rx="8" class="panel"/>
-    <text x="780" y="244" class="mono muted eyebrow">RUNTIME / 02</text>
-    <text x="780" y="280" font-size="22" font-weight="600">Dashboard</text>
-    <text x="780" y="302" class="muted small">Rust · Tokio · Axum · direct crate integration</text>
+    <rect x="752" y="208" width="616" height="112" rx="8" class="panel"/>
+    <text x="780" y="240" class="mono muted eyebrow">APPLICATION / 02</text>
+    <text x="780" y="276" class="heading">Web dashboard</text>
+    <text x="780" y="301" class="muted small">Next.js · React · browser session · CSRF-protected requests</text>
   </g>
 
-  <path d="M380 320V356H524" class="connector"/>
-  <path d="M1060 320V356H916" class="connector"/>
+  <path d="M380 320V360H380V392" class="connector"/>
+  <path d="M1060 320V360H1060V392" class="connector"/>
 
-  <g aria-label="Unified cache manager">
-    <rect x="72" y="356" width="1296" height="124" rx="8" class="panel-accent"/>
-    <text x="104" y="390" class="mono accent eyebrow">CACHE ORCHESTRATION / RUST</text>
-    <text x="104" y="428" class="heading">CacheManager</text>
-    <text x="104" y="454" class="muted small">Lookup · promotion · TTL · namespace invalidation · atomic windows · diagnostics</text>
-    <path d="M700 380V456" stroke="#704a3d" stroke-width="1"/>
-    <text x="740" y="408" class="mono muted eyebrow">BOT BINDING</text>
-    <text x="740" y="434" class="body">N-API facade</text>
-    <text x="1020" y="408" class="mono muted eyebrow">DASHBOARD BINDING</text>
-    <text x="1020" y="434" class="body">Rust crate</text>
+  <g aria-label="Security and service boundaries">
+    <rect x="72" y="392" width="616" height="154" rx="8" class="panel"/>
+    <text x="100" y="424" class="mono accent eyebrow">BOT TRUST BOUNDARY</text>
+    <text x="100" y="462" class="heading">Private TypeScript bridge</text>
+    <text x="100" y="490" class="soft body">Live Discord guild resolution · actor re-checks</text>
+    <text x="100" y="516" class="muted small">Retention gate · outbox handlers · workers · provider access</text>
+
+    <rect x="752" y="392" width="616" height="154" rx="8" class="panel-accent"/>
+    <text x="780" y="424" class="mono accent eyebrow">BROWSER SECURITY BOUNDARY</text>
+    <text x="780" y="462" class="heading">Rust / Axum API</text>
+    <text x="780" y="490" class="soft body">Discord OAuth + PKCE · encrypted sessions · CSRF</text>
+    <text x="780" y="516" class="muted small">Current guild authority · rate limits · private bridge proxy</text>
   </g>
 
-  <path d="M304 480V520" class="accent-connector"/>
-  <path d="M720 480V520" class="accent-connector"/>
-  <path d="M1136 480V520" class="accent-connector"/>
+  <path d="M1060 546V578H720V610" class="accent-connector"/>
+  <path d="M380 546V578H720" class="connector"/>
+  <text x="720" y="594" text-anchor="middle" class="mono muted small">AUTHORISED OPERATIONS / SHARED LIBSQL</text>
 
-  <g aria-label="Cache tiers">
-    <rect x="72" y="520" width="384" height="160" rx="8" class="panel-soft"/>
-    <text x="100" y="552" class="mono accent eyebrow">L1 / PROCESS LOCAL</text>
-    <text x="100" y="588" class="heading">Moka</text>
-    <text x="100" y="616" class="soft body">Weighted in-memory entries</text>
-    <text x="100" y="644" class="muted small">Capacity: CACHE_L1_MAX_BYTES</text>
-    <text x="100" y="664" class="muted small">Fast path · automatic eviction</text>
+  <g aria-label="Authoritative storage">
+    <rect x="72" y="610" width="1296" height="270" rx="8" class="panel-accent"/>
+    <text x="104" y="644" class="mono accent eyebrow">AUTHORITATIVE DATA PLANE</text>
+    <text x="104" y="678" class="heading">One shared libSQL database</text>
+    <text x="104" y="704" class="muted small">Rust storage crate · WAL · parameterised queries · transaction API</text>
 
-    <rect x="528" y="520" width="384" height="160" rx="8" class="panel-soft"/>
-    <text x="556" y="552" class="mono accent eyebrow">L2 / SHARED</text>
-    <text x="556" y="588" class="heading">Redis · RESP3</text>
-    <text x="556" y="616" class="soft body">Cross-process cache tier</text>
-    <text x="556" y="644" class="muted small">Tokio connection manager</text>
-    <text x="556" y="664" class="muted small">Reconnect · Lua atomic counters</text>
+    <rect x="104" y="730" width="548" height="116" rx="6" class="panel-soft"/>
+    <text x="128" y="760" class="mono accent eyebrow">SCHEMA + SEARCH</text>
+    <text x="128" y="790" class="body">Checksummed ordered migrations · FTS5</text>
+    <text x="128" y="818" class="muted small">Archive · Workshop · discussions · media graph</text>
 
-    <rect x="984" y="520" width="384" height="160" rx="8" class="panel-soft"/>
-    <text x="1012" y="552" class="mono accent eyebrow">L3 / OPTIONAL DISK</text>
-    <text x="1012" y="588" class="heading">redb</text>
-    <text x="1012" y="616" class="soft body">Bot-local redb cache file</text>
-    <text x="1012" y="644" class="muted small">Expiry-first eviction · entry + byte ceilings</text>
-    <text x="1012" y="664" class="muted small">Disposable fallback · not RocksDB</text>
+    <rect x="672" y="730" width="300" height="116" rx="6" class="panel-soft"/>
+    <text x="696" y="760" class="mono accent eyebrow">EVENT DELIVERY</text>
+    <text x="696" y="790" class="body">Transactional outbox</text>
+    <text x="696" y="818" class="muted small">Guild ID · leases · retries · dead letters</text>
+
+    <rect x="992" y="730" width="344" height="116" rx="6" class="panel-soft"/>
+    <text x="1016" y="760" class="mono accent eyebrow">SECRET STORAGE</text>
+    <text x="1016" y="790" class="body">ChaCha20-Poly1305 envelopes</text>
+    <text x="1016" y="818" class="muted small">OAuth tokens · PKCE · context-bound key IDs</text>
   </g>
 
-  <path d="M264 680V724H368V760" class="connector dashed"/>
-  <path d="M720 680V724H720V760" class="connector dashed"/>
-  <path d="M1176 680V724H1072V760" class="connector dashed"/>
+  <path d="M380 880V920H380V950" class="connector"/>
+  <path d="M822 880V920H720V950" class="accent-connector"/>
+  <path d="M1164 880V920H1060V950" class="connector dashed"/>
 
-  <text x="72" y="738" class="mono muted eyebrow">AUTHORITATIVE PERSISTENCE / NOT A CACHE TIER</text>
-  <g aria-label="Durable storage">
-    <rect x="72" y="760" width="616" height="132" rx="8" class="panel"/>
-    <text x="104" y="796" class="mono accent eyebrow">STRUCTURED DATA</text>
-    <text x="104" y="834" class="heading">libSQL</text>
-    <text x="104" y="862" class="muted body">Guild state · profiles · policies · metadata · audit records</text>
-    <text x="104" y="882" class="mono muted small">SINGLE AUTHORITATIVE DATABASE</text>
+  <g aria-label="Private object storage and disposable cache tiers">
+    <rect x="72" y="950" width="400" height="148" rx="8" class="panel"/>
+    <text x="100" y="982" class="mono accent eyebrow">PRIVATE BINARY OBJECTS</text>
+    <text x="100" y="1020" class="heading">RocksDB</text>
+    <text x="100" y="1048" class="soft body">Media bytes · chunks · checkpoint</text>
+    <text x="100" y="1074" class="muted small">Metadata and guild authority stay in libSQL</text>
 
-    <rect x="752" y="760" width="616" height="132" rx="8" class="panel"/>
-    <text x="784" y="796" class="mono accent eyebrow">BINARY MEDIA STORAGE</text>
-    <text x="784" y="834" class="heading">RocksDB</text>
-    <text x="784" y="862" class="muted body">Private asset bytes · chunks · object integrity metadata</text>
-    <text x="784" y="882" class="mono muted small">BINARY OBJECT STORE — SEPARATE LIFECYCLE</text>
+    <rect x="520" y="950" width="848" height="148" rx="8" class="panel-soft"/>
+    <text x="548" y="982" class="mono accent eyebrow">DISPOSABLE CACHE / NEVER AUTHORITATIVE</text>
+    <text x="548" y="1020" class="heading">Moka · Redis RESP3 · redb</text>
+    <text x="548" y="1048" class="soft body">L1 process memory · L2 shared cache · optional bot-local L3</text>
+    <text x="548" y="1074" class="muted small">TTL · bounded eviction · diagnostics · rebuildable after restore</text>
   </g>
 
-  <path d="M72 924H1368" class="rule"/>
-  <text x="72" y="956" class="mono accent eyebrow">SECURITY BOUNDARY</text>
-  <text x="72" y="986" class="body">Sessions, consent, moderator membership and permission decisions always use live checks.</text>
-  <text x="1368" y="956" text-anchor="end" class="mono muted eyebrow">RECOVERY</text>
-  <text x="1368" y="986" text-anchor="end" class="muted small">Back up libSQL + RocksDB. Rebuild cache tiers.</text>
-  <text x="72" y="1020" class="mono muted small">READ MISS → AUTHORITATIVE READ → OPTIONAL CACHE POPULATION  /  CACHE DATA MAY BE DROPPED SAFELY</text>
+  <path d="M72 1130H1368" class="rule"/>
+  <text x="72" y="1164" class="mono accent eyebrow">RECOVERY PATH</text>
+  <text x="72" y="1196" class="body">libSQL snapshot + RocksDB checkpoint + manifest → authenticated encrypted bundle</text>
+  <text x="72" y="1222" class="muted small">SHA-256 · isolated component reopen · optional HTTPS off-site copy · three verified local points retained</text>
+  <text x="1368" y="1164" text-anchor="end" class="mono muted eyebrow">KEY LIFECYCLE</text>
+  <text x="1368" y="1196" text-anchor="end" class="muted small">Active key ID + retained previous keys</text>
+  <text x="1368" y="1222" text-anchor="end" class="muted small">Cache is rebuilt; live stores are never overwritten by rehearsal.</text>
+  <text x="72" y="1260" class="mono muted small">EVERY GUILD-OWNED QUERY IS SCOPED / AUTHORISATION IS RE-CHECKED AT THE SERVER BOUNDARY</text>
 </svg>

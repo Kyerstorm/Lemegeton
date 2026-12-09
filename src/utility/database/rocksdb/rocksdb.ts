@@ -185,3 +185,14 @@ export function closeRocksDb(): void {
   instance = undefined;
   activePath = "";
 }
+
+/** Opens a disposable checkpoint with an independent native handle without touching the live store. */
+export async function verifyRocksCheckpoint(path: string): Promise<void> {
+  const target = resolve(path);
+  const details = await lstat(target);
+  if (details.isSymbolicLink() || !details.isDirectory()) {
+    throw new Error("The RocksDB checkpoint must be a real directory.");
+  }
+  const verifier = new native.RocksStore(target);
+  verifier.close();
+}

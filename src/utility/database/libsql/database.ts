@@ -4,14 +4,18 @@ import {
   backupLibSqlDatabase,
   inspectLibSqlDatabase,
   libSqlIntegrityCheck,
+  encryptLibSqlValue,
+  decryptLibSqlValue,
   libSqlQuery,
   libSqlTransaction,
   openLibSql,
   type DatabaseConnection,
 } from "./libsql-client.js";
 import { logger } from "../../../../helpers/runtime/logger.js";
+import { applyDatabaseMigrations } from "./migrations.js";
 
 export type { DatabaseConnection };
+export { encryptLibSqlValue, decryptLibSqlValue };
 export interface DatabaseResult<T> {
   rows: T[];
   rowCount: number;
@@ -1841,15 +1845,52 @@ const schemaStatements = [
   )`
 ];
 
+const securityReliabilityMigration = [
+  "CREATE TABLE IF NOT EXISTS database_event_outbox (\n  id TEXT PRIMARY KEY,\n  guild_id TEXT NOT NULL,\n  event_type TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','delivered','dead')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_attempt_at INTEGER NOT NULL,\n  claimed_until INTEGER,\n  claim_token TEXT,\n  created_at INTEGER NOT NULL,\n  delivered_at INTEGER,\n  last_error TEXT\n)",
+  "CREATE INDEX IF NOT EXISTS database_event_outbox_due_idx ON database_event_outbox (status,next_attempt_at,claimed_until,created_at)",
+  "CREATE INDEX IF NOT EXISTS database_event_outbox_guild_idx ON database_event_outbox (guild_id,created_at DESC)",
+  "CREATE TRIGGER IF NOT EXISTS outbox_guild_feature_insert AFTER INSERT ON guild_feature_settings BEGIN\n  INSERT INTO database_event_outbox (id,guild_id,event_type,payload,next_attempt_at,created_at)\n  VALUES (lower(hex(randomblob(16))),CAST(NEW.guild_id AS TEXT),'dashboard.guild-feature-settings.changed',\n    json_object('guild_id',CAST(NEW.guild_id AS TEXT),'feature_name',NEW.feature_name),CAST(strftime('%s','now') AS INTEGER),CAST(strftime('%s','now') AS INTEGER));\nEND",
+  "CREATE TRIGGER IF NOT EXISTS outbox_guild_feature_update AFTER UPDATE ON guild_feature_settings BEGIN\n  INSERT INTO database_event_outbox (id,guild_id,event_type,payload,next_attempt_at,created_at)\n  VALUES (lower(hex(randomblob(16))),CAST(NEW.guild_id AS TEXT),'dashboard.guild-feature-settings.changed',\n    json_object('guild_id',CAST(NEW.guild_id AS TEXT),'feature_name',NEW.feature_name),CAST(strftime('%s','now') AS INTEGER),CAST(strftime('%s','now') AS INTEGER));\nEND",
+  "CREATE TRIGGER IF NOT EXISTS outbox_archive_settings_insert AFTER INSERT ON guild_archive_settings BEGIN\n  INSERT INTO database_event_outbox (id,guild_id,event_type,payload,next_attempt_at,created_at)\n  VALUES (lower(hex(randomblob(16))),CAST(NEW.guild_id AS TEXT),'dashboard.guild-archive-settings.changed',\n    json_object('guild_id',CAST(NEW.guild_id AS TEXT)),CAST(strftime('%s','now') AS INTEGER),CAST(strftime('%s','now') AS INTEGER));\nEND",
+  "CREATE TRIGGER IF NOT EXISTS outbox_archive_settings_update AFTER UPDATE ON guild_archive_settings BEGIN\n  INSERT INTO database_event_outbox (id,guild_id,event_type,payload,next_attempt_at,created_at)\n  VALUES (lower(hex(randomblob(16))),CAST(NEW.guild_id AS TEXT),'dashboard.guild-archive-settings.changed',\n    json_object('guild_id',CAST(NEW.guild_id AS TEXT)),CAST(strftime('%s','now') AS INTEGER),CAST(strftime('%s','now') AS INTEGER));\nEND",
+  "CREATE VIRTUAL TABLE IF NOT EXISTS database_search_fts USING fts5(\n  document_id UNINDEXED,\n  guild_id UNINDEXED,\n  kind UNINDEXED,\n  title,\n  body,\n  tokenize='unicode61 remove_diacritics 2'\n)",
+  "CREATE TRIGGER IF NOT EXISTS search_archive_insert AFTER INSERT ON community_archive_entries BEGIN\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'archive:'||NEW.id,\n    CASE WHEN NEW.visibility='global' THEN '0' ELSE CAST(NEW.created_guild_id AS TEXT) END,\n    'archive',NEW.title,\n    COALESCE(NEW.content,'')||' '||COALESCE(NEW.source_title,'')||' '||COALESCE(NEW.creator,'')||' '||COALESCE(NEW.tags,'')\n  WHERE NEW.status='approved';\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_archive_update AFTER UPDATE ON community_archive_entries BEGIN\n  DELETE FROM database_search_fts WHERE document_id='archive:'||OLD.id;\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'archive:'||NEW.id,\n    CASE WHEN NEW.visibility='global' THEN '0' ELSE CAST(NEW.created_guild_id AS TEXT) END,\n    'archive',NEW.title,\n    COALESCE(NEW.content,'')||' '||COALESCE(NEW.source_title,'')||' '||COALESCE(NEW.creator,'')||' '||COALESCE(NEW.tags,'')\n  WHERE NEW.status='approved';\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_archive_delete AFTER DELETE ON community_archive_entries BEGIN\n  DELETE FROM database_search_fts WHERE document_id='archive:'||OLD.id;\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_workshop_insert AFTER INSERT ON workshop_projects BEGIN\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'workshop:'||NEW.id,CAST(NEW.guild_id AS TEXT),'workshop',NEW.title,COALESCE(NEW.description,'')\n  WHERE NEW.status IN ('draft','open','paused','completed');\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_workshop_update AFTER UPDATE ON workshop_projects BEGIN\n  DELETE FROM database_search_fts WHERE document_id='workshop:'||OLD.id;\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'workshop:'||NEW.id,CAST(NEW.guild_id AS TEXT),'workshop',NEW.title,COALESCE(NEW.description,'')\n  WHERE NEW.status IN ('draft','open','paused','completed');\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_workshop_delete AFTER DELETE ON workshop_projects BEGIN\n  DELETE FROM database_search_fts WHERE document_id='workshop:'||OLD.id;\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_discussion_insert AFTER INSERT ON community_discussions BEGIN\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'community:'||NEW.id,CAST(NEW.guild_id AS TEXT),'community',NEW.title,\n    COALESCE(NEW.prompt,'')||' '||COALESCE(NEW.media_title,'');\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_discussion_update AFTER UPDATE ON community_discussions BEGIN\n  DELETE FROM database_search_fts WHERE document_id='community:'||OLD.id;\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'community:'||NEW.id,CAST(NEW.guild_id AS TEXT),'community',NEW.title,\n    COALESCE(NEW.prompt,'')||' '||COALESCE(NEW.media_title,'');\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_discussion_delete AFTER DELETE ON community_discussions BEGIN\n  DELETE FROM database_search_fts WHERE document_id='community:'||OLD.id;\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_media_relationship_insert AFTER INSERT ON media_relationship_graph BEGIN\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'media-relationship:'||NEW.id,COALESCE(CAST(NEW.guild_id AS TEXT),'0'),'media',\n    NEW.source_title||' → '||NEW.target_title,\n    COALESCE(NEW.source_category,'')||' '||COALESCE(NEW.target_category,'')||' '||COALESCE(NEW.relationship_type,'')||' '||COALESCE(NEW.evidence,'')\n  WHERE NEW.guild_id IS NOT NULL OR NEW.source_kind='provider';\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_media_relationship_update AFTER UPDATE ON media_relationship_graph BEGIN\n  DELETE FROM database_search_fts WHERE document_id='media-relationship:'||OLD.id;\n  INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\n  SELECT 'media-relationship:'||NEW.id,COALESCE(CAST(NEW.guild_id AS TEXT),'0'),'media',\n    NEW.source_title||' → '||NEW.target_title,\n    COALESCE(NEW.source_category,'')||' '||COALESCE(NEW.target_category,'')||' '||COALESCE(NEW.relationship_type,'')||' '||COALESCE(NEW.evidence,'')\n  WHERE NEW.guild_id IS NOT NULL OR NEW.source_kind='provider';\nEND",
+  "CREATE TRIGGER IF NOT EXISTS search_media_relationship_delete AFTER DELETE ON media_relationship_graph BEGIN\n  DELETE FROM database_search_fts WHERE document_id='media-relationship:'||OLD.id;\nEND",
+  "INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\nSELECT 'archive:'||id,CASE WHEN visibility='global' THEN '0' ELSE CAST(created_guild_id AS TEXT) END,\n  'archive',title,COALESCE(content,'')||' '||COALESCE(source_title,'')||' '||COALESCE(creator,'')||' '||COALESCE(tags,'')\nFROM community_archive_entries WHERE status='approved'",
+  "INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\nSELECT 'workshop:'||id,CAST(guild_id AS TEXT),'workshop',title,COALESCE(description,'')\nFROM workshop_projects WHERE status IN ('draft','open','paused','completed')",
+  "INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\nSELECT 'community:'||id,CAST(guild_id AS TEXT),'community',title,\n  COALESCE(prompt,'')||' '||COALESCE(media_title,'') FROM community_discussions",
+  "INSERT INTO database_search_fts (document_id,guild_id,kind,title,body)\nSELECT 'media-relationship:'||id,COALESCE(CAST(guild_id AS TEXT),'0'),'media',\n  source_title||' → '||target_title,\n  COALESCE(source_category,'')||' '||COALESCE(target_category,'')||' '||COALESCE(relationship_type,'')||' '||COALESCE(evidence,'')\nFROM media_relationship_graph WHERE guild_id IS NOT NULL OR source_kind='provider'",
+  "ALTER TABLE bot_database_backups ADD COLUMN IF NOT EXISTS encryption_key_id TEXT",
+  "ALTER TABLE bot_database_backups ADD COLUMN IF NOT EXISTS offsite_status TEXT NOT NULL DEFAULT 'not_configured' CHECK (offsite_status IN ('not_configured','pending','uploaded','failed'))",
+  "ALTER TABLE bot_database_backups ADD COLUMN IF NOT EXISTS offsite_path TEXT",
+  "ALTER TABLE bot_database_backups ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ",
+  "CREATE INDEX IF NOT EXISTS bot_database_backups_retention_idx ON bot_database_backups (offsite_status,expires_at)"
+];
+
 export async function initDatabase(config: DatabaseConfig): Promise<void> {
   await openLibSql(config.path);
   try {
     await libSqlTransaction(async client => {
       for (const statement of schemaStatements) {
-        if (typeof statement !== "string" || !statement.trim()) continue;
-        await applyLibSqlSchemaStatement(statement, client);
+        if (typeof statement === "string" && statement.trim()) {
+          await applyLibSqlSchemaStatement(statement, client);
+        }
       }
     });
+
+    await applyDatabaseMigrations([
+      { version: 1, name: "database-security-reliability", statements: securityReliabilityMigration },
+    ]);
 
     const identities = await backfillAtlasProviderIdentities();
     if (identities) logger.info("Backfilled provider identities for media relationships", { updated: identities });

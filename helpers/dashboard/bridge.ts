@@ -1,11 +1,16 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { readdir, stat } from "node:fs/promises";
 import { isIP } from "node:net";
 import { ApplicationIntegrationType, InteractionContextType, type Client, type Guild } from "discord.js";
 import type { FeatureCommand } from "../commands/command.js";
 import type { BotConfig } from "../runtime/config.js";
 import { FEATURE_NAMES, getFeatureSettings, isFeatureName, setFeatureEnabled, type FeatureName } from "../runtime/settings.js";
 import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { databaseOutboxStats } from "../runtime/database-outbox.js";
+import { cacheInvalidateNamespace } from "../../src/utility/database/Redis/cache.js";
+import type { DashboardOutboxEvent } from "../runtime/database-outbox.js";
+import { searchDatabaseContent } from "../runtime/database-search.js";
 import { cacheStats } from "../../src/utility/database/Redis/cache.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 
@@ -154,6 +159,25 @@ async function syncGlobalCommands(client: Client, commands: FeatureCommand[]): P
   return registered.size;
 }
 
+export async function processDashboardOutboxEvent(
+  client: Client,
+  commands: FeatureCommand[],
+  event: DashboardOutboxEvent,
+): Promise<void> {
+  if (!isDashboardGuildId(event.guild_id)) throw new Error("The dashboard outbox event has no valid guild scope.");
+  switch (event.event_type) {
+    case "dashboard.guild-feature-settings.changed":
+      await syncGlobalCommands(client, commands);
+      await cacheInvalidateNamespace("guild-feature-settings:" + event.guild_id);
+      return;
+    case "dashboard.guild-archive-settings.changed":
+      await cacheInvalidateNamespace("guild-archive-settings:" + event.guild_id);
+      return;
+    default:
+      throw new Error("No dashboard outbox handler is registered for this event type.");
+  }
+}
+
 async function withGuildLock<T>(guildId: string, operation: () => Promise<T>): Promise<T> {
   const prior = guildLocks.get(guildId) ?? Promise.resolve();
   let release!: () => void;
@@ -169,12 +193,92 @@ async function withGuildLock<T>(guildId: string, operation: () => Promise<T>): P
   }
 }
 
+async function storageFileBytes(path: string): Promise<number> {
+  try {
+    const details = await stat(path);
+    return details.isFile() ? details.size : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function storageDirectorySnapshot(path: string): Promise<{ bytes: number; files: number; complete: boolean }> {
+  const pending = [path];
+  let bytes = 0;
+  let files = 0;
+  while (pending.length && files < 10_000) {
+    const current = pending.pop()!;
+    let entries: Awaited<ReturnType<typeof readdir>>;
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch {
+      return { bytes, files, complete: false };
+    }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const next = current + "/" + entry.name;
+      if (entry.isDirectory()) pending.push(next);
+      else if (entry.isFile()) {
+        try {
+          const details = await stat(next);
+          bytes += details.size;
+          files += 1;
+        } catch {
+          return { bytes, files, complete: false };
+        }
+      }
+      if (files >= 10_000) break;
+    }
+  }
+  return { bytes, files, complete: pending.length === 0 };
+}
+
+async function storageDiagnostics(config: BotConfig): Promise<Record<string, unknown>> {
+  const [pageCount, pageSize, journalMode, databaseBytes, walBytes, rocks, outbox, backup] = await Promise.all([
+    queryOne<{ page_count: number }>("PRAGMA page_count"),
+    queryOne<{ page_size: number }>("PRAGMA page_size"),
+    queryOne<{ journal_mode: string }>("PRAGMA journal_mode"),
+    storageFileBytes(config.database.path),
+    storageFileBytes(config.database.path + "-wal"),
+    storageDirectorySnapshot(config.rocksDbPath),
+    databaseOutboxStats(),
+    queryOne<{
+      status: string; offsite_status: string; rehearsal_status: string; created_at: string;
+    }>(
+      "SELECT status,offsite_status,rehearsal_status,created_at FROM bot_database_backups ORDER BY created_at DESC LIMIT 1",
+    ),
+  ]);
+  return {
+    database: {
+      file_size_bytes: databaseBytes,
+      wal_size_bytes: walBytes,
+      page_count: Number(pageCount?.page_count) || 0,
+      page_size_bytes: Number(pageSize?.page_size) || 0,
+      journal_mode: journalMode?.journal_mode ?? "unknown",
+    },
+    rocksdb: {
+      status: rocks.complete ? "online" : "degraded",
+      storage_bytes: rocks.bytes,
+      file_count: rocks.files,
+      scan_complete: rocks.complete,
+    },
+    outbox,
+    backups: {
+      latest_status: backup?.status ?? "not_created",
+      latest_offsite_status: backup?.offsite_status ?? "not_configured",
+      latest_rehearsal_status: backup?.rehearsal_status ?? "not_run",
+      latest_created_at: backup?.created_at ?? null,
+    },
+  };
+}
+
 export async function collectRuntimeHealth(
   client: Client,
   commands: FeatureCommand[],
   databasePing: () => Promise<void> = async () => {
     await queryOne<{ ready: number }>("SELECT 1 AS ready");
   },
+  config?: BotConfig,
 ): Promise<Record<string, unknown>> {
   const ready = client.isReady();
   if (ready) hasBeenReady = true;
@@ -190,6 +294,11 @@ export async function collectRuntimeHealth(
     // Report dependency state, not driver errors or connection details.
   }
   const cache = await cacheStats();
+  let storage: Record<string, unknown> | null = null;
+  if (config && databaseStatus === "online") {
+    try { storage = await storageDiagnostics(config); }
+    catch { storage = { status: "unavailable" }; }
+  }
   const status = ready
     ? latency !== null && latency >= 500 || databaseStatus === "offline" ? "degraded" : "online"
     : hasBeenReady ? "offline" : "connecting";
@@ -200,7 +309,11 @@ export async function collectRuntimeHealth(
     database: {
       status: databaseStatus,
       latency_ms: databaseLatency,
+      ...(storage && typeof storage.database === "object" ? storage.database as Record<string, unknown> : {}),
     },
+    rocksdb: storage?.rocksdb ?? null,
+    outbox: storage?.outbox ?? null,
+    backups: storage?.backups ?? null,
     cache,
     guild_count: client.guilds.cache.size,
     command_count: commands.length,
@@ -226,10 +339,11 @@ async function overview(
   client: Client,
   commands: FeatureCommand[],
   guild: Guild,
+  config: BotConfig,
 ): Promise<Record<string, unknown>> {
   const settings = await getFeatureSettings(guild.id);
   const rows = dashboardCommandRows(commands, settings);
-  const state = await collectRuntimeHealth(client, commands);
+  const state = await collectRuntimeHealth(client, commands, undefined, config);
   return {
     guild: { id: guild.id, name: guild.name },
     bot: {
@@ -645,7 +759,7 @@ async function handleRequest(
     return;
   }
   if (request.method === "GET" && request.url === "/health") {
-    jsonResponse(response, 200, await collectRuntimeHealth(client, commands));
+    jsonResponse(response, 200, await collectRuntimeHealth(client, commands, undefined, config));
     return;
   }
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -943,7 +1057,7 @@ async function handleRequest(
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }
-    jsonResponse(response, 200, await overview(client, commands, guild));
+    jsonResponse(response, 200, await overview(client, commands, guild, config));
     return;
   }
   match = /^\/guilds\/(\d{17,20})\/command-access$/.exec(url.pathname);
@@ -1017,7 +1131,33 @@ async function handleRequest(
     jsonResponse(response, 200, page);
     return;
   }
-  match = /^\/guilds\/(\d{17,20})\/database$/.exec(url.pathname);
+  match = /^\\/guilds\\/(\\d{17,20})\\/search$/.exec(url.pathname);
+  if (request.method === "GET" && match) {
+    const guild = guildFor(client, match[1]!);
+    if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }
+    if (!await isGuildSetupComplete(guild.id)) {
+      errorResponse(response, 423, "Complete the server data-retention setup before searching its database.");
+      return;
+    }
+    const queryText = url.searchParams.get("q") ?? "";
+    const rawKinds = url.searchParams.get("kinds");
+    const kinds = rawKinds?.split(",").filter(Boolean) as Array<"archive" | "media" | "workshop" | "community"> | undefined;
+    const rawLimit = url.searchParams.get("limit");
+    const limit = rawLimit === null ? 15 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 30) {
+      errorResponse(response, 400, "Search result limit must be between 1 and 30.");
+      return;
+    }
+    try {
+      const results = await searchDatabaseContent({ guildId: guild.id, queryText, kinds, limit });
+      jsonResponse(response, 200, { results, query: queryText, guild_id: guild.id });
+    } catch (error) {
+      errorResponse(response, 400, error instanceof Error ? error.message : "Database search could not be completed.");
+    }
+    return;
+  }
+
+  match = /^\\/guilds\\/(\\d{17,20})\\/database$/.exec(url.pathname);
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }

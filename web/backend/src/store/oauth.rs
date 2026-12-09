@@ -14,6 +14,9 @@ impl DashboardStore {
         let _ = std::hint::black_box(crate::bla_shield::enclave_tarpit_0(shield_seed, 0));
         #[cfg(not(bla_shield))]
         crate::touch_bla_shield(shield_seed);
+        let state_key = DashboardStore::oauth_storage_key(state_token);
+        let encrypted_nonce = self.encode_oauth_field(&state_key, "nonce", &state.browser_nonce)?;
+        let encrypted_verifier = self.encode_oauth_field(&state_key, "verifier", &state.code_verifier)?;
         let transaction = self.database.begin().await?;
         transaction.query(
             "DELETE FROM dashboard_oauth_states WHERE expires_at <= ?1",
@@ -32,10 +35,10 @@ impl DashboardStore {
         transaction.query(
             "INSERT INTO dashboard_oauth_states (state_token,browser_nonce,expires_at,code_verifier) VALUES (?1,?2,?3,?4)",
             vec![
-                text(state_token),
-                text(state.browser_nonce.clone()),
+                text(state_key),
+                text(encrypted_nonce),
                 integer(super::as_sqlite_integer(state.expires_at)),
-                text(state.code_verifier.clone()),
+                text(encrypted_verifier),
             ],
         ).await?;
         transaction.commit().await?;
@@ -48,14 +51,15 @@ impl DashboardStore {
         let _ = std::hint::black_box(crate::bla_shield::enclave_tarpit_0(shield_seed, 0));
         #[cfg(not(bla_shield))]
         crate::touch_bla_shield(shield_seed);
+        let state_key = DashboardStore::oauth_storage_key(state_token);
         let transaction = self.database.begin().await?;
         let saved = transaction.query(
             "SELECT browser_nonce, expires_at, code_verifier FROM dashboard_oauth_states WHERE state_token = ?1",
-            vec![text(state_token)],
+            vec![text(state_key.clone())],
         ).await?;
         transaction.query(
             "DELETE FROM dashboard_oauth_states WHERE state_token = ?1",
-            vec![text(state_token)],
+            vec![text(state_key.clone())],
         ).await?;
         transaction.commit().await?;
         let Some(row) = saved.rows.first() else { return Ok(None); };
@@ -63,8 +67,8 @@ impl DashboardStore {
         if expires_at <= now { return Ok(None); }
         Ok(Some(OAuthState {
             expires_at,
-            browser_nonce: string_field(row, "browser_nonce")?,
-            code_verifier: string_field(row, "code_verifier")?,
+            browser_nonce: self.decode_oauth_field(&state_key, "nonce", &string_field(row, "browser_nonce")?)?,
+            code_verifier: self.decode_oauth_field(&state_key, "verifier", &string_field(row, "code_verifier")?)?,
         }))
     }
 
@@ -75,7 +79,7 @@ impl DashboardStore {
         crate::touch_bla_shield(state_token.len() as u32);
         self.database.query(
             "DELETE FROM dashboard_oauth_states WHERE state_token = ?1",
-            vec![text(state_token)],
+            vec![text(DashboardStore::oauth_storage_key(state_token))],
         ).await?;
         Ok(())
     }
@@ -84,7 +88,7 @@ impl DashboardStore {
     pub async fn has_oauth_state(&self, state_token: &str) -> Result<bool, String> {
         let result = self.database.query(
             "SELECT EXISTS(SELECT 1 FROM dashboard_oauth_states WHERE state_token = ?1) AS present",
-            vec![text(state_token)],
+            vec![text(DashboardStore::oauth_storage_key(state_token))],
         ).await?;
         Ok(result.rows.first().and_then(|row| row.get("present"))
             .and_then(serde_json::Value::as_i64) == Some(1))

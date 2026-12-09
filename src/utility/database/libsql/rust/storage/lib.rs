@@ -3,6 +3,9 @@ use serde_json::{Map, Number, Value as JsonValue};
 use std::{collections::HashMap, path::Path, sync::{Arc, Mutex}};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+mod crypto;
+pub use crypto::StorageCipher;
+
 #[cfg(bla_shield)]
 mod bla_shield;
 

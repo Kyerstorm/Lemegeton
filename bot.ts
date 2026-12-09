@@ -20,6 +20,9 @@ import {handleSocialLinkMessage} from "./src/integrations/social-embed.js";
 import {SteamClient} from "./helpers/integration/steam.js";
 import {closeDatabase,initDatabase} from "./src/utility/database/libsql/database.js";
 import {closeCache,openCache} from "./src/utility/database/Redis/cache.js";
+import {startDatabaseOutboxWorker,type DashboardOutboxWorker} from "./helpers/runtime/database-outbox.js";
+import {startDatabaseBackupScheduler,type DatabaseBackupScheduler} from "./helpers/runtime/database-backup-scheduler.js";
+import {processDashboardOutboxEvent} from "./helpers/dashboard/bridge.js";
 import {claimDueMediaNightResults,dueDailyDeliveries,dueDailySchedules,markDailyDelivery,markMediaNightResultPublished,prepareDailyDelivery,rankingResults,dueReleaseDeliveries,dueReleaseSchedules,markReleaseDelivery,prepareReleaseDelivery,releaseDailyDeliveryClaim,releaseMediaNightResultClaim,releaseReleaseDeliveryClaim,upcomingProviderReleases} from "./helpers/community/community.js";
 import {claimDueReadingReminders,markReadingReminderSent,releaseReadingReminderClaim} from "./helpers/community/community-reading.js";
 import {claimDueMediaAutomationRules,claimDueMediaAutomationDeliveries,createMediaAutomationDiscussion,markMediaAutomationDelivery,queueMediaAutomationRelease,releaseMediaAutomationDeliveryClaim,releaseMediaAutomationRuleClaim} from "./helpers/community/community-automation.js";
@@ -56,6 +59,8 @@ const updateDeferredInteractions=new WeakSet<Interaction>();
 let atlasBridge: Server | undefined;
 let reconciliationTimer: NodeJS.Timeout | undefined;
 let dailyWorkerTimer: NodeJS.Timeout | undefined;
+let databaseOutboxWorker: DashboardOutboxWorker | undefined;
+let databaseBackupScheduler: DatabaseBackupScheduler | undefined;
 async function startAtlasBridge(): Promise<void> {
  const secret=config.dashboardBridgeSecret;
  if(Buffer.byteLength(secret)<32){logger.warn("Knowledge Atlas dashboard bridge disabled; DASHBOARD_BRIDGE_SECRET must contain at least 32 bytes.");return;}
@@ -436,6 +441,10 @@ client.once(Events.ClientReady,ready=>{
  logger.info("Lemegeton TypeScript bot connected",{user:ready.user.tag,commands:commands.map(command=>command.data.name)});
  void reconcileDepartedGuildProfiles(ready.guilds.cache.values());
  startMediaNotificationScheduler(client,config);
+ databaseOutboxWorker ??= startDatabaseOutboxWorker(event => processDashboardOutboxEvent(client,commands,event));
+ databaseOutboxWorker.start();
+ databaseBackupScheduler ??= startDatabaseBackupScheduler(config);
+ databaseBackupScheduler.start();
  startMusicScheduler(client,config);
  startGitHubTracker(client,config);
  for(const guild of ready.guilds.cache.values()){
@@ -838,6 +847,10 @@ async function shutdown(signal:NodeJS.Signals):Promise<void>{
  if(reconciliationTimer){clearInterval(reconciliationTimer);reconciliationTimer=undefined;}
  if(dailyWorkerTimer){clearInterval(dailyWorkerTimer);dailyWorkerTimer=undefined;}
  await dailyWorkerPromise?.catch(error=>logger.error("Daily worker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
+ await databaseOutboxWorker?.stop().catch(error=>logger.error("Database outbox worker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
+ databaseOutboxWorker=undefined;
+ await databaseBackupScheduler?.stop().catch(error=>logger.error("Database backup scheduler shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
+ databaseBackupScheduler=undefined;
  await stopMediaNotificationScheduler();
  await stopMusicScheduler();
  await stopTimeCapsuleWorker();

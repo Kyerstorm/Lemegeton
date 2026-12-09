@@ -1,4 +1,4 @@
-use lemegeton_storage::{json_params, result_to_json, LibSqlStore, LibSqlTransaction};
+use lemegeton_storage::{json_params, result_to_json, LibSqlStore, LibSqlTransaction, StorageCipher};
 use napi::{Error, Result};
 use napi_derive::napi;
 use serde_json::Value as JsonValue;
@@ -109,4 +109,18 @@ pub async fn rollback_transaction(id: String) -> Result<()> {
     let transaction = handle.lock().await.take()
         .ok_or_else(|| Error::from_reason("The database transaction has already completed."))?;
     transaction.rollback().await.map_err(Error::from_reason)
+}
+
+#[napi]
+pub fn encrypt_data(plaintext: String, context: String) -> Result<String> {
+    StorageCipher::from_env()
+        .and_then(|cipher| cipher.encrypt(&context, &plaintext))
+        .map_err(Error::from_reason)
+}
+
+#[napi]
+pub fn decrypt_data(envelope: String, context: String) -> Result<String> {
+    StorageCipher::from_env()
+        .and_then(|cipher| cipher.decrypt(&context, &envelope))
+        .map_err(Error::from_reason)
 }

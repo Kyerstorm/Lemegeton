@@ -90,6 +90,51 @@ export type SystemStatus = {
   command_count?: number | null;
   latency_ms?: number | null;
   guild_count?: number | null;
+  database?: {
+    status?: string;
+    latency_ms?: number | null;
+    file_size_bytes?: number;
+    wal_size_bytes?: number;
+    page_count?: number;
+    page_size_bytes?: number;
+    journal_mode?: string;
+  } | null;
+  rocksdb?: {
+    status?: string;
+    storage_bytes?: number;
+    file_count?: number;
+    scan_complete?: boolean;
+  } | null;
+  outbox?: {
+    pending?: number;
+    processing?: number;
+    delivered?: number;
+    dead?: number;
+    failed_last_hour?: number;
+  } | null;
+  backups?: {
+    latest_status?: string;
+    latest_offsite_status?: string;
+    latest_rehearsal_status?: string;
+    latest_created_at?: string | null;
+  } | null;
+  cache?: {
+    l1_hits?: number;
+    l2_hits?: number;
+    l3_hits?: number;
+    misses?: number;
+    redis_errors?: number;
+    l3_errors?: number;
+    evictions?: number;
+  } | null;
+};
+
+export type DatabaseSearchResult = {
+  document_id: string;
+  kind: "archive" | "media" | "workshop" | "community";
+  title: string;
+  snippet: string;
+  rank: number;
 };
 
 export type Resource = {

@@ -1,4 +1,5 @@
-use lemegeton_storage::LibSqlStore;
+use lemegeton_storage::{LibSqlStore, StorageCipher};
+use sha2::{Digest, Sha256};
 use libsql::Value;
 use serde_json::Value as JsonValue;
 use std::{path::Path, sync::Arc};
@@ -6,6 +7,7 @@ use std::{path::Path, sync::Arc};
 #[derive(Clone)]
 pub struct DashboardStore {
     database: Arc<LibSqlStore>,
+    cipher: StorageCipher,
 }
 
 impl DashboardStore {
@@ -14,6 +16,16 @@ impl DashboardStore {
             return Err("LIBSQL_PATH must be a non-empty local database file path.".to_string());
         }
 
+        let cipher = match StorageCipher::from_env() {
+            Ok(cipher) => cipher,
+            Err(error) => {
+                #[cfg(test)]
+                { let _ = error; StorageCipher::from_single_key("test-only", [42_u8; 32])? }
+                #[cfg(not(test))]
+                { return Err(error); }
+            }
+        };
+        let worker_cipher = cipher.clone();
         let path = path.to_string();
         let legacy_path = legacy_path
             .map(str::trim)
@@ -64,6 +76,12 @@ impl DashboardStore {
                     CREATE TABLE IF NOT EXISTS dashboard_storage_migrations (
                         source_path TEXT PRIMARY KEY,
                         migrated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE IF NOT EXISTS dashboard_schema_migrations (
+                        version INTEGER PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        checksum TEXT NOT NULL,
+                        applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );"
                 ).await?;
 
@@ -78,9 +96,28 @@ impl DashboardStore {
                     ).await?;
                 }
 
+                let baseline = database.query(
+                    "SELECT checksum FROM dashboard_schema_migrations WHERE version = 1",
+                    Vec::new(),
+                ).await?;
+                if let Some(row) = baseline.rows.first() {
+                    if row.get("checksum").and_then(JsonValue::as_str) != Some("dashboard-schema-v1") {
+                        return Err("The dashboard schema migration checksum does not match this release.".to_string());
+                    }
+                } else {
+                    let transaction = database.begin().await?;
+                    transaction.query(
+                        "INSERT INTO dashboard_schema_migrations (version,name,checksum) VALUES (1,'shared-libsql-baseline','dashboard-schema-v1')",
+                        Vec::new(),
+                    ).await?;
+                    transaction.commit().await?;
+                }
+
                 if let Some(old_path) = legacy_path.filter(|candidate| Path::new(candidate).is_file()) {
                     migrate_legacy_database(&database, &old_path).await?;
                 }
+
+                migrate_dashboard_secrets(&database, &worker_cipher).await?;
 
                 let integrity = database.integrity_check().await?;
                 if integrity != "ok" {
@@ -92,7 +129,7 @@ impl DashboardStore {
         .join()
         .map_err(|_| "The dashboard libSQL initialization worker panicked.".to_string())??;
 
-        Ok(Self { database: Arc::new(database) })
+        Ok(Self { database: Arc::new(database), cipher })
     }
 
     pub async fn health(&self) -> Result<(), String> {
@@ -117,7 +154,6 @@ async fn migrate_legacy_database(database: &LibSqlStore, legacy_path: &str) -> R
     let legacy = LibSqlStore::open(legacy_path).await?;
     let tables = [
         ("dashboard_sessions", "session_id,payload,expires_at,access_expires_at,refresh_lease_until"),
-        ("dashboard_oauth_states", "state_token,browser_nonce,expires_at"),
         ("dashboard_rate_events", "scope,subject,occurred_at"),
         ("dashboard_cookie_consents", "consent_id,remember_server,consent_version,decided_at,expires_at"),
     ];
@@ -145,6 +181,31 @@ async fn migrate_legacy_database(database: &LibSqlStore, legacy_path: &str) -> R
             transaction.query(&insert, parameters).await?;
         }
     }
+    let oauth_exists = legacy.query(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dashboard_oauth_states'",
+        Vec::new(),
+    ).await?;
+    if !oauth_exists.rows.is_empty() {
+        let columns = legacy.query("PRAGMA table_info(dashboard_oauth_states)", Vec::new()).await?;
+        let has_verifier = columns.rows.iter().any(|row| row.get("name").and_then(JsonValue::as_str) == Some("code_verifier"));
+        let select = if has_verifier {
+            "SELECT state_token,browser_nonce,expires_at,code_verifier FROM dashboard_oauth_states"
+        } else {
+            "SELECT state_token,browser_nonce,expires_at,'' AS code_verifier FROM dashboard_oauth_states"
+        };
+        let rows = legacy.query(select, Vec::new()).await?;
+        for row in rows.rows {
+            transaction.query(
+                "INSERT OR IGNORE INTO dashboard_oauth_states (state_token,browser_nonce,expires_at,code_verifier) VALUES (?1,?2,?3,?4)",
+                vec![
+                    json_to_value(row.get("state_token").unwrap_or(&JsonValue::Null)),
+                    json_to_value(row.get("browser_nonce").unwrap_or(&JsonValue::Null)),
+                    json_to_value(row.get("expires_at").unwrap_or(&JsonValue::Null)),
+                    json_to_value(row.get("code_verifier").unwrap_or(&JsonValue::Null)),
+                ],
+            ).await?;
+        }
+    }
     transaction.query(
         "INSERT OR IGNORE INTO dashboard_storage_migrations (source_path) VALUES (?1)",
         vec![Value::Text(legacy_path.to_string())],
@@ -164,6 +225,145 @@ fn json_to_value(value: &JsonValue) -> Value {
             Value::Text(serde_json::to_string(value).unwrap_or_default())
         }
     }
+}
+
+
+pub(super) fn session_storage_key(session_id: &str) -> String {
+    format!("h1:{}", digest_hex(session_id))
+}
+
+fn oauth_storage_key(state_token: &str) -> String {
+    format!("h1:{}", digest_hex(state_token))
+}
+
+fn digest_hex(value: &str) -> String {
+    Sha256::digest(value.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+impl DashboardStore {
+    pub(super) fn encode_session(&self, session_id: &str, session: &crate::state::Session) -> Result<String, String> {
+        let payload = serde_json::to_string(session).map_err(|_| "Could not encode dashboard session.".to_string())?;
+        self.cipher.encrypt(&format!("dashboard-session:{session_id}"), &payload)
+    }
+
+    pub(super) fn decode_session(&self, session_id: &str, payload: &str) -> Result<crate::state::Session, String> {
+        let plaintext = if payload.starts_with("v1.") {
+            self.cipher.decrypt(&format!("dashboard-session:{session_id}"), payload)?
+        } else {
+            payload.to_string()
+        };
+        serde_json::from_str(&plaintext).map_err(|_| "Stored dashboard session is invalid.".to_string())
+    }
+
+    pub(super) fn encode_oauth_field(&self, state_key: &str, field: &str, value: &str) -> Result<String, String> {
+        self.cipher.encrypt(&format!("dashboard-oauth:{state_key}:{field}"), value)
+    }
+
+    pub(super) fn decode_oauth_field(&self, state_key: &str, field: &str, value: &str) -> Result<String, String> {
+        if value.starts_with("v1.") {
+            self.cipher.decrypt(&format!("dashboard-oauth:{state_key}:{field}"), value)
+        } else {
+            Ok(value.to_string())
+        }
+    }
+
+    pub(super) fn oauth_storage_key(state_token: &str) -> String {
+        oauth_storage_key(state_token)
+    }
+}
+
+async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCipher) -> Result<(), String> {
+    let migration = database.query(
+        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 2",
+        Vec::new(),
+    ).await?;
+    if migration.rows.first().and_then(|row| row.get("checksum")).and_then(JsonValue::as_str)
+        == Some("dashboard-secret-envelope-v2") {
+        return Ok(());
+    }
+
+    let transaction = database.begin().await?;
+    let sessions = transaction.query(
+        "SELECT session_id,payload,expires_at,access_expires_at,refresh_lease_until FROM dashboard_sessions",
+        Vec::new(),
+    ).await?;
+    for row in sessions.rows {
+        let raw_id = string_field(&row, "session_id")?;
+        let key = if raw_id.starts_with("h1:") { raw_id.clone() } else { session_storage_key(&raw_id) };
+        let old_payload = string_field(&row, "payload")?;
+        let plaintext = if old_payload.starts_with("v1.") {
+            let old_key = if raw_id.starts_with("h1:") { raw_id.as_str() } else { key.as_str() };
+            cipher.decrypt(&format!("dashboard-session:{old_key}"), &old_payload)?
+        } else {
+            old_payload
+        };
+        let mut session: crate::state::Session = serde_json::from_str(&plaintext)
+            .map_err(|_| "A legacy dashboard session could not be decoded; restore the configured encryption key or a verified backup.".to_string())?;
+        session.expires_at = integer_field(&row, "expires_at")?.max(0) as u64;
+        session.access_expires_at = integer_field(&row, "access_expires_at")?.max(0) as u64;
+        let encoded_payload = serde_json::to_string(&session).map_err(|_| "Could not encode dashboard session.".to_string())?;
+        let encrypted = cipher.encrypt(&format!("dashboard-session:{key}"), &encoded_payload)?;
+        let lease = row.get("refresh_lease_until").cloned().unwrap_or(JsonValue::Null);
+        transaction.query(
+            "INSERT OR REPLACE INTO dashboard_sessions (session_id,payload,expires_at,access_expires_at,refresh_lease_until) VALUES (?1,?2,?3,?4,?5)",
+            vec![
+                text(key.clone()),
+                text(encrypted),
+                integer(integer_field(&row, "expires_at")?),
+                integer(integer_field(&row, "access_expires_at")?),
+                json_to_value(&lease),
+            ],
+        ).await?;
+        if raw_id != key {
+            transaction.query("DELETE FROM dashboard_sessions WHERE session_id = ?1", vec![text(raw_id)]).await?;
+        }
+    }
+
+    let oauth_rows = transaction.query(
+        "SELECT state_token,browser_nonce,expires_at,code_verifier FROM dashboard_oauth_states",
+        Vec::new(),
+    ).await?;
+    for row in oauth_rows.rows {
+        let raw_state = string_field(&row, "state_token")?;
+        let state_key = if raw_state.starts_with("h1:") { raw_state.clone() } else { oauth_storage_key(&raw_state) };
+        let nonce = string_field(&row, "browser_nonce")?;
+        let verifier = string_field(&row, "code_verifier")?;
+        let plain_nonce = if nonce.starts_with("v1.") {
+            cipher.decrypt(&format!("dashboard-oauth:{raw_state}:nonce"), &nonce)?
+        } else { nonce };
+        let plain_verifier = if verifier.starts_with("v1.") {
+            cipher.decrypt(&format!("dashboard-oauth:{raw_state}:verifier"), &verifier)?
+        } else { verifier };
+        let encrypted_nonce = cipher.encrypt(&format!("dashboard-oauth:{state_key}:nonce"), &plain_nonce)?;
+        let encrypted_verifier = cipher.encrypt(&format!("dashboard-oauth:{state_key}:verifier"), &plain_verifier)?;
+        transaction.query(
+            "INSERT OR REPLACE INTO dashboard_oauth_states (state_token,browser_nonce,expires_at,code_verifier) VALUES (?1,?2,?3,?4)",
+            vec![text(state_key.clone()), text(encrypted_nonce), integer(integer_field(&row, "expires_at")?), text(encrypted_verifier)],
+        ).await?;
+        if raw_state != state_key {
+            transaction.query("DELETE FROM dashboard_oauth_states WHERE state_token = ?1", vec![text(raw_state)]).await?;
+        }
+    }
+
+    let rate_events = transaction.query(
+        "SELECT rowid,subject FROM dashboard_rate_events WHERE scope = 'write' AND subject NOT LIKE 'h1:%'",
+        Vec::new(),
+    ).await?;
+    for row in rate_events.rows {
+        let rowid = integer_field(&row, "rowid")?;
+        let subject = string_field(&row, "subject")?;
+        transaction.query(
+            "UPDATE dashboard_rate_events SET subject = ?1 WHERE rowid = ?2",
+            vec![text(session_storage_key(&subject)), integer(rowid)],
+        ).await?;
+    }
+
+    transaction.query(
+        "INSERT INTO dashboard_schema_migrations (version,name,checksum) VALUES (2,'authenticated-oauth-session-encryption','dashboard-secret-envelope-v2')",
+        Vec::new(),
+    ).await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 pub(super) fn as_sqlite_integer(value: u64) -> i64 {

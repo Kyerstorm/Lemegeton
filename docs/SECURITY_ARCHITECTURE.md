@@ -1,6 +1,6 @@
 # Lemegeton v3 — Security Architecture
 
-**Version:** 1.0 · **Reviewed against:** \`lemegeton-v3\` at \`d49e820099022300ca26557a42411b8562038a09\` (pre-hardening audit) · **Date:** 30 November 2026
+**Version:** 1.1 · **Reviewed against:** Database Security & Reliability expansion on `lemegeton-v3` · **Date:** 9 December 2026
 
 <p align="center">
   <img src="../assets/security-architecture.svg" alt="Security architecture showing public Discord and browser ingress, server-side enforcement, private bridges, isolated workers, libSQL, RocksDB and backups." width="100%">
@@ -190,9 +190,29 @@ The application resolves the caller's authority from libSQL metadata before retr
 
 The first-run guild retention decision is an explicit policy gate. Unset/invalid choice is not consent to delete. Confirmed guild departure drives the selected delete/retain path. Data deletion must preserve the retention policy needed for retries and rejoin behaviour. Asset cleanup can be asynchronous, but pending work must be observable and retried safely.
 
-### 5.4 Backups
+### 5.4 Encrypted backups and recovery
 
-A backup is a security-sensitive copy of the complete data plane. It must coordinate a consistent libSQL snapshot with a RocksDB checkpoint, create a manifest with component sizes and digests, encrypt the archive, restrict access and verify restoration in an isolated environment. Never validate a backup by overwriting the live database or object store.
+Backups contain a consistent libSQL snapshot, a RocksDB checkpoint and a versioned manifest describing component sizes and the RocksDB file count. The complete archive is streamed through ChaCha20-Poly1305 authenticated encryption. Its header records a format marker, key ID and random nonce; the authentication tag covers the header and encrypted stream. A SHA-256 digest and byte size for the encrypted bundle are stored in the shared database.
+
+The configured HTTPS off-site endpoint receives only the encrypted artifact. Its PUT contract includes a bearer token, encrypted content type and SHA-256 header; the endpoint must validate the digest before acknowledging the upload. Redirects are rejected. Retention deletes a remote object before deleting its local counterpart and retains at least three verified local recovery points. A pending or failed remote upload is not eligible for pruning.
+
+Rehearsal decrypts into a temporary directory, validates the manifest against the extracted components, opens the extracted libSQL database for integrity inspection and opens the RocksDB checkpoint through a separate native handle. It never replaces a live store. This is a component restore rehearsal, not proof of a production cutover or end-to-end Discord operation.
+
+### 5.5 Persisted secret encryption and key lifecycle
+
+The shared Rust storage crate provides a ChaCha20-Poly1305 envelope for sensitive persisted values. Each value receives a fresh 96-bit nonce; associated data binds ciphertext to its record and field context. The versioned envelope includes its key ID, so a value cannot be copied to another session or OAuth field and still decrypt successfully.
+
+The dashboard stores OAuth session payloads (including access/refresh tokens), the browser nonce and the PKCE verifier as authenticated ciphertext. Session IDs and OAuth state tokens are SHA-256 hashed before storage. An ordered dashboard schema migration transactionally upgrades existing plaintext session/OAuth rows and legacy imported rows; it does not delete the source legacy database. A missing previous key or authentication failure stops the dashboard from opening the affected data rather than silently falling back to plaintext.
+
+The TypeScript libSQL facade exposes the same context-bound encryption/decryption primitive for additional sensitive records. Existing Council ballot encryption remains feature-specific. Do not assume that all application columns or the database file are transparently encrypted: only values explicitly passed through the envelope API and the encrypted backup artifact receive this protection.
+
+Both services use DATABASE_ENCRYPTION_KEYS and DATABASE_ENCRYPTION_ACTIVE_KEY_ID. Keep previous 256-bit keys available until all sessions and backups using them have expired or have been re-encrypted. Rotate by adding the new key to the ring, switching the active key ID, allowing session reads to re-envelope live session payloads, and retaining old key material for historical backups. Removing an old key early makes those dependent records/backups unrecoverable.
+
+### 5.6 Transactional events and search isolation
+
+Dashboard-originated guild feature and Archive-setting mutations emit outbox rows through database triggers inside the same libSQL transaction as the change. The bot worker uses expiring claim leases, bounded retries, idempotent handlers and a dead-letter state. Every event retains its guild ID; unsupported events fail closed and remain observable.
+
+FTS5 indexes store an explicit guild scope. Search results are constrained to the authenticated guild plus documents deliberately marked global; the Rust API and private bot bridge both validate guild membership/authority, and the bridge additionally checks the first-run retention gate. FTS snippets are returned as text and rendered by React without HTML interpretation.
 
 ## 6. Browser security policy
 

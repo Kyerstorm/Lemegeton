@@ -1372,7 +1372,7 @@ export default function App() {
         onLoad={() => { void loadLogs(); }}
       /> : null}
       {showSystemPage && page === "integrations" ? <IntegrationsPage selectedPage={selectedPage} integrations={integrations} state={sectionStates.integrations} onLoad={() => { void loadIntegrations(); }} /> : null}
-      {showSystemPage && page === "database" ? <DatabaseStatus selectedPage={selectedPage} resources={resources} state={sectionStates.database} onLoad={() => { void loadDatabase(); }} /> : null}
+      {showSystemPage && page === "database" ? <DatabaseStatus selectedPage={selectedPage} resources={resources} state={sectionStates.database} guildId={guildId} csrf={csrf} onLoad={() => { void loadDatabase(); }} /> : null}
             </DashboardShell>
           )}
         </SessionGuard>

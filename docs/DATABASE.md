@@ -225,34 +225,53 @@ Current implementation limits and invariants:
 
 Do not bypass `rocksdb.ts` to write raw keys from feature code. Do not treat metadata supplied by an uploader as trusted. Validate type, size, digest, key, privacy, guild association, and current authorization before exposing an object. Private objects must not receive public static URLs by default.
 
-## 7. Backups and recovery
+## 7. Versioned migrations and transactional events
 
-The existing Data & Backup Centre creates a compressed `.tar.gz` bundle containing a libSQL snapshot and a RocksDB checkpoint. A `bot_database_backups` metadata record stores the bundle key, size, SHA-256 digest, creator, verification state, and rehearsal result.
+The TypeScript bot owns the application schema through the shared libSQL facade. The ordered migration runner is in **src/utility/database/libsql/migrations.ts** and records version, name, SHA-256 checksum and application time in **database_schema_migrations**.
+
+- Migrations run in one libSQL transaction. A failed statement or checksum mismatch aborts the transaction and leaves the version unapplied.
+- Versions must be positive and unique. An application refuses to proceed when it sees a migration version it does not know, rather than silently downgrading the schema.
+- The existing idempotent baseline schema remains the compatibility path for older installations; the versioned migration adds the security/reliability tables and triggers without deleting existing rows.
+- The Rust dashboard store has its own ordered schema ledger for dashboard-owned tables and applies the authenticated-secret migration transactionally. The shared libSQL file remains the only active database.
+- Recovery is roll-forward: restore a verified backup before deploying a binary that requires a newer schema. There is no destructive automatic down-migration.
+
+### Transactional dashboard outbox
+
+**database_event_outbox** records guild-scoped changes in the same SQLite transaction as the table mutation through triggers on guild feature and Archive settings. Events have claim leases, retry backoff, a bounded attempt count, terminal dead-letter state and a unique event ID. The worker claims batches transactionally and acknowledges only the claim token it owns.
+
+Handlers must be idempotent because a process may stop after applying a side effect but before acknowledging the event. An expired processing lease is reclaimed after restart. Each event retains its **guild_id**; handlers validate it before acting. The diagnostics bridge reports pending, processing, delivered, dead-letter and recent failure counts. Unsupported event types are retried and eventually dead-lettered rather than silently discarded.
+
+### Guild-scoped full-text search
+
+SQLite FTS5 indexes approved Archive entries, guild-owned Workshop projects, guild discussions and provider-sourced or guild-owned media relationships. Triggers keep the index aligned with inserts, updates and deletes. Each document records a guild scope; explicitly global Archive/provider records use the reserved global scope. Queries always constrain results to the authenticated guild plus those explicitly global records, and filter by an allowlist of categories. Search results are plain text snippets rendered by React, not HTML.
+
+The Rust dashboard API verifies the signed-in member's current guild authority before forwarding the query to the private bot bridge. The bridge independently resolves the live guild, enforces the first-run retention gate and applies the same guild predicate. Do not query the FTS table directly from feature code or treat a document ID as an authorization token.
+
+## 8. Backups and recovery
+
+The Data & Backup Centre and scheduled worker create an encrypted .tar.gz.enc bundle containing a consistent libSQL snapshot, a RocksDB checkpoint and a versioned manifest.json. The manifest records the libSQL file size and the RocksDB checkpoint's file count and total size. The encrypted archive uses streaming ChaCha20-Poly1305 authenticated encryption; its header records the format and key ID. The database row stores the encrypted bundle's size and SHA-256 digest.
 
 The optional redb cache is intentionally excluded: it contains disposable derived values and is rebuilt from libSQL and provider reads after recovery.
 
-Verification covers:
+Verification and restore rehearsal:
+- checks the encrypted bundle's file type, size and SHA-256 digest;
+- authenticates and decrypts the entire stream with the referenced key;
+- validates the archive entry paths and requires the manifest, libSQL snapshot and RocksDB checkpoint;
+- compares the manifest's component sizes/file count with the extracted components;
+- opens the extracted libSQL database and runs its integrity/table inspection;
+- opens the extracted RocksDB checkpoint through a separate native handle, without replacing the live store.
 
-- bundle existence, size, and SHA-256 digest;
-- the bundled libSQL integrity result;
-- required RocksDB checkpoint manifest files;
-- safe extraction and a repeated component integrity check during rehearsal.
+The rehearsal uses a disposable temporary directory and never overwrites the active stores. It verifies both storage engines can reopen and pass their component checks; it is not a production cutover or a complete Discord interaction test.
 
-A rehearsal extracts into a temporary directory. It does **not** replace the active stores and is not a production restore or cutover test. Failed snapshot, packaging, verification, extraction, or cleanup operations are recorded. Older backups are not automatically deleted.
+**BACKUP_INTERVAL_HOURS** controls the scheduled cadence (default 24 hours) and **BACKUP_RETENTION_DAYS** controls expiry (default 30 days). At least three verified local recovery points are retained. Expired backups with an uploaded off-site copy are removed remotely first; expired local-only copies may be pruned only while more than three verified local backups remain. Pending/failed off-site copies are not pruned.
 
-### Operator recovery boundary
+Off-site storage is optional and operator-provided through **BACKUP_OFFSITE_URL** and **BACKUP_OFFSITE_TOKEN**. The configured HTTPS endpoint receives a streaming PUT at the bundle object key with a bearer token, encrypted content type and SHA-256 header; DELETE is used only after retention expiry. A 2xx PUT is recorded as uploaded, so the endpoint must validate the supplied digest before acknowledging the write. Keep the token and all active/previous encryption keys outside source control.
 
-1. Stop the bot and dashboard processes that can write to the stores.
-2. Preserve the active data directory and the original backup bundle.
-3. Extract the bundle to a separate, restricted path.
-4. Verify the libSQL database and RocksDB checkpoint independently.
-5. Follow the owner-approved restore procedure; never extract over a live data directory.
-6. Start the application against the restored path and verify core interactions, guild isolation, archive access, and scheduled work before retiring the preserved copy.
-7. Keep a separate off-host copy until recovery has been validated.
+For recovery, stop both writers, preserve the current data directory, decrypt/extract to a separate restricted path, verify the manifest and both stores, and follow an owner-approved restore procedure. Never extract over a live data directory. Keep an off-host copy until the restored application has been checked.
 
 For deployment details, see [Data backups](DATA_BACKUPS.md) and [Security architecture](SECURITY_ARCHITECTURE.md).
 
-## 8. Database change checklist
+## 9. Database change checklist
 
 - [ ] The actual tables, callers, schema statements, tests, and current deployment paths were inspected.
 - [ ] The canonical libSQL module remains the only bot database entry point.
@@ -264,9 +283,13 @@ For deployment details, see [Data backups](DATA_BACKUPS.md) and [Security archit
 - [ ] Discord IDs remain string-safe at TypeScript boundaries.
 - [ ] Guild-owned rows are constrained by guild identity through reads, mutations, cleanup, and async jobs.
 - [ ] New uniqueness rules and indexes match real query patterns without breaking existing rows.
-- [ ] Initialization is safe for existing databases and repeated startup.
+- [ ] Migrations are ordered, checksummed, transactional and safe for existing installations.
+- [ ] Dashboard writes that need worker effects enqueue a guild-scoped outbox event in the same transaction.
+- [ ] Search indexes contain only allowed guild/global records, and every search query enforces guild scope.
 - [ ] Transaction boundaries cover related writes without wrapping network or user waits.
 - [ ] Object writes are bounded, chunked, validated, and cleaned up on failure.
 - [ ] Metadata deletion and RocksDB object cleanup cannot silently diverge.
-- [ ] Focused translator, schema, integration, and backup tests ran where applicable.
+- [ ] Backup keys are configured and previous keys remain available until dependent backups expire.
+- [ ] Backup verification checks the encrypted archive, manifest, libSQL and a separately opened RocksDB checkpoint.
+- [ ] Focused translator, schema, multi-guild, outbox, search, encryption and backup tests ran where applicable.
 - [ ] Backup and restore limitations are documented honestly.

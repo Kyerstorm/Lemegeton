@@ -6,6 +6,8 @@ function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
     DISCORD_TOKEN: "test-discord-token",
     BOT_ID: "123456789012345678",
+    DATABASE_ENCRYPTION_KEYS: "primary:" + "ab".repeat(32),
+    DATABASE_ENCRYPTION_ACTIVE_KEY_ID: "primary",
     ...overrides,
   };
 }
@@ -274,3 +276,23 @@ test("requires explicit access prerequisites for restricted media providers", ()
   );
 });
 
+
+test("requires a valid active database encryption key ring", () => {
+  assert.doesNotThrow(() => loadConfig(environment()));
+  assert.throws(
+    () => loadConfig(environment({ DATABASE_ENCRYPTION_KEYS: "" })),
+    /active database encryption key/,
+  );
+  assert.throws(
+    () => loadConfig(environment({ DATABASE_ENCRYPTION_ACTIVE_KEY_ID: "missing" })),
+    /active database encryption key/,
+  );
+  assert.throws(
+    () => loadConfig(environment({ DATABASE_ENCRYPTION_KEYS: "primary:short" })),
+    /32-byte hexadecimal keys/,
+  );
+  assert.doesNotThrow(() => loadConfig(environment({
+    DATABASE_ENCRYPTION_KEYS: "old:" + "cd".repeat(32) + ",primary:" + "ab".repeat(32),
+    DATABASE_ENCRYPTION_ACTIVE_KEY_ID: "primary",
+  })));
+});

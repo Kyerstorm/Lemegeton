@@ -112,6 +112,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/guilds/{guild_id}/reset", post(api::reset_guild))
         .route("/api/guilds/{guild_id}/audit", get(api::audit))
         .route("/api/guilds/{guild_id}/database", get(api::database))
+        .route("/api/guilds/{guild_id}/search", get(api::database_search))
         .route("/api/guilds/{guild_id}/atlas", get(api::atlas))
         .route("/_next/{*path}", get(ui::next_asset))
         .route("/brand/{*path}", get(ui::brand_asset))

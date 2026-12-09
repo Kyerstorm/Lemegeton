@@ -1,10 +1,12 @@
+import { validateBackupEncryptionConfig } from "./backup-encryption.js";
+
 export interface DatabaseConfig {
  path: string;
  primaryGuildId: string | null;
 }
 export interface BotConfig {
  discordToken:string; applicationId:string; anilistApiUrl:string; anilistTimeoutMs:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
- database:DatabaseConfig; rocksDbPath:string; cacheRedisUrl:string|null; cacheL3Path:string|null; cacheL1MaxBytes:number; cacheL3MaxEntries:number; cacheL3MaxBytes:number; cacheMaxEntryBytes:number; cacheDefaultTtlSeconds:number; cacheRedisConnectTimeoutMs:number; backupDirectory:string; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
+ database:DatabaseConfig; rocksDbPath:string; cacheRedisUrl:string|null; cacheL3Path:string|null; cacheL1MaxBytes:number; cacheL3MaxEntries:number; cacheL3MaxBytes:number; cacheMaxEntryBytes:number; cacheDefaultTtlSeconds:number; cacheRedisConnectTimeoutMs:number; backupDirectory:string; backupRetentionDays:number; backupIntervalHours:number; backupOffsiteUrl:string|null; backupOffsiteToken:string|null; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
  customRolePickerEnabled:boolean; customRolePickerHost:string; customRolePickerPort:number;
  customRolesReconcileMinutes:number; customRolesMassArchiveThreshold:number; customRolePickerIdleTtl:number; customRolePickerMaxTtl:number; customRolesPublicUrl:string;
  customRolesTrustProxy:boolean; customRoleIconSourceMaxBytes:number; customRolesDebugPreviewEnhancedColors:boolean; customRolesDebugPreviewRoleIcons:boolean;
@@ -33,6 +35,7 @@ function databaseConfig(env:NodeJS.ProcessEnv):DatabaseConfig {
  return {path,primaryGuildId};
 }
 export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
+ validateBackupEncryptionConfig(env);
  const discordToken=required(env,"DISCORD_TOKEN");const applicationId=env.DISCORD_CLIENT_ID?.trim()||env.CLIENT_ID?.trim()||required(env,"BOT_ID");
  const expeditionAnswerSecret=optionalSecret(env,"EXPEDITION_ANSWER_SECRET");
  const casebookSolutionSecret=optionalSecret(env,"CASEBOOK_SOLUTION_SECRET");
@@ -66,6 +69,20 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const cacheDefaultTtlSeconds=positive(env.CACHE_DEFAULT_TTL_SECONDS,300,"CACHE_DEFAULT_TTL_SECONDS");
  const cacheRedisConnectTimeoutMs=positive(env.CACHE_REDIS_CONNECT_TIMEOUT_MS,1500,"CACHE_REDIS_CONNECT_TIMEOUT_MS");
  const backupDirectory=env.BACKUP_DIRECTORY?.trim()||"./data/backups";
+ const backupRetentionDays=positive(env.BACKUP_RETENTION_DAYS,30,"BACKUP_RETENTION_DAYS");
+ const backupIntervalHours=positive(env.BACKUP_INTERVAL_HOURS,24,"BACKUP_INTERVAL_HOURS");
+ const backupOffsiteUrlRaw=env.BACKUP_OFFSITE_URL?.trim()||"";
+ const backupOffsiteToken=optionalSecret(env,"BACKUP_OFFSITE_TOKEN");
+ let backupOffsiteUrl:string|null=null;
+ if(backupOffsiteUrlRaw){
+  let remote:URL;
+  try{remote=new URL(backupOffsiteUrlRaw);}catch{throw new Error("BACKUP_OFFSITE_URL must be a valid HTTPS URL.");}
+  if(remote.protocol!=="https:"||remote.username||remote.password||remote.search||remote.hash)throw new Error("BACKUP_OFFSITE_URL must use HTTPS without embedded credentials, query or fragment.");
+  if(!backupOffsiteToken)throw new Error("BACKUP_OFFSITE_TOKEN is required when BACKUP_OFFSITE_URL is configured.");
+  backupOffsiteUrl=remote.toString().replace(/\/$/,"");
+ }else if(backupOffsiteToken){
+  throw new Error("BACKUP_OFFSITE_TOKEN cannot be configured without BACKUP_OFFSITE_URL.");
+ }
  const dashboardBridgeSecret=env.DASHBOARD_BRIDGE_SECRET?.trim()??"";
  const dashboardBridgeHostRaw=env.DASHBOARD_BRIDGE_HOST?.trim()||"127.0.0.1";
  const dashboardBridgeHost=dashboardBridgeHostRaw==="[::1]"?"::1":dashboardBridgeHostRaw;
@@ -142,7 +159,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const myAnimeListClientId=env.MAL_CLIENT_ID?.trim()||undefined;
  const traktClientId=env.TRAKT_CLIENT_ID?.trim()||undefined;
  const musicPollIntervalMinutes=positive(env.MUSIC_POLL_INTERVAL_MINUTES,10,"MUSIC_POLL_INTERVAL_MINUTES");
- return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,backupDirectory,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
+ return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,backupDirectory,backupRetentionDays,backupIntervalHours,backupOffsiteUrl,backupOffsiteToken,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
  ...(env.TMDB_BEARER_TOKEN?.trim()?{tmdbBearerToken:env.TMDB_BEARER_TOKEN.trim()}:{}),
  ...(env.GOOGLE_BOOKS_API_KEY?.trim()?{googleBooksApiKey:env.GOOGLE_BOOKS_API_KEY.trim()}:{}),
  ...(env.IGDB_CLIENT_ID?.trim()?{igdbClientId:env.IGDB_CLIENT_ID.trim()}:{}),
