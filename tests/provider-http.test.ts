@@ -1,0 +1,235 @@
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { closeCache, openCache } from "../src/utility/database/Redis/cache.js";
+import { fetchProviderResponse, providerCacheOptions } from "../helpers/integration/provider-http.js";
+
+before(async () => {
+  await openCache({ l3Path: null, l1MaxBytes: 2 * 1024 * 1024 });
+});
+
+after(async () => {
+  await closeCache();
+});
+
+test("provider HTTP retries bounded transient responses then returns success", async () => {
+  let calls = 0;
+  const waits: number[] = [];
+  const response = await fetchProviderResponse(async () => {
+    calls += 1;
+    return calls === 1 ? new Response("busy", { status: 503 }) : new Response("ok", { status: 200 });
+  }, "https://provider.example/items", {}, { maxAttempts: 2, sleep: async ms => { waits.push(ms); } });
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(waits, [200]);
+});
+
+test("provider HTTP honors Retry-After and does not retry beyond its bounded wait", async () => {
+  let calls = 0;
+  const waits: number[] = [];
+  const response = await fetchProviderResponse(async () => {
+    calls += 1;
+    return new Response("rate limited", { status: 429, headers: { "Retry-After": "2" } });
+  }, "https://provider.example/items", {}, { maxAttempts: 2, sleep: async ms => { waits.push(ms); } });
+  assert.equal(response.status, 429);
+  assert.equal(calls, 2);
+  assert.deepEqual(waits, [2_000]);
+
+  calls = 0;
+  const delayed = await fetchProviderResponse(async () => {
+    calls += 1;
+    return new Response("rate limited", { status: 429, headers: { "Retry-After": "60" } });
+  }, "https://provider.example/items", {}, { sleep: async ms => { waits.push(ms); } });
+  assert.equal(delayed.status, 429);
+  assert.equal(calls, 1);
+});
+
+test("provider HTTP honors HTTP-date Retry-After values within and beyond the retry budget", async () => {
+  const originalNow = Date.now;
+  const fixedNow = 1_800_000_000_000;
+  Date.now = () => fixedNow;
+  try {
+    let calls = 0;
+    const waits: number[] = [];
+    const retryDate = new Date(fixedNow + 2_000).toUTCString();
+    const response = await fetchProviderResponse(async () => {
+      calls += 1;
+      return calls === 1
+        ? new Response("rate limited", { status: 429, headers: { "Retry-After": retryDate } })
+        : new Response("ok", { status: 200 });
+    }, "https://provider.example/items", {}, {
+      maxAttempts: 2,
+      maxRetryDelayMs: 5_000,
+      sleep: async milliseconds => { waits.push(milliseconds); },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(calls, 2);
+    assert.deepEqual(waits, [2_000]);
+
+    calls = 0;
+    const tooLate = new Date(fixedNow + 60_000).toUTCString();
+    const delayed = await fetchProviderResponse(async () => {
+      calls += 1;
+      return new Response("rate limited", { status: 429, headers: { "Retry-After": tooLate } });
+    }, "https://provider.example/items", {}, {
+      maxAttempts: 2,
+      maxRetryDelayMs: 5_000,
+      sleep: async milliseconds => { waits.push(milliseconds); },
+    });
+    assert.equal(delayed.status, 429);
+    assert.equal(calls, 1);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("provider HTTP does not retry non-idempotent POST requests unless explicitly enabled", async () => {
+  let calls = 0;
+  const fetcher = async () => { calls += 1; return new Response("unavailable", { status: 503 }); };
+  await fetchProviderResponse(fetcher, "https://provider.example/query", { method: "POST" }, { sleep: async () => undefined });
+  assert.equal(calls, 1);
+  await fetchProviderResponse(fetcher, "https://provider.example/query", { method: "POST" }, { retryPost: true, maxAttempts: 2, sleep: async () => undefined });
+  assert.equal(calls, 3);
+});
+
+test("provider HTTP exposes network and timeout errors without retrying", async () => {
+  let calls = 0;
+  await assert.rejects(fetchProviderResponse(async () => {
+    calls += 1;
+    throw new Error("request timed out");
+  }, "https://provider.example/items", {}, { sleep: async () => undefined }), /timed out/);
+  assert.equal(calls, 1);
+});
+
+
+test("provider GET cache reuses only an explicitly keyed public response", async () => {
+  let calls = 0;
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ call: calls }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  const first = await fetchProviderResponse(fetcher, "https://provider.example/catalogue", {}, { cache });
+  const firstPayload = await first.json() as { call: number };
+  const second = await fetchProviderResponse(fetcher, "https://provider.example/catalogue", {}, { cache });
+  const secondPayload = await second.json() as { call: number };
+
+  assert.deepEqual(firstPayload, { call: 1 });
+  assert.deepEqual(secondPayload, { call: 1 });
+  assert.equal(calls, 1);
+});
+
+test("provider POST responses are never read from or written to the GET cache", async () => {
+  let calls = 0;
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => new Response(String(++calls), { status: 200 });
+
+  for (let index = 0; index < 2; index += 1) {
+    const response = await fetchProviderResponse(fetcher, "https://provider.example/query", {
+      method: "POST",
+      body: "public catalogue query",
+    }, { cache, retryPost: true });
+    assert.equal(await response.text(), String(index + 1));
+  }
+  assert.equal(calls, 2);
+});
+
+test("provider cache keys ignore credentials but retain public query parameters", () => {
+  const first = providerCacheOptions(
+    "google-books",
+    "https://www.googleapis.com/books/v1/volumes?q=tolkien&key=secret-one&country=GB",
+    300,
+  );
+  const rotatedKey = providerCacheOptions(
+    "google-books",
+    "https://www.googleapis.com/books/v1/volumes?country=GB&key=secret-two&q=tolkien",
+    300,
+  );
+  const differentRegion = providerCacheOptions(
+    "google-books",
+    "https://www.googleapis.com/books/v1/volumes?q=tolkien&key=secret-one&country=US",
+    300,
+  );
+
+  assert.equal(first.key, rotatedKey.key);
+  assert.notEqual(first.key, differentRegion.key);
+  assert.equal(first.key.includes("secret"), false);
+});
+
+test("provider responses marked private or no-store are not cached", async () => {
+  let calls = 0;
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => new Response(String(++calls), {
+    status: 200,
+    headers: { "cache-control": "private, no-store" },
+  });
+
+  await fetchProviderResponse(fetcher, "https://provider.example/private", {}, { cache });
+  await fetchProviderResponse(fetcher, "https://provider.example/private", {}, { cache });
+  assert.equal(calls, 2);
+});
+
+test("provider responses larger than the cache limit remain usable but are not stored", async () => {
+  let calls = 0;
+  const largePayload = "x".repeat(520 * 1024);
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => {
+    calls += 1;
+    return new Response(largePayload, { status: 200 });
+  };
+
+  for (let index = 0; index < 2; index += 1) {
+    const response = await fetchProviderResponse(fetcher, "https://provider.example/large", {}, { cache });
+    assert.equal((await response.text()).length, largePayload.length);
+  }
+  assert.equal(calls, 2);
+});
+
+
+test("provider responses with Vary or cookie headers are not shared through the cache", async () => {
+  for (const headers of [
+    { vary: "Authorization" },
+    { "set-cookie": "session=private" },
+    { "cache-control": "private=\"set-cookie\"" },
+  ]) {
+    let calls = 0;
+    const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+    const fetcher = async () => new Response(String(++calls), { status: 200, headers });
+    await fetchProviderResponse(fetcher, "https://provider.example/varied", {}, { cache });
+    await fetchProviderResponse(fetcher, "https://provider.example/varied", {}, { cache });
+    assert.equal(calls, 2);
+  }
+});
+
+
+test("provider cache respects upstream max-age instead of extending it", async () => {
+  let calls = 0;
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => new Response(String(++calls), {
+    status: 200,
+    headers: { "cache-control": "public, max-age=1" },
+  });
+
+  await fetchProviderResponse(fetcher, "https://provider.example/short-lived", {}, { cache });
+  await new Promise(resolve => setTimeout(resolve, 1_100));
+  const response = await fetchProviderResponse(fetcher, "https://provider.example/short-lived", {}, { cache });
+  assert.equal(await response.text(), "2");
+  assert.equal(calls, 2);
+});
+
+test("provider cache does not store responses with zero freshness", async () => {
+  let calls = 0;
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => new Response(String(++calls), {
+    status: 200,
+    headers: { "cache-control": "public, max-age=0" },
+  });
+
+  await fetchProviderResponse(fetcher, "https://provider.example/no-freshness", {}, { cache });
+  await fetchProviderResponse(fetcher, "https://provider.example/no-freshness", {}, { cache });
+  assert.equal(calls, 2);
+});

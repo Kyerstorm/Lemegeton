@@ -1,3 +1,3 @@
 [workspace]
-members = ["Web/backend"]
+members = ["src/utility/database/libsql/rust/storage", "src/utility/database/libsql/rust/node-addon", "src/utility/database/Redis", "web/backend", "workers"]
 resolver = "2"

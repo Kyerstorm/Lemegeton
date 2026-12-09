@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1120" viewBox="0 0 1800 1120" role="img" aria-labelledby="title desc">
+  <title id="title">Lemegeton design system map</title>
+  <desc id="desc">Editorial map showing the authority of the DESIGN.md specification, the executable dashboard design tokens, the separate Discord visual system, component consumers, and quality constraints.</desc>
+  <defs>
+    <style>
+      text{font-family:Geist,"DejaVu Sans",Arial,sans-serif;fill:#e8e8e8}
+      .bg{fill:#050505}.panel{fill:#0d0d0d;stroke:#454545;stroke-width:1.2}.sub{fill:#111;stroke:#363636;stroke-width:1}
+      .rule{stroke:#343434;stroke-width:1}.link{fill:none;stroke:#aaa;stroke-width:1.5}
+      .dash{fill:none;stroke:#777;stroke-width:1.2;stroke-dasharray:6 6}
+      .eyebrow{font:12px "Geist Mono","DejaVu Sans Mono",monospace;letter-spacing:2px;fill:#9a9a9a}
+      .title{font-size:38px;font-weight:600;letter-spacing:-1px}.head{font-size:20px;font-weight:600}
+      .body{font-size:15px;fill:#c4c4c4}.small{font-size:12px;fill:#969696}
+      .mono{font:13px "Geist Mono","DejaVu Sans Mono",monospace;fill:#ddd}
+      .tag{fill:#171717;stroke:#555;stroke-width:1}.tagtext{font:11px "Geist Mono","DejaVu Sans Mono",monospace;fill:#bbb}
+      .node{fill:#151515;stroke:#777;stroke-width:1.2}.accent{fill:#e9e9e9}
+    </style>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#aaa"/></marker>
+  </defs>
+  <rect class="bg" width="1800" height="1120"/>
+  <text class="eyebrow" x="64" y="58">LEMEGETON / DESIGN GOVERNANCE</text>
+  <text class="title" x="64" y="112">One specification. Two platform expressions.</text>
+  <text class="small" x="1736" y="60" text-anchor="end">V3 / DESIGN AUTHORITY MAP</text>
+  <path class="rule" d="M64 142H1736"/>
+  <rect class="panel" x="64" y="176" width="1672" height="166" rx="12"/>
+  <text class="eyebrow" x="96" y="214">01 / NORMATIVE AUTHORITY</text>
+  <text class="head" x="96" y="260">docs/DESIGN.md</text>
+  <text class="body" x="96" y="292">Visual rules · tokens · type · spacing · layout · responsive · motion · accessibility · principles</text>
+  <rect class="tag" x="1350" y="226" width="340" height="46" rx="8"/>
+  <text class="tagtext" x="1520" y="254" text-anchor="middle">THE DESIGN CONTRACT</text>
+  <path class="link" d="M900 342V390" marker-end="url(#arrow)"/>
+  <text class="small" x="922" y="372">implemented by</text>
+  <rect class="panel" x="64" y="402" width="1060" height="374" rx="12"/>
+  <text class="eyebrow" x="96" y="440">02 / WEB DASHBOARD IMPLEMENTATION</text>
+  <text class="head" x="96" y="480">DesignSystem / executable tokens and primitives</text>
+  <rect class="sub" x="96" y="512" width="300" height="94" rx="8"/>
+  <text class="mono" x="118" y="544">Tokens.ts</text><text class="small" x="118" y="574">Color · spacing · radius · targets</text>
+  <rect class="sub" x="412" y="512" width="300" height="94" rx="8"/>
+  <text class="mono" x="434" y="544">Typography.ts + fonts.css</text><text class="small" x="434" y="574">Local fonts · type scale · numerals</text>
+  <rect class="sub" x="728" y="512" width="356" height="94" rx="8"/>
+  <text class="mono" x="750" y="544">Motion.ts + responsive.tsx</text><text class="small" x="750" y="574">Easing · duration · breakpoints</text>
+  <path class="link" d="M246 606V650H900M562 606V650M906 606V650"/>
+  <rect class="node" x="96" y="666" width="988" height="78" rx="8"/>
+  <text class="head" x="118" y="700">GlobalStyles.tsx / ThemeProvider</text>
+  <text class="small" x="118" y="726">CSS variables · base styles · shell geometry · theme application</text>
+  <path class="link" d="M1124 586H1170" marker-end="url(#arrow)"/>
+  <rect class="panel" x="1188" y="402" width="548" height="374" rx="12"/>
+  <text class="eyebrow" x="1220" y="440">03 / CONSUMERS</text>
+  <rect class="sub" x="1220" y="478" width="484" height="70" rx="8"/>
+  <text class="head" x="1244" y="520">Layout · Features · UI · Forms</text>
+  <rect class="sub" x="1220" y="566" width="484" height="70" rx="8"/>
+  <text class="head" x="1244" y="608">Icons · Feedback · Hooks</text>
+  <rect class="sub" x="1220" y="654" width="484" height="88" rx="8"/>
+  <text class="head" x="1244" y="690">Three.js / WebGPU</text>
+  <text class="small" x="1244" y="718">Decorative layer only · static fallback</text>
+  <path class="link" d="M1124 710H1156V514H1188" marker-end="url(#arrow)"/>
+  <rect class="panel" x="64" y="812" width="780" height="236" rx="12"/>
+  <text class="eyebrow" x="96" y="850">04 / DISCORD VISUAL SYSTEM</text>
+  <text class="head" x="96" y="890">Platform-native expression</text>
+  <text class="mono" x="96" y="930">helpers/runtime/color-palette.ts</text>
+  <text class="body" x="96" y="958">Semantic embed colors · shared embed builders</text>
+  <text class="mono" x="96" y="994">helpers/emoji.ts</text>
+  <text class="body" x="330" y="994">Central emoji registry</text>
+  <path class="dash" d="M844 930H900V780"/>
+  <text class="small" x="920" y="820">Separate platform rules</text>
+  <rect class="panel" x="876" y="812" width="860" height="236" rx="12"/>
+  <text class="eyebrow" x="908" y="850">05 / CROSS-CUTTING QUALITY GATES</text>
+  <text class="body" x="908" y="892">Accessibility · keyboard · focus · touch · reduced motion</text>
+  <text class="body" x="908" y="928">Security · server-side authorization · multi-guild isolation</text>
+  <text class="body" x="908" y="964">Truthful states · responsive resilience · performance · privacy</text>
+  <text class="small" x="908" y="1008">UX contract: docs/UX_GUIDELINES.md  ·  Agent entrypoint: AGENTS.md</text>
+  <path class="rule" d="M64 1072H1736"/>
+  <text class="small" x="64" y="1096">A component consumes the system; it does not invent its own.</text>
+</svg>

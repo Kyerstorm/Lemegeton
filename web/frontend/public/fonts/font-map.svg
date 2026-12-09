@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1360" viewBox="0 0 1600 1360" role="img" aria-labelledby="font-map-title font-map-description" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <title id="font-map-title">Lemegeton dashboard typography system</title>
+  <desc id="font-map-description">A restrained specimen sheet for the dashboard's local type families: Geist for interface text, Geist Mono for technical data, DejaVu Sans for numerical readouts and Unicode fallback, and Geist Pixel for short decorative accents.</desc>
+  <defs>
+    <style>
+      @font-face {
+        font-family: "Geist";
+        src: url("/fonts/geist/woff2/Geist[wght].woff2") format("woff2");
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Geist Mono";
+        src: url("/fonts/geist-mono/woff2/GeistMono[wght].woff2") format("woff2");
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Geist Pixel";
+        src: url("/fonts/geist-pixel/woff2/GeistPixelVF.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "DejaVu Sans";
+        src: url("/fonts/dejavu/DejaVuSans.ttf") format("truetype");
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "DejaVu Sans";
+        src: url("/fonts/dejavu/DejaVuSans-Bold.ttf") format("truetype");
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+      }
+      text { font-kerning: normal; }
+      .eyebrow { font: 500 13px "Geist Mono", "DejaVu Sans Mono", monospace; fill: #999999; letter-spacing: 2px; }
+      .hero { font: 500 62px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #f5f5f5; letter-spacing: -2px; }
+      .subtitle { font: 400 21px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #a4a4a4; }
+      .index { font: 500 13px "Geist Mono", "DejaVu Sans Mono", monospace; fill: #898989; letter-spacing: 1.2px; }
+      .font-name { font: 500 42px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #f0f0f0; letter-spacing: -1px; }
+      .font-name-small { font: 500 29px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #f0f0f0; letter-spacing: -0.5px; }
+      .role { font: 400 18px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #c4c4c4; }
+      .detail { font: 400 14px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #8d8d8d; }
+      .sample-ui { font: 600 32px "Geist", "DejaVu Sans", Arial, sans-serif; fill: #eeeeee; letter-spacing: -0.5px; }
+      .sample-mono { font: 500 20px "Geist Mono", "DejaVu Sans Mono", monospace; fill: #e2e2e2; font-variant-numeric: tabular-nums; }
+      .sample-number { font: 700 44px "DejaVu Sans", "Geist", sans-serif; fill: #f4f4f4; font-variant-numeric: lining-nums tabular-nums; }
+      .sample-pixel { font: 400 27px "Geist Pixel", "Geist", sans-serif; fill: #ededed; letter-spacing: 2px; }
+      .rule { stroke: #353535; stroke-width: 1; }
+      .glyph { font: 500 19px "Geist Mono", "DejaVu Sans Mono", monospace; fill: #e1e1e1; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1360" fill="#050505"/>
+
+  <text x="80" y="94" class="eyebrow">LEMEGETON / LOCAL TYPOGRAPHY</text>
+  <text x="80" y="168" class="hero">One type system.</text>
+  <text x="80" y="214" class="subtitle">Four local families. One consistent interface.</text>
+  <path class="rule" d="M80 260H1520"/>
+
+  <g transform="translate(80 320)">
+    <text class="index" y="0">01 / PRIMARY UI</text>
+    <text class="font-name" y="62">Geist</text>
+    <text class="role" y="105">Headings · Body copy · Buttons · Inputs · Navigation</text>
+    <text class="detail" y="138">Default typeface for the dashboard and Custom Roles interface.</text>
+    <text x="960" y="65" class="sample-ui">Aa Bb Gg 0123</text>
+    <text x="960" y="105" class="detail">Variable weight · Regular through Black</text>
+  </g>
+  <path class="rule" d="M80 480H1520"/>
+
+  <g transform="translate(80 530)">
+    <text class="index" y="0">02 / TECHNICAL DATA</text>
+    <text class="font-name" y="62">Geist Mono</text>
+    <text class="role" y="105">Identifiers · Timestamps · Hashes · Code · Technical labels</text>
+    <text class="detail" y="138">Technical values stay legible, consistent and aligned.</text>
+    <text x="960" y="67" class="sample-mono">ID  0048  12:45</text>
+    <text x="960" y="112" class="sample-mono">SHA  a93f…7c2e</text>
+  </g>
+  <path class="rule" d="M80 690H1520"/>
+
+  <g transform="translate(80 740)">
+    <text class="index" y="0">03 / NUMERICAL READOUTS</text>
+    <text class="font-name" y="62">DejaVu Sans</text>
+    <text class="role" y="105">Metrics · Counters · Percentages · Tabular values</text>
+    <text class="detail" y="138">Stable lining figures for dashboard statistics and live counters.</text>
+    <text x="960" y="93" class="sample-number">0123456789</text>
+  </g>
+  <path class="rule" d="M80 900H1520"/>
+
+  <g transform="translate(80 950)">
+    <text class="index" y="0">04 / SHORT-FORM ACCENTS</text>
+    <text class="font-name" y="62">Geist Pixel</text>
+    <text class="role" y="105">Circle · Grid · Line · Square · Triangle</text>
+    <text class="detail" y="138">Small signal labels and decorative marks only; never long-form content.</text>
+    <g transform="translate(960 63)" fill="#d9d9d9">
+      <rect x="0" y="0" width="10" height="10"/>
+      <rect x="16" y="0" width="10" height="10"/>
+      <rect x="32" y="0" width="10" height="10"/>
+      <rect x="0" y="16" width="10" height="10"/>
+      <rect x="16" y="16" width="10" height="10"/>
+      <rect x="32" y="16" width="10" height="10"/>
+      <rect x="0" y="32" width="10" height="10"/>
+      <rect x="16" y="32" width="10" height="10"/>
+      <rect x="32" y="32" width="10" height="10"/>
+    </g>
+    <text x="1030" y="90" class="sample-pixel">SIGNAL / 03</text>
+    <text x="1030" y="124" class="detail">Five variant families mapped in fonts.css</text>
+  </g>
+  <path class="rule" d="M80 1110H1520"/>
+
+  <g transform="translate(80 1160)">
+    <text class="index" y="0">05 / UNICODE FALLBACK</text>
+    <text class="font-name-small" y="54">DejaVu Sans</text>
+    <text class="role" x="420" y="20">Broad Unicode coverage, including Braille when the display face has no glyph.</text>
+    <text class="glyph" x="420" y="62">U+2800 — U+28FF</text>
+    <text class="detail" x="960" y="62">LOCAL ASSETS / NO REMOTE FONT REQUESTS</text>
+  </g>
+  <path class="rule" d="M80 1298H1520"/>
+</svg>

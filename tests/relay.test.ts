@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
+import {
+  createRelayChain, formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain,
+  reviewRelayContribution, submitRelayContribution,
+} from "../helpers/community/relay.js";
+
+test("Relay Markdown export includes completed accepted turns only and keeps turn order", () => {
+  const details = {
+    chain: {
+      id: "relay-1", guild_id: "111111111111111111", owner_id: "222222222222222222",
+      title: "Shared universe", premise: "A story begins.\r\nMembers continue it.",
+      contribution_limit: 3, review_mode: "owner", status: "completed", current_turn: 4,
+      created_at: "2026-11-30T00:00:00.000Z",
+    },
+    members: [],
+    contributions: [
+      { id: "3", turn_number: 3, author_id: "444444444444444444", parent_contribution_id: "2", content: "Third accepted turn.", status: "accepted", created_at: "", review_note: null, is_hidden: 0, hidden_by: null, hidden_at: null, hide_note: null },
+      { id: "2", turn_number: 2, author_id: "333333333333333333", parent_contribution_id: "1", content: "Rejected turn.", status: "rejected", created_at: "", review_note: "Out of scope", is_hidden: 0, hidden_by: null, hidden_at: null, hide_note: null },
+      { id: "1", turn_number: 1, author_id: "222222222222222222", parent_contribution_id: null, content: "First accepted turn.", status: "accepted", created_at: "", review_note: null, is_hidden: 0, hidden_by: null, hidden_at: null, hide_note: null },
+      { id: "4", turn_number: 4, author_id: "555555555555555555", parent_contribution_id: "3", content: "Pending turn.", status: "pending", created_at: "", review_note: null, is_hidden: 0, hidden_by: null, hidden_at: null, hide_note: null },
+    ],
+    revisions: [],
+    next_contributor_id: "222222222222222222",
+  } as const;
+
+  const markdown = formatRelayCompilation(details);
+  assert.ok(markdown.startsWith("# Shared universe\n"));
+  assert.ok(markdown.includes("> A story begins.\n> Members continue it."));
+  assert.ok(markdown.indexOf("## Turn 1") < markdown.indexOf("## Turn 3"));
+  assert.ok(markdown.includes("First accepted turn."));
+  assert.ok(markdown.includes("Third accepted turn."));
+  assert.ok(!markdown.includes("Rejected turn."));
+  assert.ok(!markdown.includes("Pending turn."));
+  assert.throws(() => formatRelayCompilation({
+    ...details,
+    chain: { ...details.chain, status: "open" },
+  }), /Only completed Relay chains/);
+});
+
+test("Relay rotates turns, advances rejected contributions and remains guild-isolated", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const chainId=await createRelayChain({
+      guildId:"111111111111111111",ownerId:"222222222222222222",
+      title:"Shared universe",premise:"Each person adds one paragraph.",contributionLimit:3,reviewMode:"owner",
+    });
+    await joinRelayChain("111111111111111111",chainId,"333333333333333333");
+    await joinRelayChain("111111111111111111",chainId,"444444444444444444");
+    await assert.rejects(()=>submitRelayContribution({
+      guildId:"222222222222222222",chainId,authorId:"222222222222222222",content:"Wrong server",
+    }),/not open/);
+
+    await assert.rejects(()=>submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"333333333333333333",content:"Skipping the owner turn",
+    }),/It is not your turn/);
+    const first=await submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"222222222222222222",content:"The first chapter.",
+    });
+    assert.equal(first.status,"pending");
+    await reviewRelayContribution({
+      guildId:"111111111111111111",chainId,contributionId:first.id,
+      reviewerId:"222222222222222222",approve:true,
+    });
+
+    const second=await submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"333333333333333333",content:"A new city appeared.",
+    });
+    await reviewRelayContribution({
+      guildId:"111111111111111111",chainId,contributionId:second.id,
+      reviewerId:"222222222222222222",approve:true,
+    });
+
+    const third=await submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"444444444444444444",content:"A disallowed contribution.",
+    });
+    await reviewRelayContribution({
+      guildId:"111111111111111111",chainId,contributionId:third.id,
+      reviewerId:"222222222222222222",approve:false,
+    });
+    const details=await getRelayChain("111111111111111111",chainId);
+    assert.equal(details?.chain.current_turn,4);
+    assert.equal(details?.chain.status,"completed");
+    assert.deepEqual(details?.contributions.map(item=>item.status),["accepted","accepted","rejected"]);
+    assert.equal(await getRelayChain("222222222222222222",chainId),null);
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test("Relay moderators can hide accepted contributions without exposing them in exports", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-moderation-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Moderated chain",
+      premise:"A chain with one contribution removed from public view.",contributionLimit:2,reviewMode:"owner",
+    });
+    await joinRelayChain(guildId,chainId,"333333333333333333");
+    const first=await submitRelayContribution({guildId,chainId,authorId:"222222222222222222",content:"Visible opening turn."});
+    await reviewRelayContribution({
+      guildId,chainId,contributionId:first.id,reviewerId:"222222222222222222",approve:true,
+    });
+    const second=await submitRelayContribution({guildId,chainId,authorId:"333333333333333333",content:"Disallowed contribution."});
+    await reviewRelayContribution({
+      guildId,chainId,contributionId:second.id,reviewerId:"222222222222222222",approve:true,
+    });
+
+    await assert.rejects(()=>hideRelayContribution({
+      guildId:"999999999999999999",chainId,contributionId:second.id,
+      moderatorId:"444444444444444444",note:"Wrong guild",
+    }),/unavailable/);
+    await hideRelayContribution({
+      guildId,chainId,contributionId:second.id,moderatorId:"444444444444444444",
+      note:"Contains disallowed content.",
+    });
+    const details=await getRelayChain(guildId,chainId);
+    const hidden=details?.contributions.find(row=>row.id===second.id);
+    assert.equal(hidden?.is_hidden,1);
+    assert.equal(hidden?.hidden_by,"444444444444444444");
+    assert.ok(hidden?.hidden_at);
+    assert.equal(hidden?.hide_note,"Contains disallowed content.");
+    assert.equal(formatRelayCompilation(details!).includes("Disallowed contribution."),false);
+    assert.equal(formatRelayCompilation(details!).includes("Visible opening turn."),true);
+    await assert.rejects(()=>hideRelayContribution({
+      guildId,chainId,contributionId:second.id,moderatorId:"444444444444444444",
+      note:"Duplicate moderation",
+    }),/already hidden/);
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test("Relay revision requests preserve the previous version and only the author can resubmit", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-revision-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const chainId=await createRelayChain({
+      guildId:"111111111111111111",ownerId:"222222222222222222",
+      title:"Mystery trail",premise:"Add a clue per turn.",contributionLimit:2,reviewMode:"owner",
+    });
+    await joinRelayChain("111111111111111111",chainId,"333333333333333333");
+    await joinRelayChain("111111111111111111",chainId,"444444444444444444");
+    const first=await submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"222222222222222222",content:"Opening clue",
+    });
+    await reviewRelayContribution({
+      guildId:"111111111111111111",chainId,contributionId:first.id,
+      reviewerId:"222222222222222222",approve:true,
+    });
+    const pending=await submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"333333333333333333",content:"First version",
+    });
+    await reviewRelayContribution({
+      guildId:"111111111111111111",chainId,contributionId:pending.id,
+      reviewerId:"222222222222222222",approve:false,requestRevision:true,note:"Clarify the clue",
+    });
+    await assert.rejects(()=>submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"444444444444444444",content:"Attempted overwrite",
+    }),/original contributor/);
+    const revised=await submitRelayContribution({
+      guildId:"111111111111111111",chainId,authorId:"333333333333333333",content:"Revised version",
+    });
+    assert.equal(revised.id,pending.id);
+    assert.equal(revised.turn,2);
+    const details=await getRelayChain("111111111111111111",chainId);
+    assert.equal(details?.revisions.length,1);
+    assert.equal(details?.revisions[0]?.content,"First version");
+    assert.equal(details?.revisions[0]?.status,"revision_requested");
+    assert.equal(details?.revisions[0]?.review_note,"Clarify the clue");
+    assert.equal(details?.next_contributor_id,"333333333333333333");
+    await assert.rejects(()=>reviewRelayContribution({
+      guildId:"111111111111111111",chainId,contributionId:pending.id,
+      reviewerId:"333333333333333333",approve:true,
+    }),/Only the chain owner/);
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});

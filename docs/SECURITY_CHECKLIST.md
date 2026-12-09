@@ -1,0 +1,207 @@
+# Lemegeton v3 — Security Checklist
+
+**Version:** 1.0 · **Date:** 30 November 2026 · **Source baseline:** \`d49e820099022300ca26557a42411b8562038a09\` (pre-hardening audit)
+
+<p align="center">
+  <img src="../assets/security-response.svg" alt="Security operations sequence from detection and triage through containment, eradication, recovery and learning." width="100%">
+</p>
+
+## How to use this checklist
+
+This is a release and deployment checklist, not a declaration that all boxes are complete.
+
+- **[x] Source-visible:** the inspected v3 code or configuration contains the control. This is not a claim that it passed an independent security test or is correctly configured in production.
+- **[ ] Verify:** evidence is required from tests, deployment configuration, GitHub settings or an operational exercise.
+- **[!] Priority gap:** a concrete hardening item identified during source review. It should have an owner and tracked remediation.
+- **N/A:** use only with a written reason.
+
+The checklist is reviewed for each release and after material changes to authentication, permissions, guild scoping, persistence, scraping, containers or CI.
+
+## 1. Source-visible controls
+
+These source-visible controls reflect the implementation after the 30 November 2026 hardening changes; the pre-hardening audit baseline is recorded above.
+
+### Identity and dashboard
+
+- [x] OAuth state is generated randomly, stored server-side with a short expiry and consumed once.
+- [x] OAuth Authorization Code flow uses PKCE S256; the verifier is stored with the one-use server-side transaction and sent only during token exchange.
+- [x] OAuth callback is bound to a distinct browser nonce and uses constant-time equality for the nonce comparison.
+- [x] OAuth callback code and state inputs have length bounds.
+- [x] Dashboard sessions are stored server-side and support invalidation.
+- [x] Session refresh uses a database-backed lease to avoid concurrent refresh races.
+- [x] Logout removes the local session before attempting remote Discord token revocation.
+- [x] Authenticated write requests validate Origin and a per-session CSRF token in constant time.
+- [x] Secure-cookie mode emits HttpOnly, SameSite=Lax, Path=/ and the __Host- prefix; Secure is conditional on configuration.
+- [x] OAuth public-origin/callback configuration is validated in Rust.
+- [x] Dashboard API middleware applies rate limits and consent requirements to protected routes.
+- [x] HTML responses receive per-response script/style element nonces; CSP blocks un-nonced script and style blocks.
+- [x] CSP keeps the remaining inline-style exception scoped to style attributes only; removal of that exception remains a browser-compatibility follow-up.
+
+### Authorisation and bridges
+
+- [x] Dashboard guild access is resolved against current Discord membership and guild permission data.
+- [x] Bot-wide moderator authority is resolved server-side by the Rust API.
+- [x] TypeScript bridge bearer authentication uses constant-time comparison.
+- [x] Rust refuses to call the bridge when its configured bridge secret is shorter than 32 characters.
+- [x] Bridge URLs are restricted to loopback by the Rust configuration helper.
+- [x] Bridge routes perform additional actor/guild checks before protected operations.
+- [x] Bridge JSON body parsing has a fixed upper bound.
+
+### Picker, network and workers
+
+- [x] Custom Roles picker tokens are random, scoped to guild/member and hashed for lookup.
+- [x] Picker links have idle and maximum expiry, revocation and per-token read/write rate limits.
+- [x] Picker requests check Origin and set restrictive security headers.
+- [x] Picker JSON and multipart input are bounded.
+- [x] Custom Roles image fetch resolves DNS answers and rejects non-public addresses.
+- [x] Firecrawl Node bridge rejects private/reserved literal IP addresses, bounds timeouts and response bytes, and restricts batch size.
+- [x] Firecrawl worker connection uses loopback and a generated bearer token.
+- [x] Worker environment is constructed from an explicit allowlist; Firecrawl Cloud is disabled in that environment.
+- [x] Worker architecture specifies public-only network policy; verify this against the pinned worker binary during deployment.
+
+### Storage and containers
+
+- [x] libSQL operations use the shared database module and parameterised values.
+- [x] RocksDB stream operations impose byte/chunk bounds and verify stored object size.
+- [x] The Docker runtime uses a non-root UID/GID (10001).
+- [x] Compose config uses read-only root filesystems, dropped capabilities, no-new-privileges and bounded noexec/nosuid temporary filesystems.
+- [x] Compose limits process counts and exposes the dashboard host port on loopback in the supplied example.
+
+### Build and CI
+
+- [x] The inspected workflow pins visible GitHub Actions to full commit SHAs.
+- [x] Workflow permissions are explicitly restricted at the top level.
+- [x] CI includes npm audit, Bandit, pip-audit, Trivy, TypeScript checks, Rust checks and browser tests.
+- [x] CI includes a source audit and BLA lint/weave verification steps.
+- [x] Docker build includes hardening/verification stages for shipped artifacts.
+
+## 2. High-priority hardening and verification
+
+- [!] Verify the nonce-based CSP in real browsers across login, dashboard, picker, and error pages; review whether the remaining \`style-src-attr 'unsafe-inline'\` allowance can be removed.
+- [!] Confirm every redirect and DNS resolution is revalidated for all user-controlled server-side fetches. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
+- [!] Produce an operator-verifiable, encrypted backup with a protected/signed integrity manifest; test a full isolated restore.
+- [!] Verify the final CI result fails closed when any required job fails, is cancelled or is skipped.
+- [!] Verify no test, workflow or deployment path exposes production secrets to untrusted pull-request code.
+
+## 3. Per-release engineering gate
+
+### Repository and review
+
+- [ ] Correct branch and commit confirmed; no unrelated files or generated secrets included.
+- [ ] Threat model reviewed for new routes, data types, provider endpoints and trust-boundary changes.
+- [ ] Security-sensitive changes reviewed by a maintainer with relevant component context.
+- [ ] Lockfiles and dependency changes reviewed; no unexpected dependency or lifecycle script introduced.
+- [ ] Static analysis, tests and required CI jobs completed successfully.
+- [ ] Any accepted exception has an owner, rationale, compensating control, expiry and review date.
+- [ ] No known Critical/High exploitable issue is left without an explicit release decision.
+
+### Authentication and sessions
+
+- [x] PKCE S256 is implemented and covered by the RFC 7636 test vector plus a mocked authorization/token-exchange integration test.
+- [ ] Verify the registered Discord OAuth client and exact production callback in the provider console and a live acceptance environment.
+- [ ] Redirect URI exactly matches the provider registration; no wildcard callback.
+- [x] OAuth state is single-use, time-bounded and bound to the initiating browser; callback failure paths clear current and legacy state cookies.
+- [ ] Session IDs are random, server-side, expiring, revocable and rotated when required.
+- [ ] Refresh-token rotation/revocation behaviour is verified, including failure and race paths.
+- [ ] Production cookies are Secure, HttpOnly, SameSite, Path=/, no Domain and __Host-prefixed.
+- [ ] Logout and administrative session revocation are tested.
+- [ ] CSRF and Origin checks cover every state-changing route.
+- [ ] CSP is tested in a browser with no unexpected script/style allowances.
+
+### Authorisation and multi-guild isolation
+
+- [ ] Every dashboard API route has an explicit authentication and authorisation decision.
+- [ ] Guild membership and Manage Server/Administrator permissions are re-fetched before sensitive actions.
+- [ ] Bot-wide moderator/operator checks are enforced server-side on every route.
+- [ ] Every command, button, select, modal and scheduled task preserves guild context.
+- [ ] Two-guild tests cover read, write, delete, search, cache, object and audit paths.
+- [ ] Former managers lose access immediately after permission removal.
+- [ ] Bot role hierarchy and target-role constraints are checked before mutation.
+- [ ] Client-side command visibility is not used as an access control.
+
+### Network and workers
+
+- [ ] Bridge and picker ports are not reachable from untrusted networks.
+- [ ] Reverse proxy trusts forwarded headers only from configured proxy addresses.
+- [ ] SSRF tests cover IPv4/IPv6 private/reserved ranges, metadata addresses, DNS rebinding and redirects.
+- [ ] Worker network policy blocks loopback, private subnets, metadata services and local files.
+- [ ] Workers receive only approved environment variables and credentials.
+- [ ] Timeouts, concurrency, response size, retries and job lifetime are bounded.
+- [ ] Provider/source terms and access methods are reviewed before an adapter is enabled.
+- [ ] Scraped content is treated as untrusted data and stored with provenance.
+
+### Files, storage and data
+
+- [ ] Uploads validate signature, content type, extension and per-feature allowlist.
+- [ ] File size, image dimensions, duration, decoder resources and processing time are bounded.
+- [ ] Private objects require an ownership check for every read and delete.
+- [ ] Object writes are cleaned up after partial failure and retrieval validates size/digest.
+- [ ] SQL values are parameterised and multi-step writes are transactional.
+- [ ] Guild deletion is tested with foreign-key blockers, transient Discord failures and pending objects.
+- [ ] Unset/invalid retention settings cannot trigger deletion.
+- [ ] Database, RocksDB, session store, backup and log volumes have restrictive permissions.
+- [ ] At-rest encryption and key recovery are documented for the deployment.
+- [ ] Backup includes consistent libSQL and RocksDB snapshots, an integrity manifest and encryption.
+- [ ] Backup restore is rehearsed in an isolated environment and does not overwrite live stores.
+
+### Secrets, logging and privacy
+
+- [ ] Production secrets are injected through protected deployment configuration or a secret manager.
+- [ ] Secret inventory, owner, scope, rotation and revocation procedures are current.
+- [ ] No credentials appear in Git history, Docker layers, browser bundles, source maps or CI artifacts.
+- [ ] Log redaction tests cover nested objects, arrays, headers and provider exceptions.
+- [ ] Logs and audit records do not store private content without a defined purpose.
+- [ ] Operator diagnostics and guild audit histories are separately access-controlled.
+- [ ] Retention periods and deletion paths are documented and tested.
+- [ ] Security reporting route and response ownership are current.
+
+### Deployment and operations
+
+- [ ] Production uses HTTPS and valid certificates; HSTS is enabled only after proxy/TLS verification.
+- [ ] Container runs as non-root with read-only filesystem and least Linux capabilities.
+- [ ] Container image and base-image digests/provenance are recorded.
+- [ ] Host firewall permits only required inbound and outbound traffic.
+- [ ] Persistent data, backups, logs and runtime-home paths are private and monitored for capacity.
+- [ ] Health checks do not expose secrets or internal diagnostics.
+- [ ] Alerts cover repeated authentication failures, rate-limit spikes, worker crash loops, DB failures and suspicious privileged actions.
+- [ ] Incident response and credential rotation are rehearsed.
+- [ ] Recovery from an isolated known-good backup is tested before a release that changes storage.
+
+## 4. Deployment acceptance record
+
+Use one record per production environment.
+
+| Field | Required value |
+|---|---|
+| Environment | Production / staging / other |
+| Source commit | Full 40-character commit SHA |
+| Image digest | Immutable image digest |
+| Public origin | HTTPS origin |
+| OAuth callback | Exact registered callback |
+| Secret manager / operator | Name and accountable owner (never secret values) |
+| Backup location | Restricted location and retention period |
+| Last restore rehearsal | Date and result |
+| Network review | Date and reviewer |
+| CI run | Workflow URL and conclusion |
+| Open exceptions | IDs, owners and expiry |
+| Approval | Maintainer/operator and date |
+
+Do not publish this deployment record if it contains private hostnames, user identifiers, secret locations or other operationally sensitive information.
+
+## 5. Incident response quick sequence
+
+1. **Detect:** preserve a timestamped alert and identify affected assets, tenants and components.
+2. **Triage:** assign severity, determine whether exploitation is confirmed and establish affected time range.
+3. **Contain:** disable the affected route/worker/provider, block the network path, revoke credentials and invalidate sessions as appropriate.
+4. **Eradicate:** remove the root cause, rotate secrets, patch dependencies and rebuild from reviewed source.
+5. **Recover:** restore only from verified data, recheck guild isolation and permissions, then reopen traffic incrementally.
+6. **Learn:** document impact, root cause, detection gap and preventive tests. Update the requirements and threat model.
+
+Do not perform destructive or high-load security testing on systems without explicit permission. Follow the private reporting instructions in [the Security Policy](legal/SECURITY.md).
+
+## 6. Related documents
+
+- [Security Requirements](SECURITY_REQUIREMENTS.md)
+- [Threat Model](THREAT_MODEL.md)
+- [Security Architecture](SECURITY_ARCHITECTURE.md)
+- [Private vulnerability reporting](legal/SECURITY.md)

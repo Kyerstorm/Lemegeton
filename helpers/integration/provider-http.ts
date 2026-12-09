@@ -1,0 +1,172 @@
+import { createHash } from "node:crypto";
+import { cacheGet, cacheSet } from "../../src/utility/database/Redis/cache.js";
+
+export interface ProviderHttpCacheOptions { namespace: string; key: string; ttlSeconds: number; }
+interface CachedProviderResponse { status: 200; contentType: string | null; body: string; }
+
+export interface ProviderHttpRetryOptions {
+  cache?: ProviderHttpCacheOptions;
+  maxAttempts?: number;
+  maxRetryDelayMs?: number;
+  retryPost?: boolean;
+  sleep?: (milliseconds: number) => Promise<void>;
+}
+
+const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+const SECRET_QUERY_PARAMETERS = new Set([
+  "key", "api_key", "apikey", "api-key", "x-api-key", "token", "access_token", "client_secret",
+  "client_id", "clientid", "secret", "secret_key", "authorization", "auth",
+]);
+const MAX_CACHED_PROVIDER_BODY_BYTES = 512 * 1024;
+
+function retryAfterMilliseconds(response: Response): number | null {
+  const value = response.headers.get("retry-after");
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1_000;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - Date.now()) : null;
+}
+
+const delay = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
+
+/** Builds a stable cache identity without retaining API credentials embedded in provider URLs. */
+export function providerCacheOptions(
+  namespace: string,
+  input: RequestInfo | URL,
+  ttlSeconds: number,
+  body?: string,
+): ProviderHttpCacheOptions {
+  const rawUrl = input instanceof URL ? input.toString() : typeof input === "string" ? input : input.url;
+  const url = new URL(rawUrl);
+  url.username = "";
+  url.password = "";
+  url.hash = "";
+  for (const name of new Set(url.searchParams.keys())) {
+    if (SECRET_QUERY_PARAMETERS.has(name.toLowerCase())) url.searchParams.delete(name);
+  }
+  url.searchParams.sort();
+  const key = createHash("sha256")
+    .update(url.toString())
+    .update("\n")
+    .update(body ?? "")
+    .digest("hex");
+  return { namespace, key, ttlSeconds };
+}
+
+function cacheableResponse(response: Response): boolean {
+  if (response.status !== 200 || response.headers.has("set-cookie") || response.headers.get("vary")?.trim()) {
+    return false;
+  }
+  const policy = response.headers.get("cache-control")?.toLowerCase() ?? "";
+  return !/\b(?:private|no-store|no-cache)\b/.test(policy);
+}
+
+function cacheTtlSeconds(response: Response, configuredTtlSeconds: number): number {
+  let ttl = Math.max(0, Math.floor(configuredTtlSeconds));
+  if (ttl === 0) return 0;
+
+  const policy = response.headers.get("cache-control") ?? "";
+  const sharedMaxAge = policy.match(/(?:^|,)\s*s-maxage\s*=\s*"?([0-9]+)"?/i);
+  const maxAge = sharedMaxAge ?? policy.match(/(?:^|,)\s*max-age\s*=\s*"?([0-9]+)"?/i);
+  if (maxAge) ttl = Math.min(ttl, Number(maxAge[1]));
+
+  const age = Number(response.headers.get("age"));
+  if (Number.isFinite(age) && age >= 0) ttl = Math.max(0, ttl - Math.floor(age));
+
+  if (!maxAge) {
+    const expiresAt = Date.parse(response.headers.get("expires") ?? "");
+    if (Number.isFinite(expiresAt)) {
+      const serverDate = Date.parse(response.headers.get("date") ?? "");
+      const referenceTime = Number.isFinite(serverDate) ? serverDate : Date.now();
+      ttl = Math.min(ttl, Math.max(0, Math.floor((expiresAt - referenceTime) / 1000)));
+    }
+  }
+  return ttl;
+}
+
+async function readBoundedCacheBody(response: Response, maximumBytes: number): Promise<string | null> {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maximumBytes) return null;
+
+  const body = response.clone().body;
+  if (!body) return "";
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maximumBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/** Retries bounded transient HTTP responses for provider reads. Network and timeout errors remain visible to the caller. */
+export async function fetchProviderResponse(
+  fetcher: typeof fetch,
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  options: ProviderHttpRetryOptions = {},
+): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const retryableMethod = method === "GET" || method === "HEAD" || (method === "POST" && options.retryPost === true);
+  const requestedAttempts = Number.isFinite(options.maxAttempts) ? Math.floor(options.maxAttempts!) : 3;
+  const requestedDelay = Number.isFinite(options.maxRetryDelayMs) ? Math.floor(options.maxRetryDelayMs!) : 5_000;
+  const maxAttempts = Math.max(1, Math.min(3, requestedAttempts));
+  const maxRetryDelayMs = Math.max(0, Math.min(10_000, requestedDelay));
+  const sleep = options.sleep ?? delay;
+  const cache = method === "GET" ? options.cache : undefined;
+
+  if (cache) {
+    const cached = await cacheGet<CachedProviderResponse>(cache.namespace, cache.key);
+    if (cached && cached.status === 200 && typeof cached.body === "string"
+      && new TextEncoder().encode(cached.body).byteLength <= MAX_CACHED_PROVIDER_BODY_BYTES
+      && (cached.contentType === null || typeof cached.contentType === "string")) {
+      return new Response(cached.body, {
+        status: 200,
+        headers: cached.contentType ? { "content-type": cached.contentType } : undefined,
+      });
+    }
+  }
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const response = await fetcher(input, init);
+    if (cache && cacheableResponse(response)) {
+      const ttlSeconds = cacheTtlSeconds(response, cache.ttlSeconds);
+      const body = ttlSeconds > 0 ? await readBoundedCacheBody(response, MAX_CACHED_PROVIDER_BODY_BYTES) : null;
+      if (body !== null) {
+        await cacheSet(cache.namespace, cache.key, {
+          status: 200,
+          contentType: response.headers.get("content-type"),
+          body,
+        } satisfies CachedProviderResponse, ttlSeconds);
+      }
+    }
+    if (!retryableMethod || !RETRYABLE_STATUS.has(response.status) || attempt === maxAttempts) return response;
+
+    const serverDelay = retryAfterMilliseconds(response);
+    if (serverDelay !== null && serverDelay > maxRetryDelayMs) return response;
+    const backoff = Math.min(200 * 2 ** (attempt - 1), maxRetryDelayMs);
+    try { await response.body?.cancel(); } catch { /* The retry decision does not depend on the response body. */ }
+    await sleep(serverDelay ?? backoff);
+  }
+
+  throw new Error("Provider request exhausted its retry attempts without a response.");
+}
