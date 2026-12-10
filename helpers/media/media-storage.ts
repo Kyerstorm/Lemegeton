@@ -158,7 +158,7 @@ export interface StoredTimeCapsuleAttachment {
 
 function safeTimeCapsuleFilename(value: string, extension: string): string {
   const leaf = value.replace(/\\/g, "/").split("/").pop() ?? "";
-  const safe = leaf.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 120);
+  const safe = leaf.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
   return safe && safe.toLowerCase().endsWith(extension) ? safe : "attachment" + extension;
 }
 
@@ -167,7 +167,7 @@ export async function storeTimeCapsuleAttachment(
   userId: string,
   upload: TimeCapsuleAttachmentUpload,
 ): Promise<StoredTimeCapsuleAttachment> {
-  if (!/^\\d{17,20}$/.test(guildId) || !/^\\d{17,20}$/.test(userId)) {
+  if (!/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(userId)) {
     throw new Error("A valid server and contributor are required for this attachment.");
   }
   if (!Buffer.isBuffer(upload.bytes) || upload.bytes.length < 1
@@ -211,6 +211,7 @@ export async function storeTimeCapsuleAttachment(
     );
     if (!inserted) throw new Error("The Time Capsule attachment registry could not be saved.");
   } catch (error) {
+    await query("INSERT INTO media_asset_cleanup_queue (asset_id) VALUES ($1) ON CONFLICT (asset_id) DO NOTHING", [inserted.id]);
     await deleteRocksObject(objectKey).catch(() => undefined);
     throw error;
   }
