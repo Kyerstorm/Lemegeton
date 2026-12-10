@@ -591,18 +591,24 @@ export async function claimDueTimeCapsules(limit = 10): Promise<DueCapsule[]> {
        WHERE status='revealing' AND claimed_at<=datetime('now','-5 minutes')`,
       [],
     );
-    const result = await client.query(
+    const result = await client.query<Omit<DueCapsule,"time_zone">>(
       `UPDATE time_capsules SET status='revealing',claim_token=$1,claimed_at=CURRENT_TIMESTAMP
        WHERE id IN (
          SELECT id FROM time_capsules WHERE status='sealed' AND datetime(release_at)<=datetime('now')
          ORDER BY release_at ASC LIMIT $2
        ) AND status='sealed'
-       RETURNING id::text,guild_id::text,owner_id::text,channel_id::text,title,description,audience,release_at,
-         COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=time_capsules.id AND z.guild_id=time_capsules.guild_id),'UTC') AS time_zone,
-         claim_token`,
+       RETURNING id::text,guild_id::text,owner_id::text,channel_id::text,title,description,audience,release_at,claim_token`,
       [claimToken,safeLimit],
     );
-    return result.rows as DueCapsule[];
+    const claimed: DueCapsule[] = [];
+    for (const capsule of result.rows) {
+      const zone = await client.query<{ time_zone: string }>(
+        "SELECT time_zone FROM time_capsule_time_zones WHERE capsule_id=$1 AND guild_id=$2",
+        [capsule.id,capsule.guild_id],
+      );
+      claimed.push({...capsule,time_zone:zone.rows[0]?.time_zone??"UTC"});
+    }
+    return claimed;
   });
 }
 
