@@ -1,7 +1,7 @@
 import {
   ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,EmbedBuilder,FileUploadBuilder,LabelBuilder,MessageFlags,ModalBuilder,
   PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,TextInputBuilder,TextInputStyle,
-  type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
+  type ButtonInteraction,type ChatInputCommandInteraction,type Guild,type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
 import type {FeatureCommand} from "../../helpers/commands/command.js";
@@ -31,10 +31,23 @@ function capsuleModal(customId:string,title:string,fields:Array<{id:string;label
   return result;
 }
 
-function capsuleContributionModal(capsuleId:string,initialContent=""):ModalBuilder {
+async function requireCapsuleDestination(guild:Guild,channelId:string):Promise<void> {
+  const destination=await guild.channels.fetch(channelId).catch(()=>null);
+  if(!destination||(destination.type!==ChannelType.GuildText&&destination.type!==ChannelType.GuildAnnouncement)){
+    throw new Error("Choose a text or announcement channel in this server.");
+  }
+  const botMember=guild.members.me??await guild.members.fetchMe();
+  const permissions=destination.permissionsFor(botMember);
+  if(!permissions||!permissions.has(PermissionFlagsBits.ViewChannel)
+    ||!permissions.has(PermissionFlagsBits.SendMessages)||!permissions.has(PermissionFlagsBits.AttachFiles)){
+    throw new Error("The bot needs View Channel, Send Messages and Attach Files in the reveal channel.");
+  }
+}
+
+function capsuleContributionModal(capsuleId:string,initialContent="",initialSourceUrl=""):ModalBuilder {
   const result=capsuleModal("capsule:contribute-submit:"+capsuleId,"Add a capsule contribution",[
     {id:"content",label:"Your message (optional)",paragraph:true,max:2_500,value:initialContent},
-    {id:"source",label:"HTTPS source link (optional)",max:500},
+    {id:"source",label:"HTTPS source link (optional)",max:500,value:initialSourceUrl},
     {id:"remove-attachment",label:"Type REMOVE to delete your current file",max:20},
   ]);
   result.addLabelComponents(
@@ -67,9 +80,13 @@ export class CapsuleCommand implements FeatureCommand{
 
   async execute(interaction:ChatInputCommandInteraction):Promise<void>{
     if(!interaction.guildId){await interaction.reply({content:"Time capsules are available inside a server.",flags:MessageFlags.Ephemeral});return;}
-    if(!interaction.channel
-      ||(interaction.channel.type!==ChannelType.GuildText&&interaction.channel.type!==ChannelType.GuildAnnouncement)){
-      await interaction.reply({content:"Open /capsule in a server text or announcement channel where the bot can send the scheduled reveal.",flags:MessageFlags.Ephemeral});return;
+    if(!interaction.guild||!interaction.channelId){
+      await interaction.reply({content:"Open /capsule in a server text or announcement channel.",flags:MessageFlags.Ephemeral});return;
+    }
+    try{await requireCapsuleDestination(interaction.guild,interaction.channelId);}
+    catch(error){
+      await interaction.reply({content:error instanceof Error?error.message:"The reveal destination is unavailable.",flags:MessageFlags.Ephemeral});
+      return;
     }
     await interaction.reply({...this.homePayload(),flags:MessageFlags.Ephemeral});
   }
@@ -80,9 +97,13 @@ export class CapsuleCommand implements FeatureCommand{
     if(!interaction.guildId){await interaction.reply({content:"Time capsules are available inside a server.",flags:MessageFlags.Ephemeral});return true;}
     if(action==="home"){await interaction.update(this.homePayload());return true;}
     if(action==="create"){
-      if(!interaction.channelId||!interaction.channel
-        ||(interaction.channel.type!==ChannelType.GuildText&&interaction.channel.type!==ChannelType.GuildAnnouncement)){
-        await interaction.reply({content:"Create capsules from a server text or announcement channel where the bot can send the reveal.",flags:MessageFlags.Ephemeral});return true;
+      if(!interaction.channelId||!interaction.guild){
+        await interaction.reply({content:"Create capsules from a server text or announcement channel.",flags:MessageFlags.Ephemeral});return true;
+      }
+      try{await requireCapsuleDestination(interaction.guild,interaction.channelId);}
+      catch(error){
+        await interaction.reply({content:error instanceof Error?error.message:"The reveal destination is unavailable.",flags:MessageFlags.Ephemeral});
+        return true;
       }
       await interaction.showModal(capsuleModal("capsule:create-submit:"+interaction.channelId,"Create a time capsule",[
         {id:"title",label:"Capsule title",required:true,max:180},
@@ -102,8 +123,9 @@ export class CapsuleCommand implements FeatureCommand{
     if(action==="view"){await interaction.update(this.detailPayload(item,interaction.user.id));return true;}
     if(action==="contribute"){
       if(item.capsule.status!=="collecting"){await interaction.reply({content:"This capsule is sealed and no longer accepts contributions.",flags:MessageFlags.Ephemeral});return true;}
+      const ownContribution=item.contributions.find(entry=>entry.contributor_id===interaction.user.id);
       await interaction.showModal(capsuleContributionModal(
-        capsuleId,item.contributions.find(entry=>entry.contributor_id===interaction.user.id)?.content??"",
+        capsuleId,ownContribution?.content??"",ownContribution?.source_url??"",
       ));
       return true;
     }
@@ -120,12 +142,19 @@ export class CapsuleCommand implements FeatureCommand{
       return true;
     }
     if(action==="move"){
-      if(item.capsule.owner_id!==interaction.user.id||item.capsule.audience!=="guild"||!["collecting","sealed"].includes(item.capsule.status)){
+      const failedMove=item.capsule.status==="failed"&&!item.capsule.revealed_message_id;
+      if(item.capsule.owner_id!==interaction.user.id||item.capsule.audience!=="guild"
+        ||(!["collecting","sealed"].includes(item.capsule.status)&&!failedMove)){
         await interaction.reply({content:"Only the owner can move an undelivered guild capsule.",flags:MessageFlags.Ephemeral});return true;
       }
-      await interaction.showModal(capsuleModal("capsule:move-submit:"+capsuleId,"Change reveal destination",[
-        {id:"channel",label:"New text channel ID",required:true,max:20,value:item.capsule.channel_id},
-      ]));
+      await interaction.showModal(capsuleModal(
+        "capsule:move-submit:"+capsuleId,
+        failedMove?"Recover failed reveal destination":"Change reveal destination",
+        [
+          {id:"channel",label:"New text channel ID",required:true,max:20,value:item.capsule.channel_id},
+          ...(failedMove?[{id:"confirmation",label:"Type NO MESSAGE WAS POSTED",required:true,max:30}]:[]),
+        ],
+      ));
       return true;
     }
     if(action==="withdraw"){
@@ -141,8 +170,9 @@ export class CapsuleCommand implements FeatureCommand{
       if(item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="failed"){
         await interaction.reply({content:"Only the owner can reconcile a failed delivery.",flags:MessageFlags.Ephemeral});return true;
       }
+      const confirmation=item.capsule.audience==="contributors"?"ALL RECIPIENTS RECEIVED IT":"DELIVERED";
       await interaction.showModal(capsuleModal("capsule:delivered-submit:"+capsuleId,"Confirm the reveal was delivered",[
-        {id:"confirmation",label:"Type DELIVERED to confirm",required:true,max:20},
+        {id:"confirmation",label:"Type: "+confirmation,required:true,max:40},
         ...(item.capsule.audience==="guild"?[{id:"message",label:"Reveal message ID",required:true,max:20}]:[]),
       ]));
       return true;
@@ -151,8 +181,9 @@ export class CapsuleCommand implements FeatureCommand{
       if(item.capsule.owner_id!==interaction.user.id||item.capsule.status!=="failed"){
         await interaction.reply({content:"Only the owner can retry a failed delivery.",flags:MessageFlags.Ephemeral});return true;
       }
-      const phrase=item.capsule.audience==="guild"?"NO MESSAGE WAS POSTED":"NO RECIPIENT RECEIVED IT";
-      await interaction.showModal(capsuleModal("capsule:retry-submit:"+capsuleId,"Confirm a safe delivery retry",[
+      const phrase=item.capsule.audience==="guild"?"NO MESSAGE WAS POSTED"
+        :item.capsule.audience==="owner"?"NO DM WAS RECEIVED":"RETRY MAY DUPLICATE RECEIVED DMS";
+      await interaction.showModal(capsuleModal("capsule:retry-submit:"+capsuleId,"Confirm a delivery retry",[
         {id:"confirmation",label:"Type: "+phrase,required:true,max:40},
       ]));
       return true;
