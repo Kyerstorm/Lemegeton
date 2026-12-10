@@ -125,6 +125,15 @@ test("contributor-audience capsule content is visible only to contributors after
     });
     await contributeToTimeCapsule({guildId:"111111111111111111",capsuleId:id,contributorId:"222222222222222222",content:"Owner contribution"});
     await contributeToTimeCapsule({guildId:"111111111111111111",capsuleId:id,contributorId:"444444444444444444",content:"Member contribution"});
+    const preRevealOwner=await getTimeCapsule("111111111111111111",id,"222222222222222222");
+    assert.deepEqual(preRevealOwner?.contributions.map(item=>item.content),["Owner contribution","Member contribution"]);
+    const preRevealContributor=await getTimeCapsule("111111111111111111",id,"444444444444444444");
+    assert.deepEqual(preRevealContributor?.contributions.map(item=>item.content),["","Member contribution"]);
+    assert.deepEqual(preRevealContributor?.contributions.map(item=>item.contributor_id),["","444444444444444444"]);
+    assert.equal(preRevealContributor?.contributions[0]?.id,"");
+    assert.ok(preRevealContributor?.contributions[1]?.id);
+    assert.equal(preRevealContributor?.contributions[0]?.created_at,"");
+    assert.ok(preRevealContributor?.contributions[1]?.created_at);
     await sealTimeCapsule({guildId:"111111111111111111",capsuleId:id,ownerId:"222222222222222222"});
     await query("UPDATE time_capsules SET release_at='2000-01-01T00:00:00.000Z' WHERE id=$1",[id]);
     const [due]=await claimDueTimeCapsules();
