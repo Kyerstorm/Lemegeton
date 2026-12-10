@@ -66,11 +66,14 @@ export async function createRelayChain(input:{
   });
 }
 
-export async function listRelayChains(guildId:string,limit=15):Promise<Array<{id:string;title:string;current_turn:number;contribution_limit:number;members:number}>>{
+export async function listRelayChains(guildId:string,limit=15):Promise<Array<{
+  id:string;title:string;status:"open"|"paused"|"completed";branches:number;members:number;
+}>>{
   return query(
-    `SELECT c.id::text AS id,c.title,c.current_turn,c.contribution_limit,
+    `SELECT c.id::text AS id,c.title,c.status,
+      (SELECT COUNT(*) FROM relay_branches b WHERE b.chain_id=c.id AND b.guild_id=c.guild_id)::INT AS branches,
       (SELECT COUNT(*) FROM relay_members m WHERE m.chain_id=c.id AND m.guild_id=c.guild_id)::INT AS members
-     FROM relay_chains c WHERE c.guild_id=$1 AND c.status IN ('open','paused')
+     FROM relay_chains c WHERE c.guild_id=$1 AND c.status IN ('open','paused','completed')
      ORDER BY c.created_at DESC LIMIT $2`,
     [guildId,Math.max(1,Math.min(25,Math.floor(limit)))],
   );
