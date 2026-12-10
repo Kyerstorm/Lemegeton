@@ -402,7 +402,7 @@ export class CapsuleCommand implements FeatureCommand{
     const capsules=await listTimeCapsules(guildId,15,viewerId);
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Server time capsules")
       .setDescription(capsules.map(item=>"**#"+item.id+" · "+safeDisplay(item.title,100)+"**\n"+item.status+" · "+item.contribution_count+" contribution(s) · "+formatDate(item.release_at)+" · "+item.time_zone).join("\n\n").slice(0,3_900)
-        ||"You have no active capsules or failed deliveries available to review.");
+        ||"You have no capsules available to view in this server.");
     if(!capsules.length)return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
     )]};
