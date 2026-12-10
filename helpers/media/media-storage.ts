@@ -228,7 +228,8 @@ export async function storeTimeCapsuleAttachment(
       const assetId = inserted.rows[0]?.id;
       if (!assetId) throw new Error("The Time Capsule attachment registry could not be saved.");
       await database.query(
-        "INSERT INTO media_asset_cleanup_queue (asset_id) VALUES ($1) ON CONFLICT (asset_id) DO NOTHING",
+        "INSERT INTO media_asset_cleanup_queue (asset_id,next_attempt_at) VALUES ($1,NOW() + INTERVAL '1 hour') " +
+        "ON CONFLICT (asset_id) DO NOTHING",
         [assetId],
       );
     });
