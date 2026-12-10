@@ -134,6 +134,8 @@ test("contributor-audience capsule content is visible only to contributors after
     }),true);
     const outsider=await getTimeCapsule("111111111111111111",id,"555555555555555555");
     assert.equal(outsider?.capsule.description,"");
+    assert.equal(outsider?.capsule.owner_id,"");
+    assert.equal(outsider?.capsule.channel_id,"");
     assert.deepEqual(outsider?.contributions.map(item=>item.content),["",""]);
     assert.deepEqual(outsider?.contributions.map(item=>item.contributor_id),["",""]);
     assert.deepEqual(outsider?.contributions.map(item=>item.id),["",""]);
@@ -143,6 +145,10 @@ test("contributor-audience capsule content is visible only to contributors after
     assert.equal((await listTimeCapsules("111111111111111111",15,"222222222222222222")).some(item=>item.id===id),true);
     const contributor=await getTimeCapsule("111111111111111111",id,"444444444444444444");
     assert.equal(contributor?.capsule.description,"A group message");
+    assert.equal(contributor?.capsule.owner_id,"");
+    assert.equal(contributor?.capsule.channel_id,"");
+    assert.equal((await listTimeCapsules("111111111111111111",15,"444444444444444444"))
+      .find(item=>item.id===id)?.owner_id,"");
     assert.deepEqual(contributor?.contributions.map(item=>item.content),["Owner contribution","Member contribution"]);
     assert.deepEqual(contributor?.contributions.map(item=>item.contributor_id),["222222222222222222","444444444444444444"]);
     assert.ok(contributor?.contributions.every(item=>item.id.length>0&&Boolean(item.created_at)));
