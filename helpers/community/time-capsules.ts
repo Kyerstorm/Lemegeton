@@ -319,10 +319,15 @@ export async function contributeToTimeCapsule(input: {
 
     if (attachment) {
       const mediaAsset = await client.query(
-        "SELECT id FROM media_assets WHERE provider='rocksdb' AND is_private=TRUE AND guild_id=$1 AND namespace=$2 AND object_key=$3 AND uploaded_by=$4",
+        "SELECT content_type,size_bytes FROM media_assets " +
+        "WHERE provider='rocksdb' AND is_private=TRUE AND guild_id=$1 AND namespace=$2 AND object_key=$3 AND uploaded_by=$4 FOR SHARE",
         [input.guildId,`time-capsules/${input.guildId}`,attachment.objectKey,input.contributorId],
       );
-      if (!mediaAsset.rowCount) throw new Error("That attachment is not registered to this contributor and server.");
+      const registeredAsset = mediaAsset.rows[0] as { content_type: string; size_bytes: string | number } | undefined;
+      if (!registeredAsset) throw new Error("That attachment is not registered to this contributor and server.");
+      if (registeredAsset.content_type !== attachment.contentType || Number(registeredAsset.size_bytes) !== attachment.sizeBytes) {
+        throw new Error("The capsule attachment metadata does not match its stored file.");
+      }
       const attachmentCount = await client.query(
         "SELECT COUNT(*) AS count FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2 AND object_key IS NOT NULL AND contributor_id<>$3",
         [input.capsuleId,input.guildId,input.contributorId],
