@@ -444,7 +444,11 @@ export class CapsuleCommand implements FeatureCommand{
       ||(capsule.audience==="contributors"&&isContributor);
     if(["collecting","sealed","revealing","failed"].includes(capsule.status)
       &&canSeeContributorList&&item.contributions.length){
-      embed.addFields({name:"Contributors",value:item.contributions.map(x=>"<@"+x.contributor_id+">").join(", ").slice(0,900)});
+      const visibleContributorIds=item.contributions.map(entry=>entry.contributor_id)
+        .filter(id=>/^\d{17,20}$/.test(id));
+      if(visibleContributorIds.length){
+        embed.addFields({name:"Contributors",value:visibleContributorIds.map(id=>"<@"+id+">").join(", ").slice(0,900)});
+      }
     }
     const visibleContributions=item.contributions.filter(entry =>
       entry.content || entry.attachment_name || entry.source_url,
