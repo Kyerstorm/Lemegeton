@@ -262,9 +262,15 @@ export async function contributeToTimeCapsule(input: {
   if (!USER_ID_PATTERN.test(input.guildId) || !USER_ID_PATTERN.test(input.contributorId)) {
     throw new Error("A valid server and Discord contributor ID are required.");
   }
-  const content = requiredText(input.content, 2_500, "Contribution");
-  const sourceUrl = isValidHttpsUrl(cleanText(input.sourceUrl, 500));
+  const content = cleanText(input.content, 2_500);
+  const sourceValue = input.sourceUrl?.trim() ?? "";
+  if (sourceValue.length > 500) throw new Error("Capsule source links are limited to 500 characters.");
+  const sourceUrl = isValidHttpsUrl(sourceValue);
+
   const attachment = input.attachment ?? null;
+  if (!content && !attachment && !sourceUrl) {
+    throw new Error("Add a message, one supported file or an HTTPS source link.");
+  }
   if (attachment && input.removeAttachment) {
     throw new Error("Upload a replacement file or remove the current file, not both.");
   }
