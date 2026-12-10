@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
 import {
   deleteArchiveAsset,
+  downloadTimeCapsuleUpload,
+  TIME_CAPSULE_ATTACHMENT_MAX_BYTES,
   readTimeCapsuleAttachment,
   storeTimeCapsuleAttachment,
   deleteCustomRoleIconSource,
@@ -20,6 +22,35 @@ import {
   cancelTimeCapsule,claimDueTimeCapsules,contributeToTimeCapsule,createTimeCapsule,
   finishTimeCapsuleReveal,getTimeCapsule,sealTimeCapsule,
 } from "../helpers/community/time-capsules.js";
+
+test("Time Capsule attachment downloads are restricted to Discord CDN and the 8 MB limit", async () => {
+  const expected = Buffer.from("capsule attachment");
+  const fetcher: typeof fetch = async (input,init) => {
+    assert.equal(new URL(String(input)).hostname,"cdn.discordapp.com");
+    assert.equal(init?.redirect,"error");
+    assert.equal(init?.signal instanceof AbortSignal,true);
+    return new Response(expected);
+  };
+  assert.deepEqual(
+    await downloadTimeCapsuleUpload("https://cdn.discordapp.com/attachments/1/2/file.mp3",fetcher),
+    expected,
+  );
+  await assert.rejects(
+    () => downloadTimeCapsuleUpload("https://example.com/file.mp3",fetcher),
+    /Discord's attachment CDN/,
+  );
+  await assert.rejects(
+    () => downloadTimeCapsuleUpload("http://cdn.discordapp.com/file.mp3",fetcher),
+    /Discord's attachment CDN/,
+  );
+  const oversizedFetcher: typeof fetch = async () => new Response(null,{
+    headers:{"content-length":String(TIME_CAPSULE_ATTACHMENT_MAX_BYTES+1)},
+  });
+  await assert.rejects(
+    () => downloadTimeCapsuleUpload("https://cdn.discordapp.com/attachments/1/2/large.mp3",oversizedFetcher),
+    /limited to 8388608 bytes/,
+  );
+});
 
 test("private RocksDB media round-trips chunked Archive uploads and guild-scoped role icons", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-rocks-media-"));
