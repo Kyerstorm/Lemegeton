@@ -610,15 +610,17 @@ export class RelayCommand implements FeatureCommand{
     if(item.members.length)embed.addFields({name:"Contributors",value:item.members.slice(0,18).map(row=>"<@"+row.user_id+">").join(", ").slice(0,850)});
     const rows:Array<ActionRowBuilder<ButtonBuilder>|ActionRowBuilder<StringSelectMenuBuilder>>=[];
     const memberButtons:ButtonBuilder[]=[];
-    if(status==="open"){
-      if(!isMember&&chain.join_policy==="open"){
-        memberButtons.push(new ButtonBuilder().setCustomId("relay:join:"+chain.id).setLabel("Join").setStyle(ButtonStyle.Secondary));
-      }
-      if(isMember){
+    if(status==="open"&&!isMember&&chain.join_policy==="open"){
+      memberButtons.push(new ButtonBuilder().setCustomId("relay:join:"+chain.id).setLabel("Join").setStyle(ButtonStyle.Secondary));
+    }
+    if(isMember){
+      if(status==="open"){
         memberButtons.push(new ButtonBuilder().setCustomId("relay:contribute:"+chain.id+":"+branch?.id).setLabel("Contribute").setStyle(ButtonStyle.Primary));
-        if(item.contributions.some(row=>row.status==="accepted"&&row.is_hidden===0)){
-          memberButtons.push(new ButtonBuilder().setCustomId("relay:branch-create:"+chain.id+":"+branch?.id).setLabel("Create branch").setStyle(ButtonStyle.Secondary));
-        }
+      }
+      const hasAcceptedForkPoint=item.contributions.some(row=>row.status==="accepted"&&row.is_hidden===0)
+        ||Boolean(item.parentContribution&&!item.parentContribution.is_hidden);
+      if(hasAcceptedForkPoint&&["open","completed"].includes(chain.status)){
+        memberButtons.push(new ButtonBuilder().setCustomId("relay:branch-create:"+chain.id+":"+branch?.id).setLabel("Create branch").setStyle(ButtonStyle.Secondary));
       }
     }
     if(memberButtons.length)rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(memberButtons));
