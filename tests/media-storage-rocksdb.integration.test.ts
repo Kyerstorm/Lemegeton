@@ -157,7 +157,11 @@ test("Time Capsule files stay private until reveal and are removed safely on can
       [cancelledUpload.objectKey,guildId],
     );
     await cancelTimeCapsule({guildId,capsuleId:cancelledId,ownerId});
-    assert.equal((await getTimeCapsule(guildId,cancelledId,ownerId))?.contributions[0]?.attachment_name,null);
+    const cancelled = await getTimeCapsule(guildId,cancelledId,ownerId);
+    assert.equal(cancelled?.capsule.description,"");
+    assert.equal(cancelled?.contributions[0]?.content,"");
+    assert.equal(cancelled?.contributions[0]?.source_url,null);
+    assert.equal(cancelled?.contributions[0]?.attachment_name,null);
     assert.equal(await deleteArchiveAsset(Number(cancelledAsset[0]?.id)),true);
     assert.equal(await readTimeCapsuleAttachment(cancelledUpload.objectKey,guildId),null);
   } finally {
