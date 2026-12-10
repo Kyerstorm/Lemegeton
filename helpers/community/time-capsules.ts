@@ -209,7 +209,8 @@ export async function listTimeCapsules(guildId: string, limit = 15, viewerId?: s
        )
        AND (c.audience<>'owner' OR c.owner_id=$3)
      ORDER BY CASE WHEN c.status='failed' THEN 0 WHEN c.status='revealed' THEN 2 ELSE 1 END,
-       c.release_at DESC LIMIT $2`,
+       CASE WHEN c.status IN ('collecting','sealed') THEN c.release_at END ASC,
+       CASE WHEN c.status='revealed' THEN c.release_at END DESC LIMIT $2`,
     [guildId,Math.max(1,Math.min(25,Math.floor(limit))),viewerId??""],
   );
 }
