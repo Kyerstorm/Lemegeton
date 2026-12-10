@@ -40,22 +40,26 @@
   <!-- Orthogonal connectors are behind every node. -->
   <path class="connector" d="M228 244 H340"/>
   <path class="connector" d="M590 288 V360"/>
-  <path class="connector" d="M840 408 H960"/>
-  <path class="connector" d="M590 456 V560"/>
-  <path class="connector" d="M840 432 H872 Q880 432 880 440 V600 Q880 608 888 608 H960"/>
-  <path class="connector" d="M960 624 H840"/>
-  <path class="connector" d="M1360 408 H1384 Q1392 408 1392 416 V692 Q1392 700 1384 700 H592 V656"/>
+  <path class="connector" d="M840 392 H960"/>
+  <path class="connector" d="M960 424 H840"/>
+  <path class="connector" d="M840 448 H872 Q880 448 880 456 V600 Q880 608 888 608 H960"/>
+  <path class="connector" d="M840 584 H960"/>
+  <path class="connector" d="M960 632 H840"/>
+  <path class="connector" d="M840 580 H888 Q896 580 896 572 V472 Q896 464 904 464 H1112 Q1120 464 1120 456"/>
+  <path class="connector" d="M1200 456 V504 Q1200 512 1192 512 H904 Q896 512 896 520 V624 Q896 632 888 632 H840"/>
   <path class="connector" d="M340 608 H228"/>
 
   <!-- Masks keep labels clear of connector strokes. -->
-  <rect class="mask" x="858" y="392" width="84" height="16" rx="4"/>
-  <text class="connector-label" x="900" y="404">STATE</text>
+  <rect class="mask" x="858" y="384" width="84" height="16" rx="4"/>
+  <text class="connector-label" x="900" y="396">WRITE</text>
+  <rect class="mask" x="858" y="416" width="84" height="16" rx="4"/>
+  <text class="connector-label" x="900" y="428">READ</text>
   <rect class="mask" x="846" y="516" width="68" height="16" rx="4"/>
-  <text class="connector-label" x="880" y="528">UPLOAD</text>
+  <text class="connector-label" x="880" y="528">CLAIM</text>
   <rect class="mask" x="852" y="612" width="96" height="16" rx="4"/>
   <text class="connector-label" x="900" y="624">OBJECT READ</text>
-  <rect class="mask" x="868" y="688" width="112" height="16" rx="4"/>
-  <text class="connector-label" x="924" y="700">CLAIMS / CLEANUP</text>
+  <rect class="mask" x="844" y="576" width="112" height="16" rx="4"/>
+  <text class="connector-label" x="900" y="588">OBJECT DELETE</text>
   <rect class="mask" x="236" y="592" width="96" height="16" rx="4"/>
   <text class="connector-label" x="284" y="604">REVEAL</text>
 
