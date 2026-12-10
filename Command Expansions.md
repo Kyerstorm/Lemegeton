@@ -699,7 +699,7 @@ After sealing, normal members must not be able to retrieve hidden contents throu
 - Keep metadata, ownership, guild scope and reveal state in libSQL.
 - Keep binary attachments in the existing RocksDB object store with size and digest checks.
 - Do not expose attachment URLs or object identifiers before release.
-- Support user deletion and the v3 guild retention policy. A sealed capsule must not become an exception to delete/retain rules.
+- Support operator-mediated privacy requests and the v3 guild delete/retain policy. Contributors can withdraw while a capsule is collecting; post-reveal erasure follows the documented privacy-request procedure and includes checking Discord-delivered copies. A sealed capsule must not become an exception to delete/retain rules.
 - Avoid a promise of cryptographic secrecy unless the actual implementation has a reviewed encryption and key-management design. "Sealed" means application access is blocked until reveal, not that the data is mathematically inaccessible to database operators.
 
 ### Completion criteria
