@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
 import {
-  createRelayChain, formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain,
-  reviewRelayContribution, submitRelayContribution,
+  createRelayBranch, createRelayChain, createRelayInvitation, finishRelayArchivePublication,
+  formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain, reserveRelayArchivePublication,
+  respondRelayInvitation, reviewRelayContribution, submitRelayContribution, voteRelayContribution,
 } from "../helpers/community/relay.js";
 
 test("Relay Markdown export includes completed accepted turns only and keeps turn order", () => {
@@ -14,7 +15,7 @@ test("Relay Markdown export includes completed accepted turns only and keeps tur
     chain: {
       id: "relay-1", guild_id: "111111111111111111", owner_id: "222222222222222222",
       title: "Shared universe", premise: "A story begins.\r\nMembers continue it.",
-      contribution_limit: 3, review_mode: "owner", status: "completed", current_turn: 4,
+      contribution_limit: 3, review_mode: "owner", join_policy: "open", status: "completed", current_turn: 4,
       created_at: "2026-11-30T00:00:00.000Z",
     },
     members: [],
@@ -39,7 +40,7 @@ test("Relay Markdown export includes completed accepted turns only and keeps tur
   assert.throws(() => formatRelayCompilation({
     ...details,
     chain: { ...details.chain, status: "open" },
-  }), /Only completed Relay chains/);
+  }), /Only completed Relay branches/);
 });
 
 test("Relay rotates turns, advances rejected contributions and remains guild-isolated", async () => {
@@ -181,6 +182,192 @@ test("Relay revision requests preserve the previous version and only the author 
       guildId:"111111111111111111",chainId,contributionId:pending.id,
       reviewerId:"333333333333333333",approve:true,
     }),/Only the chain owner/);
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+
+test("Relay branches fork accepted turns and keep their own turn sequence", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-branch-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Branching tale",
+      premise:"A contributor changes the direction of the story.",contributionLimit:2,reviewMode:"automatic",
+    });
+    await joinRelayChain(guildId,chainId,"333333333333333333");
+    await joinRelayChain(guildId,chainId,"444444444444444444");
+    const first=await submitRelayContribution({guildId,chainId,authorId:"222222222222222222",content:"The door opens."});
+    assert.equal(first.status,"accepted");
+    const branchId=await createRelayBranch({
+      guildId,chainId,actorId:"333333333333333333",parentContributionId:first.id,name:"The other side",
+    });
+    const firstBranchTurn=await submitRelayContribution({
+      guildId,chainId,branchId,authorId:"333333333333333333",content:"A different world waits beyond it.",
+    });
+    assert.equal(firstBranchTurn.turn,1);
+    const secondBranchTurn=await submitRelayContribution({
+      guildId,chainId,branchId,authorId:"444444444444444444",content:"The world begins to change.",
+    });
+    assert.equal(secondBranchTurn.turn,2);
+    const branch=await getRelayChain(guildId,chainId,branchId);
+    assert.equal(branch?.branch?.name,"The other side");
+    assert.equal(branch?.branch?.status,"completed");
+    assert.equal(branch?.parentContribution?.id,first.id);
+    assert.deepEqual(branch?.contributions.map(row=>row.turn_number),[1,2]);
+    const markdown=formatRelayCompilation(branch!);
+    assert.ok(markdown.includes("Forked after turn 1"));
+    assert.ok(markdown.includes("The door opens."));
+    assert.ok(markdown.indexOf("A different world waits beyond it.")<markdown.indexOf("The world begins to change."));
+    const main=await getRelayChain(guildId,chainId);
+    assert.equal(main?.contributions.length,1);
+    assert.equal(main?.branch?.name,"Main");
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test("Relay invitations are guild-scoped, expire and add only the invited member", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-invite-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Invitation chain",
+      premise:"Only invited members may contribute.",contributionLimit:3,joinPolicy:"invited",
+    });
+    assert.equal(await joinRelayChain(guildId,chainId,"333333333333333333"),false);
+    const invitationId=await createRelayInvitation({
+      guildId,chainId,inviterId:"222222222222222222",inviteeId:"333333333333333333",
+    });
+    await assert.rejects(()=>respondRelayInvitation({
+      guildId,invitationId,userId:"444444444444444444",accept:true,
+    }),/does not belong to you/);
+    const acceptedChain=await respondRelayInvitation({guildId,invitationId,userId:"333333333333333333",accept:true});
+    assert.equal(acceptedChain,chainId);
+    const details=await getRelayChain(guildId,chainId);
+    assert.ok(details?.members.some(member=>member.user_id==="333333333333333333"));
+    assert.equal(await getRelayChain("999999999999999999",chainId),null);
+    await assert.rejects(()=>createRelayInvitation({
+      guildId,chainId,inviterId:"333333333333333333",inviteeId:"555555555555555555",
+    }),/chain owner/);
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test("Relay community review requires a member vote and holds the turn for requested revisions", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-community-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Community story",
+      premise:"Members decide what becomes canonical.",contributionLimit:3,reviewMode:"community",
+    });
+    await joinRelayChain(guildId,chainId,"333333333333333333");
+    const first=await submitRelayContribution({
+      guildId,chainId,authorId:"222222222222222222",content:"The group finds a map.",
+    });
+    assert.equal(first.status,"pending");
+    await assert.rejects(()=>voteRelayContribution({
+      guildId,chainId,contributionId:first.id,voterId:"222222222222222222",vote:"accept",
+    }),/own contribution/);
+    assert.equal(await voteRelayContribution({
+      guildId,chainId,contributionId:first.id,voterId:"333333333333333333",vote:"accept",
+    }),"accepted");
+    const second=await submitRelayContribution({
+      guildId,chainId,authorId:"333333333333333333",content:"The map points north.",
+    });
+    assert.equal(await voteRelayContribution({
+      guildId,chainId,contributionId:second.id,voterId:"222222222222222222",vote:"revision",
+    }),"revision_requested");
+    const details=await getRelayChain(guildId,chainId);
+    assert.equal(details?.branch?.current_turn,2);
+    assert.equal(details?.contributions.find(row=>row.id===second.id)?.status,"revision_requested");
+    await assert.rejects(()=>reviewRelayContribution({
+      guildId,chainId,contributionId:second.id,reviewerId:"222222222222222222",approve:true,
+    }),/community review/);
+    const revised=await submitRelayContribution({
+      guildId,chainId,authorId:"333333333333333333",content:"The map points to the northern pass.",
+    });
+    assert.equal(revised.id,second.id);
+    const afterRevision=await getRelayChain(guildId,chainId);
+    assert.equal(afterRevision?.revisions[0]?.content,"The map points north.");
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test("Relay Archive publication reservation is owner-only and idempotent", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-archive-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Archive-ready chain",
+      premise:"A short completed story.",contributionLimit:2,reviewMode:"owner",
+    });
+    await joinRelayChain(guildId,chainId,"333333333333333333");
+    const first=await submitRelayContribution({guildId,chainId,authorId:"222222222222222222",content:"Beginning."});
+    await reviewRelayContribution({guildId,chainId,contributionId:first.id,reviewerId:"222222222222222222",approve:true});
+    const second=await submitRelayContribution({guildId,chainId,authorId:"333333333333333333",content:"Ending."});
+    await reviewRelayContribution({guildId,chainId,contributionId:second.id,reviewerId:"222222222222222222",approve:true});
+    const details=await getRelayChain(guildId,chainId);
+    const branchId=details?.branch?.id;
+    assert.ok(branchId);
+    assert.equal(await reserveRelayArchivePublication({
+      guildId,chainId,branchId:branchId!,ownerId:"333333333333333333",
+    }),false);
+    assert.equal(await reserveRelayArchivePublication({
+      guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",
+    }),true);
+    assert.equal(await reserveRelayArchivePublication({
+      guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",
+    }),false);
+    await finishRelayArchivePublication({
+      guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",archiveEntryId:"901",
+    });
+    assert.equal(await reserveRelayArchivePublication({
+      guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",
+    }),false);
+    assert.equal((await getRelayChain(guildId,chainId))?.branch?.archive_entry_id,"901");
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
+
+
+test("Relay turn rotation continues after a rejected contribution", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-rejection-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Rotation after rejection",
+      premise:"Rejected turns still consume their contributor's slot.",contributionLimit:3,reviewMode:"owner",
+    });
+    await joinRelayChain(guildId,chainId,"333333333333333333");
+    await joinRelayChain(guildId,chainId,"444444444444444444");
+    const first=await submitRelayContribution({guildId,chainId,authorId:"222222222222222222",content:"Opening."});
+    await reviewRelayContribution({guildId,chainId,contributionId:first.id,reviewerId:"222222222222222222",approve:true});
+    const rejected=await submitRelayContribution({guildId,chainId,authorId:"333333333333333333",content:"Rejected turn."});
+    await reviewRelayContribution({guildId,chainId,contributionId:rejected.id,reviewerId:"222222222222222222",approve:false});
+    const next=await submitRelayContribution({guildId,chainId,authorId:"444444444444444444",content:"The next member continues."});
+    assert.equal(next.turn,3);
+    await reviewRelayContribution({guildId,chainId,contributionId:next.id,reviewerId:"222222222222222222",approve:true});
+    const details=await getRelayChain(guildId,chainId);
+    assert.equal(details?.next_contributor_id,"222222222222222222");
+    assert.deepEqual(details?.contributions.map(row=>row.author_id),[
+      "222222222222222222","333333333333333333","444444444444444444",
+    ]);
   }finally{
     await closeDatabase();
     await rm(directory,{recursive:true,force:true});
