@@ -191,7 +191,9 @@ export async function listTimeCapsules(guildId: string, limit = 15, viewerId?: s
   id: string; owner_id: string; title: string; release_at: string; time_zone: string; audience: CapsuleAudience; status: CapsuleStatus; contribution_count: number;
 }>> {
   return query(
-    `SELECT c.id::text,c.owner_id::text,c.title,c.release_at,
+    `SELECT c.id::text,
+      CASE WHEN c.audience='guild' OR c.owner_id=$3 THEN c.owner_id::text ELSE '' END AS owner_id,
+      c.title,c.release_at,
       COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=c.id AND z.guild_id=c.guild_id),'UTC') AS time_zone,
       c.audience,c.status,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
@@ -221,7 +223,10 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
 } | null> {
   const viewer = viewerId ?? "";
   const capsule = await queryOne<TimeCapsule>(
-    `SELECT c.id::text,c.guild_id::text,c.owner_id::text,c.channel_id::text,c.title,
+    `SELECT c.id::text,c.guild_id::text,
+      CASE WHEN c.audience='guild' OR c.owner_id=$3 THEN c.owner_id::text ELSE '' END AS owner_id,
+      CASE WHEN c.audience='guild' OR c.owner_id=$3 THEN c.channel_id::text ELSE '' END AS channel_id,
+      c.title,
       CASE
         WHEN c.status='collecting' AND c.owner_id=$3 THEN c.description
         WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
