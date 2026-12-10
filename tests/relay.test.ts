@@ -380,3 +380,36 @@ test("Relay turn rotation continues after a rejected contribution", async () => 
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+
+test("Relay hiding a pending contribution advances the turn without blocking the next member", async () => {
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-relay-hide-pending-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const chainId=await createRelayChain({
+      guildId,ownerId:"222222222222222222",title:"Moderated turn",
+      premise:"A hidden pending turn should not block the branch.",contributionLimit:3,reviewMode:"owner",
+    });
+    await joinRelayChain(guildId,chainId,"333333333333333333");
+    await joinRelayChain(guildId,chainId,"444444444444444444");
+    const first=await submitRelayContribution({guildId,chainId,authorId:"222222222222222222",content:"Opening."});
+    await reviewRelayContribution({guildId,chainId,contributionId:first.id,reviewerId:"222222222222222222",approve:true});
+    const pending=await submitRelayContribution({guildId,chainId,authorId:"333333333333333333",content:"Hidden pending turn."});
+    await hideRelayContribution({
+      guildId,chainId,contributionId:pending.id,moderatorId:"555555555555555555",note:"Removed by moderation.",
+    });
+    const details=await getRelayChain(guildId,chainId);
+    assert.equal(details?.branch?.current_turn,3);
+    assert.equal(details?.contributions.find(row=>row.id===pending.id)?.status,"rejected");
+    assert.equal(details?.contributions.find(row=>row.id===pending.id)?.is_hidden,1);
+    assert.equal(details?.next_contributor_id,"444444444444444444");
+    const next=await submitRelayContribution({
+      guildId,chainId,authorId:"444444444444444444",content:"The next member continues.",
+    });
+    assert.equal(next.turn,3);
+  }finally{
+    await closeDatabase();
+    await rm(directory,{recursive:true,force:true});
+  }
+});
