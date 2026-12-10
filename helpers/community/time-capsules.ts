@@ -189,9 +189,10 @@ export async function listTimeCapsules(guildId: string, limit = 15, viewerId?: s
       COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=c.id AND z.guild_id=c.guild_id),'UTC') AS time_zone,
       c.audience,c.status,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
-     FROM time_capsules c WHERE c.guild_id=$1 AND c.status IN ('collecting','sealed')
+     FROM time_capsules c WHERE c.guild_id=$1
+       AND (c.status IN ('collecting','sealed') OR (c.status='failed' AND c.owner_id=$3))
        AND (c.audience<>'owner' OR c.owner_id=$3)
-     ORDER BY c.release_at ASC LIMIT $2`,
+     ORDER BY CASE WHEN c.status='failed' THEN 0 ELSE 1 END,c.release_at ASC LIMIT $2`,
     [guildId,Math.max(1,Math.min(25,Math.floor(limit))),viewerId??""],
   );
 }
@@ -662,12 +663,22 @@ async function runCapsuleWorker(client: Client): Promise<void> {
         });
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Unknown capsule delivery error";
-        await finishTimeCapsuleReveal({
+        const recorded = await finishTimeCapsuleReveal({
           guildId:capsule.guild_id,capsuleId:capsule.id,claimToken:capsule.claim_token,failedReason:reason,
         }).catch(() => false);
-        logger.warn("Time capsule reveal failed and was marked for moderator review",{
+        logger.warn("Time capsule reveal failed and was marked for owner review",{
           guildId:capsule.guild_id,capsuleId:capsule.id,reason,
         });
+        if (recorded) {
+          await client.users.fetch(capsule.owner_id)
+            .then(owner => owner.send({
+              content: "Time capsule #" + capsule.id + " could not be revealed. Open /capsule in its server to review the failed delivery. Check the destination or recipients before using a retry or reconciliation action.",
+              allowedMentions: { parse: [] },
+            }))
+            .catch(() => logger.warn("Time capsule owner could not be notified about a failed reveal",{
+              guildId:capsule.guild_id,capsuleId:capsule.id,
+            }));
+        }
       }
     }
   } catch (error) {
