@@ -4,7 +4,7 @@ import { logger } from "../runtime/logger.js";
 import { cleanText, isValidHttpsUrl, safeDisplay } from "../security/security.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 import type { Client } from "discord.js";
-import { AttachmentBuilder, EmbedBuilder as DiscordEmbedBuilder } from "discord.js";
+import { AttachmentBuilder, ChannelType, EmbedBuilder as DiscordEmbedBuilder, PermissionFlagsBits } from "discord.js";
 import {
   queueTimeCapsuleAttachmentCleanup,
   readTimeCapsuleAttachment,
@@ -228,7 +228,14 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
   );
   if (!capsule) return null;
   const contributions = await query<TimeCapsuleContribution>(
-    `SELECT x.id::text,x.contributor_id::text,
+    `SELECT x.id::text,
+      CASE
+        WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
+          SELECT 1 FROM time_capsule_contributions v
+          WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+        ) THEN x.contributor_id::text
+        ELSE ''
+      END AS contributor_id,
       CASE
         WHEN c.status='collecting' AND (c.owner_id=$3 OR x.contributor_id=$3) THEN x.content
         WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
@@ -703,8 +710,18 @@ async function deliverCapsule(client: Client, capsule: DueCapsule): Promise<stri
 
   if (capsule.audience === "guild") {
     const channel = await client.channels.fetch(capsule.channel_id);
-    if (!channel || !channel.isTextBased() || !("send" in channel) || !("guildId" in channel) || channel.guildId !== capsule.guild_id) {
+    if (!channel
+      || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)
+      || channel.guildId !== capsule.guild_id) {
       throw new Error("The configured capsule channel is unavailable in its server.");
+    }
+    const botMember = guild.members.me ?? await guild.members.fetchMe();
+    const permissions = channel.permissionsFor(botMember);
+    if (!permissions || !permissions.has(PermissionFlagsBits.ViewChannel)
+      || !permissions.has(PermissionFlagsBits.SendMessages)
+      || !permissions.has(PermissionFlagsBits.AttachFiles)
+      || !permissions.has(PermissionFlagsBits.EmbedLinks)) {
+      throw new Error("The bot needs View Channel, Send Messages, Attach Files and Embed Links in the reveal channel.");
     }
     const message = await channel.send({ embeds, files: files(), allowedMentions: { parse: [] } });
     return message.id;
