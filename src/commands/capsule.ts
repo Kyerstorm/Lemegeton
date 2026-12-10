@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import type {FeatureCommand} from "../../helpers/commands/command.js";
 import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
+import {safeDisplay} from "../../helpers/security/security.js";
 import {
   downloadTimeCapsuleUpload,
   storeTimeCapsuleAttachment,
@@ -346,7 +347,7 @@ export class CapsuleCommand implements FeatureCommand{
   private async browsePayload(guildId:string,viewerId:string){
     const capsules=await listTimeCapsules(guildId,15,viewerId);
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Server time capsules")
-      .setDescription(capsules.map(item=>"**#"+item.id+" · "+item.title+"**\n"+item.status+" · "+item.contribution_count+" contribution(s) · "+formatDate(item.release_at)+" · "+item.time_zone).join("\n\n").slice(0,3_900)
+      .setDescription(capsules.map(item=>"**#"+item.id+" · "+safeDisplay(item.title,100)+"**\n"+item.status+" · "+item.contribution_count+" contribution(s) · "+formatDate(item.release_at)+" · "+item.time_zone).join("\n\n").slice(0,3_900)
         ||"You have no active capsules or failed deliveries available to review.");
     if(!capsules.length)return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
@@ -375,8 +376,8 @@ export class CapsuleCommand implements FeatureCommand{
           ? "This capsule was cancelled before its reveal."
           : "The capsule message remains sealed until its scheduled reveal.";
     const embed=new EmbedBuilder().setColor(capsule.status==="revealed"?EMBED_COLOURS.success:EMBED_COLOURS.primary)
-      .setTitle("#"+capsule.id+" · "+capsule.title)
-      .setDescription(message)
+      .setTitle(safeDisplay("#"+capsule.id+" · "+capsule.title,256))
+      .setDescription(safeDisplay(message,4_000))
       .addFields(
         {name:"Status",value:capsule.status,inline:true},
         {name:"Audience",value:capsule.audience,inline:true},
@@ -394,9 +395,9 @@ export class CapsuleCommand implements FeatureCommand{
       entry.content || entry.attachment_name || entry.source_url,
     );
     for(const entry of visibleContributions.slice(0,19)){
-      const details=[entry.content.slice(0,380)];
+      const details=[safeDisplay(entry.content,380)];
       if(entry.attachment_name){
-        details.push("Attachment: "+entry.attachment_name+" ("+Math.ceil(Number(entry.attachment_size_bytes??0)/1024)+" KB)");
+        details.push("Attachment: "+safeDisplay(entry.attachment_name,120)+" ("+Math.ceil(Number(entry.attachment_size_bytes??0)/1024)+" KB)");
       }
       if(entry.source_url)details.push("Link: <"+entry.source_url+">");
       embed.addFields({name:"Contribution · "+entry.contributor_id,value:details.join("\n").slice(0,1_024),inline:false});
