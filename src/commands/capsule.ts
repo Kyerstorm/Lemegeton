@@ -34,11 +34,12 @@ function capsuleContributionModal(capsuleId:string):ModalBuilder {
   const result=capsuleModal("capsule:contribute-submit:"+capsuleId,"Add a capsule contribution",[
     {id:"content",label:"Your message",required:true,paragraph:true,max:2_500},
     {id:"source",label:"HTTPS source link (optional)",max:500},
+    {id:"remove-attachment",label:"Type REMOVE to delete your current file",max:20},
   ]);
   result.addLabelComponents(
     new LabelBuilder()
       .setLabel("Attachment · images, audio or video · max 8 MB")
-      .setDescription("One file per contribution. Files remain private until the capsule is revealed.")
+      .setDescription("One file per contribution, up to 8 MB. Leave empty to keep your current file; type REMOVE above to delete it.")
       .setFileUploadComponent(
         new FileUploadBuilder().setCustomId("attachment").setRequired(false).setMinValues(0).setMaxValues(1),
       ),
@@ -204,6 +205,8 @@ export class CapsuleCommand implements FeatureCommand{
       if(action==="contribute-submit"&&id){
         await interaction.deferReply({flags:MessageFlags.Ephemeral});
         const upload=interaction.fields.getUploadedFiles("attachment")?.first();
+        const removeAttachment=interaction.fields.getTextInputValue("remove-attachment").trim().toUpperCase()==="REMOVE";
+        if(upload&&removeAttachment)throw new Error("Upload a replacement file or remove the current file, not both.");
         let attachment;
         if(upload){
           if(upload.size>TIME_CAPSULE_ATTACHMENT_MAX_BYTES){
@@ -221,6 +224,7 @@ export class CapsuleCommand implements FeatureCommand{
           content:interaction.fields.getTextInputValue("content"),
           sourceUrl:interaction.fields.getTextInputValue("source").trim()||undefined,
           attachment,
+          removeAttachment,
         });
         await interaction.editReply({
           content:"Your capsule contribution was saved. You can update it until the capsule is sealed.",
@@ -326,7 +330,7 @@ export class CapsuleCommand implements FeatureCommand{
 
   private homePayload(){
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Time capsules")
-      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Members can add text, one supported file and an HTTPS source link; files are limited to 8 MB. Scheduled delivery depends on the bot being online and having access to the destination or recipients. Sealed content and supported attachments stay hidden until reveal; storage is not cryptographically encrypted.");
+      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Members can add text, one supported file and an HTTPS source link; files are limited to 8 MB. Scheduled delivery depends on the bot being online and having access to the destination or recipients. Sealed content stays hidden until reveal. The bot is not end-to-end encrypted and operators can access stored text.");
     return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:create").setLabel("Create capsule").setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse capsules").setStyle(ButtonStyle.Secondary),
