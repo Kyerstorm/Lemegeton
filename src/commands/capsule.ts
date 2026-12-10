@@ -345,7 +345,7 @@ export class CapsuleCommand implements FeatureCommand{
     const capsules=await listTimeCapsules(guildId,15,viewerId);
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Server time capsules")
       .setDescription(capsules.map(item=>"**#"+item.id+" · "+item.title+"**\n"+item.status+" · "+item.contribution_count+" contribution(s) · "+formatDate(item.release_at)+" · "+item.time_zone).join("\n\n").slice(0,3_900)
-        ||"This server has no collecting or sealed capsules.");
+        ||"You have no active capsules or failed deliveries available to review.");
     if(!capsules.length)return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
     )]};
@@ -382,7 +382,10 @@ export class CapsuleCommand implements FeatureCommand{
         {name:"Time zone",value:capsule.time_zone,inline:true},
         {name:"Contributions",value:String(item.contributions.length),inline:true},
       );
-    if(capsule.status==="collecting"&&item.contributions.length){
+    const canSeeContributorList=capsule.audience==="guild"||isOwner
+      ||(capsule.audience==="contributors"&&isContributor);
+    if(["collecting","sealed","revealing","failed"].includes(capsule.status)
+      &&canSeeContributorList&&item.contributions.length){
       embed.addFields({name:"Contributors",value:item.contributions.map(x=>"<@"+x.contributor_id+">").join(", ").slice(0,900)});
     }
     const visibleContributions=item.contributions.filter(entry =>
