@@ -223,7 +223,7 @@ export async function createRelayInvitation(input:{
      ON CONFLICT (guild_id,chain_id,invitee_id) DO UPDATE SET
        inviter_id=excluded.inviter_id,status='pending',created_at=CURRENT_TIMESTAMP,
        expires_at=excluded.expires_at,responded_at=NULL
-     WHERE relay_invitations.status IN ('declined','revoked','expired')
+     WHERE relay_invitations.status IN ('pending','declined','revoked','expired')
        OR datetime(relay_invitations.expires_at)<=datetime('now')
      RETURNING id::text AS id`,
     [input.chainId,input.guildId,input.inviterId,input.inviteeId,expiresAt],
@@ -235,7 +235,7 @@ export async function createRelayInvitation(input:{
 export async function respondRelayInvitation(input:{
   guildId:string;invitationId:string;userId:string;accept:boolean;
 }):Promise<string>{
-  return transaction(async client=>{
+  const result=await transaction(async client=>{
     const selected=await client.query<{id:string;chain_id:string;invitee_id:string;status:string;expires_at:string}>(
       "SELECT id::text,chain_id::text,invitee_id::text,status,expires_at FROM relay_invitations WHERE id=$1 AND guild_id=$2 FOR UPDATE",
       [input.invitationId,input.guildId],
@@ -245,7 +245,7 @@ export async function respondRelayInvitation(input:{
     if(invitation.status!=="pending")throw new Error("That Relay invitation is no longer pending.");
     if(Date.parse(invitation.expires_at)<=Date.now()){
       await client.query("UPDATE relay_invitations SET status='expired',responded_at=CURRENT_TIMESTAMP WHERE id=$1 AND guild_id=$2",[input.invitationId,input.guildId]);
-      throw new Error("That Relay invitation has expired.");
+      return {chainId:invitation.chain_id,expired:true};
     }
     const chain=await client.query<{status:string}>(
       "SELECT status FROM relay_chains WHERE id=$1 AND guild_id=$2",
@@ -262,10 +262,11 @@ export async function respondRelayInvitation(input:{
       "UPDATE relay_invitations SET status=$1,responded_at=CURRENT_TIMESTAMP WHERE id=$2 AND guild_id=$3 AND status='pending'",
       [input.accept?"accepted":"declined",input.invitationId,input.guildId],
     );
-    return invitation.chain_id;
+    return {chainId:invitation.chain_id,expired:false};
   });
+  if(result.expired)throw new Error("That Relay invitation has expired.");
+  return result.chainId;
 }
-
 export async function joinRelayChain(guildId:string,chainId:string,userId:string):Promise<boolean>{
   const row=await queryOne<{id:string}>(
     `INSERT INTO relay_members (chain_id,guild_id,user_id)
