@@ -420,3 +420,60 @@ test("contributor-audience delivery retry explicitly warns that already delivere
     assert.equal((await getTimeCapsule(guildId,id,ownerId))?.capsule.status,"sealed");
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
+
+
+test("capsules enforce the nine-upload slot limit and 18 MB combined attachment budget",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-capsule-attachment-budget-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const namespace="time-capsules/"+guildId;
+    let assetNumber=0;
+    async function attachment(contributorId:string,sizeBytes:number){
+      assetNumber+=1;
+      const objectKey=namespace+"/budget-"+assetNumber+".mp3";
+      await query(
+        "INSERT INTO media_assets (provider,namespace,bucket_name,object_key,content_type,size_bytes,sha256,is_private,uploaded_by,guild_id) " +
+        "VALUES ('rocksdb',$1,'local',$2,'audio/mpeg',$3,$4,TRUE,$5,$6)",
+        [namespace,objectKey,sizeBytes,"a".repeat(64),contributorId,guildId],
+      );
+      return {objectKey,name:"budget-"+assetNumber+".mp3",contentType:"audio/mpeg",sizeBytes};
+    }
+
+    const countCapsule=await createTimeCapsule({
+      guildId,ownerId,channelId:"333333333333333333",title:"Attachment count",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),
+    });
+    for(let i=0;i<9;i++){
+      const contributorId=String(300000000000000000n+BigInt(i+1));
+      await contributeToTimeCapsule({
+        guildId,capsuleId:countCapsule,contributorId,content:"",
+        attachment:await attachment(contributorId,1),
+      });
+    }
+    const tenthId="300000000000000010";
+    await assert.rejects(()=>contributeToTimeCapsule({
+      guildId,capsuleId:countCapsule,contributorId:tenthId,content:"",
+      attachment:await attachment(tenthId,1),
+    }),/at most 9 uploaded files/);
+
+    const sizeCapsule=await createTimeCapsule({
+      guildId,ownerId,channelId:"333333333333333333",title:"Attachment budget",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),
+    });
+    const sizes=[8*1024*1024,8*1024*1024,2*1024*1024];
+    for(let i=0;i<sizes.length;i++){
+      const contributorId=String(400000000000000000n+BigInt(i+1));
+      await contributeToTimeCapsule({
+        guildId,capsuleId:sizeCapsule,contributorId,content:"",
+        attachment:await attachment(contributorId,sizes[i]!),
+      });
+    }
+    const overBudgetId="400000000000000004";
+    await assert.rejects(()=>contributeToTimeCapsule({
+      guildId,capsuleId:sizeCapsule,contributorId:overBudgetId,content:"",
+      attachment:await attachment(overBudgetId,1),
+    }),/18 MB or less/);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
