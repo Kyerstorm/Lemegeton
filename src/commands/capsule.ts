@@ -31,11 +31,16 @@ function capsuleModal(customId:string,title:string,fields:Array<{id:string;label
   return result;
 }
 
-async function requireCapsuleDestination(guild:Guild,channelId:string):Promise<void> {
+async function requireCapsuleChannel(guild:Guild,channelId:string){
   const destination=await guild.channels.fetch(channelId).catch(()=>null);
   if(!destination||(destination.type!==ChannelType.GuildText&&destination.type!==ChannelType.GuildAnnouncement)){
     throw new Error("Choose a text or announcement channel in this server.");
   }
+  return destination;
+}
+
+async function requireCapsuleDestination(guild:Guild,channelId:string):Promise<void> {
+  const destination=await requireCapsuleChannel(guild,channelId);
   const botMember=guild.members.me??await guild.members.fetchMe();
   const permissions=destination.permissionsFor(botMember);
   if(!permissions||!permissions.has(PermissionFlagsBits.ViewChannel)
@@ -84,7 +89,7 @@ export class CapsuleCommand implements FeatureCommand{
     if(!interaction.guild||!interaction.channelId){
       await interaction.reply({content:"Open /capsule in a server text or announcement channel.",flags:MessageFlags.Ephemeral});return;
     }
-    try{await requireCapsuleDestination(interaction.guild,interaction.channelId);}
+    try{await requireCapsuleChannel(interaction.guild,interaction.channelId);}
     catch(error){
       await interaction.reply({content:error instanceof Error?error.message:"The reveal destination is unavailable.",flags:MessageFlags.Ephemeral});
       return;
@@ -101,7 +106,7 @@ export class CapsuleCommand implements FeatureCommand{
       if(!interaction.channelId||!interaction.guild){
         await interaction.reply({content:"Create capsules from a server text or announcement channel.",flags:MessageFlags.Ephemeral});return true;
       }
-      try{await requireCapsuleDestination(interaction.guild,interaction.channelId);}
+      try{await requireCapsuleChannel(interaction.guild,interaction.channelId);}
       catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"The reveal destination is unavailable.",flags:MessageFlags.Ephemeral});
         return true;
@@ -229,11 +234,12 @@ export class CapsuleCommand implements FeatureCommand{
       const [,action,id]=interaction.customId.split(":");
       if(action==="create-submit"&&id){
         if(!interaction.guild)throw new Error("Open this capsule from its original server.");
-        await requireCapsuleDestination(interaction.guild,id);
+        await requireCapsuleChannel(interaction.guild,id);
         const rawAudience=interaction.fields.getTextInputValue("audience").trim().toLowerCase();
         if(rawAudience&&rawAudience!=="guild"&&rawAudience!=="contributors"&&rawAudience!=="owner"){
           await interaction.reply({content:"Audience must be guild, contributors or owner.",flags:MessageFlags.Ephemeral});return true;
         }
+        if((rawAudience||"guild")==="guild")await requireCapsuleDestination(interaction.guild,id);
         const capsuleId=await createTimeCapsule({
           guildId:interaction.guildId,ownerId:interaction.user.id,channelId:id,
           title:interaction.fields.getTextInputValue("title"),
