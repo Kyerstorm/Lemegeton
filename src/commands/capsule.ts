@@ -45,8 +45,8 @@ async function requireCapsuleDestination(guild:Guild,channelId:string):Promise<v
   const permissions=destination.permissionsFor(botMember);
   if(!permissions||!permissions.has(PermissionFlagsBits.ViewChannel)
     ||!permissions.has(PermissionFlagsBits.SendMessages)||!permissions.has(PermissionFlagsBits.AttachFiles)
-    ||!permissions.has(PermissionFlagsBits.EmbedLinks)){
-    throw new Error("The bot needs View Channel, Send Messages, Attach Files and Embed Links in the reveal channel.");
+    ||!permissions.has(PermissionFlagsBits.EmbedLinks)||!permissions.has(PermissionFlagsBits.ReadMessageHistory)){
+    throw new Error("The bot needs View Channel, Send Messages, Attach Files, Embed Links and Read Message History in the reveal channel.");
   }
 }
 
