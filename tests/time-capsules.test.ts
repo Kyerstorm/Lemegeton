@@ -107,6 +107,10 @@ test("owner-audience capsules stay private and accept contributions only from th
     await contributeToTimeCapsule({
       guildId:"111111111111111111",capsuleId:id,contributorId:"222222222222222222",content:"Owner-only contribution",
     });
+    await sealTimeCapsule({guildId:"111111111111111111",capsuleId:id,ownerId:"222222222222222222"});
+    await query("UPDATE time_capsules SET status='revealed' WHERE id=$1",[id]);
+    assert.equal((await listTimeCapsules("111111111111111111",15,"222222222222222222")).some(item=>item.id===id),true);
+    assert.equal((await listTimeCapsules("111111111111111111",15,"444444444444444444")).some(item=>item.id===id),false);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
 
