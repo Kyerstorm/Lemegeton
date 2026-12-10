@@ -471,9 +471,10 @@ test("capsules enforce the nine-upload slot limit and 18 MB combined attachment 
       });
     }
     const tenthId="300000000000000010";
+    const tenthAttachment=await attachment(tenthId,1);
     await assert.rejects(()=>contributeToTimeCapsule({
       guildId,capsuleId:countCapsule,contributorId:tenthId,content:"",
-      attachment:await attachment(tenthId,1),
+      attachment:tenthAttachment,
     }),/at most 9 uploaded files/);
 
     const sizeCapsule=await createTimeCapsule({
@@ -489,9 +490,10 @@ test("capsules enforce the nine-upload slot limit and 18 MB combined attachment 
       });
     }
     const overBudgetId="400000000000000004";
+    const overBudgetAttachment=await attachment(overBudgetId,1);
     await assert.rejects(()=>contributeToTimeCapsule({
       guildId,capsuleId:sizeCapsule,contributorId:overBudgetId,content:"",
-      attachment:await attachment(overBudgetId,1),
+      attachment:overBudgetAttachment,
     }),/18 MB or less/);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
