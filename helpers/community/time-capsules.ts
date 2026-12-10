@@ -781,7 +781,10 @@ async function runCapsuleWorker(client: Client): Promise<void> {
         if (recorded) {
           await client.users.fetch(capsule.owner_id)
             .then(owner => owner.send({
-              content: "Time capsule #" + capsule.id + " could not be revealed. Open /capsule in its server to review the failed delivery. Check the destination or recipients before using a retry or reconciliation action.",
+              content: "Time capsule #" + capsule.id + " could not be fully revealed. Open /capsule in its server to review the failed delivery. " +
+                (capsule.audience === "contributors"
+                  ? "Some contributors may already have received the transcript and files; a retry can duplicate those DMs. "
+                  : "Check the destination or recipient before using a retry or reconciliation action."),
               allowedMentions: { parse: [] },
             }))
             .catch(() => logger.warn("Time capsule owner could not be notified about a failed reveal",{
