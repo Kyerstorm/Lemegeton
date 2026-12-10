@@ -664,6 +664,8 @@ Remaining limits: contributions are text-only; image/file contributions are not 
 
 The value is the shared reveal: members contribute now, the capsule stays sealed, and its contents become visible when the configured release condition is met.
 
+<sub>System integration: [Time Capsule architecture map](docs/architecture/time-capsule-system.svg)</sub>
+
 ### Capsule types
 
 - **Personal:** visible to its owner before sealing; revealed to the configured audience later.
