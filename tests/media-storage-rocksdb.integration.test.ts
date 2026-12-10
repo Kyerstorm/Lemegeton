@@ -101,7 +101,7 @@ test("Time Capsule files stay private until reveal and are removed safely on can
   try {
     await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: guildId });
     configureMediaStorage({
-      archiveUploadMaxBytes: 20 * 1024 * 1024,
+      archiveUploadMaxBytes: 1,
       rocksDbPath: join(directory, "objects"),
     });
 
