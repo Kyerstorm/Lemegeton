@@ -7,7 +7,7 @@ import { closeDatabase, initDatabase } from "../src/utility/database/libsql/data
 import { submitArchiveEntry } from "../helpers/archive/archive.js";
 import {
   createRelayBranch, createRelayChain, createRelayInvitation, finishRelayArchivePublication,
-  formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain, reserveRelayArchivePublication,
+  formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain, listRelayChains, reserveRelayArchivePublication,
   respondRelayInvitation, reviewRelayContribution, submitRelayContribution, voteRelayContribution,
 } from "../helpers/community/relay.js";
 
@@ -206,6 +206,11 @@ test("Relay branches fork accepted turns and keep their own turn sequence", asyn
     const second=await submitRelayContribution({guildId,chainId,authorId:"333333333333333333",content:"A hidden stairway appears."});
     assert.equal(second.status,"accepted");
     assert.equal((await getRelayChain(guildId,chainId))?.chain.status,"completed");
+    const completedChains=await listRelayChains(guildId);
+    assert.deepEqual(completedChains.map(item=>({id:item.id,status:item.status,branches:item.branches,members:item.members})),[
+      {id:chainId,status:"completed",branches:1,members:3},
+    ]);
+    assert.deepEqual(await listRelayChains("999999999999999999"),[]);
     const branchId=await createRelayBranch({
       guildId,chainId,actorId:"444444444444444444",parentContributionId:second.id,name:"The other side",
     });
