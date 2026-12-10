@@ -624,31 +624,6 @@ export async function finishTimeCapsuleReveal(input: {
   return result.length > 0;
 }
 
-function revealEmbeds(capsule: DueCapsule, contributions: TimeCapsuleContribution[]): EmbedBuilder[] {
-  const embeds: EmbedBuilder[] = [];
-  let embed = new DiscordEmbedBuilder().setTitle("Time capsule · " + safeDisplay(capsule.title,180))
-    .setDescription(safeDisplay(capsule.description,1_000) || "A sealed collection has reached its release date.");
-  for (const contribution of contributions) {
-    const details = [safeDisplay(contribution.content,380) || "No text contribution."];
-    if (contribution.source_url) details.push("Link: <" + contribution.source_url + ">");
-    if (contribution.attachment_name) {
-      details.push("Attachment: " + safeDisplay(contribution.attachment_name,120)
-        + " (" + Math.ceil(Number(contribution.attachment_size_bytes ?? 0) / 1024) + " KB)");
-    }
-    if (embed.data.fields && embed.data.fields.length >= 5) {
-      embeds.push(embed);
-      embed = new DiscordEmbedBuilder().setTitle("Time capsule · continued");
-    }
-    embed.addFields({
-      name: "From <@" + contribution.contributor_id + ">",
-      value: details.join("\n").slice(0,1_024),
-      inline: false,
-    });
-  }
-  embeds.push(embed);
-  return embeds.slice(0,10);
-}
-
 function capsuleTranscript(capsule: DueCapsule, contributions: TimeCapsuleContribution[]): Buffer {
   const lines = [
     "TIME CAPSULE: " + cleanText(capsule.title,180),
@@ -666,7 +641,7 @@ function capsuleTranscript(capsule: DueCapsule, contributions: TimeCapsuleContri
     lines.push(
       "",
       "CONTRIBUTOR: " + contribution.contributor_id,
-      "MESSAGE: " + cleanText(contribution.content,2_500 || 2_500) || "No written message.",
+      "MESSAGE: " + (cleanText(contribution.content,2_500) || "No written message."),
     );
     if (contribution.source_url) lines.push("SOURCE: " + contribution.source_url);
     if (contribution.attachment_name) {
@@ -690,7 +665,8 @@ function revealEmbeds(capsule: DueCapsule, contributions: TimeCapsuleContributio
         {name:"Contributions",value:String(contributions.length),inline:true},
         {name:"Uploaded files",value:String(attachmentCount),inline:true},
         {name:"Complete transcript",value:"All contribution text, source links and attachment details are included in the attached transcript.",inline:false},
-      ),
+      )
+      .setFooter({text:"Time Capsule #"+capsule.id+" · Lemegeton reveal"}),
   ];
 }
 
