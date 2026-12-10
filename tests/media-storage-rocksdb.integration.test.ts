@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
 import {
   deleteArchiveAsset,
+  readTimeCapsuleAttachment,
+  storeTimeCapsuleAttachment,
   deleteCustomRoleIconSource,
   readArchiveAsset,
   readCustomRoleIconSource,
@@ -14,6 +16,11 @@ import {
   configureMediaStorage,
 } from "../helpers/media/media-storage.js";
 import { closeRocksDb } from "../src/utility/database/rocksdb/rocksdb.js";
+import {
+  cancelTimeCapsule,claimDueTimeCapsules,contributeToTimeCapsule,createTimeCapsule,
+  finishTimeCapsuleReveal,getTimeCapsule,sealTimeCapsule,
+} from "../helpers/community/time-capsules.js";
+import { query } from "../src/utility/database/libsql/database.js";
 
 test("private RocksDB media round-trips chunked Archive uploads and guild-scoped role icons", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-rocks-media-"));
@@ -51,5 +58,92 @@ test("private RocksDB media round-trips chunked Archive uploads and guild-scoped
     closeRocksDb();
     await closeDatabase().catch(() => undefined);
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("Time Capsule files stay private until reveal and are removed safely on cancellation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-capsule-media-"));
+  const guildId = "987654321098765432";
+  const ownerId = "123456789012345678";
+  const contributorId = "234567890123456789";
+  const outsiderId = "345678901234567890";
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: guildId });
+    configureMediaStorage({
+      archiveUploadMaxBytes: 20 * 1024 * 1024,
+      rocksDbPath: join(directory, "objects"),
+    });
+
+    const capsuleId = await createTimeCapsule({
+      guildId,
+      ownerId,
+      channelId: "456789012345678901",
+      title: "Future audio",
+      releaseAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      audience: "contributors",
+    });
+    const upload = await storeTimeCapsuleAttachment(guildId, contributorId, {
+      name: "memory.mp3",
+      contentType: "audio/mpeg",
+      bytes: Buffer.from("capsule audio payload"),
+    });
+    await contributeToTimeCapsule({
+      guildId, capsuleId, contributorId, content: "A message for later", attachment: upload,
+      sourceUrl: "https://example.com/source",
+    });
+
+    const asset = await query<{ id: string }>(
+      "SELECT id::text AS id FROM media_assets WHERE object_key=$1 AND guild_id=$2",
+      [upload.objectKey,guildId],
+    );
+    const assetId = Number(asset[0]?.id);
+    assert.ok(assetId > 0);
+    assert.deepEqual(await readTimeCapsuleAttachment(upload.objectKey,guildId),Buffer.from("capsule audio payload"));
+    assert.equal(await readTimeCapsuleAttachment(upload.objectKey,"876543210987654321"),null);
+    assert.equal(await deleteArchiveAsset(assetId),false,"a linked contribution must keep its file");
+
+    const contributorView = await getTimeCapsule(guildId,capsuleId,contributorId);
+    assert.equal(contributorView?.contributions[0]?.content,"A message for later");
+    assert.equal(contributorView?.contributions[0]?.attachment_name,"memory.mp3");
+    assert.equal(contributorView?.contributions[0]?.source_url,"https://example.com/source");
+    const outsiderView = await getTimeCapsule(guildId,capsuleId,outsiderId);
+    assert.equal(outsiderView?.contributions[0]?.content,"");
+    assert.equal(outsiderView?.contributions[0]?.attachment_name,null);
+    assert.equal(outsiderView?.contributions[0]?.source_url,null);
+
+    await sealTimeCapsule({guildId,capsuleId,ownerId});
+    await query("UPDATE time_capsules SET release_at='2000-01-01T00:00:00.000Z' WHERE id=$1 AND guild_id=$2",[capsuleId,guildId]);
+    const due = await claimDueTimeCapsules();
+    const claimed = due.find(item => item.id === capsuleId);
+    assert.ok(claimed);
+    assert.equal(await finishTimeCapsuleReveal({guildId,capsuleId,claimToken:claimed.claim_token}),true);
+    const revealedForContributor = await getTimeCapsule(guildId,capsuleId,contributorId);
+    assert.equal(revealedForContributor?.contributions[0]?.attachment_name,"memory.mp3");
+    const revealedForOutsider = await getTimeCapsule(guildId,capsuleId,outsiderId);
+    assert.equal(revealedForOutsider?.contributions[0]?.attachment_name,null);
+
+    const cancelledId = await createTimeCapsule({
+      guildId,ownerId,channelId:"456789012345678901",title:"Cancelled audio",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),
+    });
+    const cancelledUpload = await storeTimeCapsuleAttachment(guildId,ownerId,{
+      name:"cancel.mp3",contentType:"audio/mpeg",bytes:Buffer.from("remove this file"),
+    });
+    await contributeToTimeCapsule({
+      guildId,capsuleId:cancelledId,contributorId:ownerId,content:"Cancel this capsule",attachment:cancelledUpload,
+    });
+    const cancelledAsset = await query<{ id: string }>(
+      "SELECT id::text AS id FROM media_assets WHERE object_key=$1 AND guild_id=$2",
+      [cancelledUpload.objectKey,guildId],
+    );
+    await cancelTimeCapsule({guildId,capsuleId:cancelledId,ownerId});
+    assert.equal((await getTimeCapsule(guildId,cancelledId,ownerId))?.contributions[0]?.attachment_name,null);
+    assert.equal(await deleteArchiveAsset(Number(cancelledAsset[0]?.id)),true);
+    assert.equal(await readTimeCapsuleAttachment(cancelledUpload.objectKey,guildId),null);
+  } finally {
+    closeRocksDb();
+    await closeDatabase().catch(() => undefined);
+    await rm(directory,{recursive:true,force:true});
   }
 });
