@@ -183,6 +183,8 @@ function componentOpensModal(interaction:Interaction):boolean{
   case "council":
    return ["settings","create","rank","eligibility","amend","discussion","evidence","accept-amendment",
     "reject-amendment","merge","start-voting","close-voting","cancel","reopen","verify"].includes(action??"");
+  case "capsule":
+   return ["create","contribute","edit","move","withdraw","mark-delivered","retry"].includes(action??"");
   default:return false;
  }
 }
@@ -203,6 +205,7 @@ function interactionLoadingActivity(interaction:Interaction):string{
   play:"Loading game session data…",
   profile:"Fetching server profile data…",
   "custom-role":"Checking role permissions…",
+  capsule:"Loading time capsules…",
   council:"Loading Council proposals…",
   settings:"Fetching server settings…",
   music:"Fetching artist and release data…",
@@ -269,6 +272,7 @@ function interactionLoadingActivity(interaction:Interaction):string{
    archive:"Saving your Archive contribution…",
    community:"Saving community changes…",
    "custom-role":"Updating your role settings…",
+   capsule:"Saving time capsule changes…",
    council:"Saving Council changes…",
    discover:"Searching media providers…",
    music:"Adding the artist tracker…",
@@ -294,6 +298,8 @@ function interactionLoadingActivity(interaction:Interaction):string{
   if(prefix==="moderators")return "Fetching moderator access…";
   if(prefix==="council")return action==="vote"?"Recording your ballot…"
    :action==="browse"||action==="view"?"Fetching Council proposals…":"Updating Council records…";
+  if(prefix==="capsule")return action==="browse"||action==="view"||action==="list"
+   ?"Fetching time capsule details…":"Updating time capsule records…";
   if(prefix==="admin-login")return "Refreshing dashboard access…";
   return "Processing your request…";
  }
