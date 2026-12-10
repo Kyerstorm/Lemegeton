@@ -196,9 +196,20 @@ export async function listTimeCapsules(guildId: string, limit = 15, viewerId?: s
       c.audience,c.status,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
      FROM time_capsules c WHERE c.guild_id=$1
-       AND (c.status IN ('collecting','sealed') OR (c.status='failed' AND c.owner_id=$3))
+       AND (
+         c.status IN ('collecting','sealed')
+         OR (c.status='failed' AND c.owner_id=$3)
+         OR (c.status='revealed' AND (
+           c.audience='guild' OR c.owner_id=$3
+           OR (c.audience='contributors' AND EXISTS (
+             SELECT 1 FROM time_capsule_contributions v
+             WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+           ))
+         ))
+       )
        AND (c.audience<>'owner' OR c.owner_id=$3)
-     ORDER BY CASE WHEN c.status='failed' THEN 0 ELSE 1 END,c.release_at ASC LIMIT $2`,
+     ORDER BY CASE WHEN c.status='failed' THEN 0 WHEN c.status='revealed' THEN 2 ELSE 1 END,
+       c.release_at DESC LIMIT $2`,
     [guildId,Math.max(1,Math.min(25,Math.floor(limit))),viewerId??""],
   );
 }
