@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
 import {
   deleteArchiveAsset,
   readTimeCapsuleAttachment,
@@ -20,7 +20,6 @@ import {
   cancelTimeCapsule,claimDueTimeCapsules,contributeToTimeCapsule,createTimeCapsule,
   finishTimeCapsuleReveal,getTimeCapsule,sealTimeCapsule,
 } from "../helpers/community/time-capsules.js";
-import { query } from "../src/utility/database/libsql/database.js";
 
 test("private RocksDB media round-trips chunked Archive uploads and guild-scoped role icons", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-rocks-media-"));
