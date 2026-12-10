@@ -30,9 +30,9 @@ function capsuleModal(customId:string,title:string,fields:Array<{id:string;label
   return result;
 }
 
-function capsuleContributionModal(capsuleId:string):ModalBuilder {
+function capsuleContributionModal(capsuleId:string,initialContent=""):ModalBuilder {
   const result=capsuleModal("capsule:contribute-submit:"+capsuleId,"Add a capsule contribution",[
-    {id:"content",label:"Your message",required:true,paragraph:true,max:2_500},
+    {id:"content",label:"Your message (optional)",paragraph:true,max:2_500,value:initialContent},
     {id:"source",label:"HTTPS source link (optional)",max:500},
     {id:"remove-attachment",label:"Type REMOVE to delete your current file",max:20},
   ]);
@@ -99,7 +99,9 @@ export class CapsuleCommand implements FeatureCommand{
     if(action==="view"){await interaction.update(this.detailPayload(item,interaction.user.id));return true;}
     if(action==="contribute"){
       if(item.capsule.status!=="collecting"){await interaction.reply({content:"This capsule is sealed and no longer accepts contributions.",flags:MessageFlags.Ephemeral});return true;}
-      await interaction.showModal(capsuleContributionModal(capsuleId));
+      await interaction.showModal(capsuleContributionModal(
+        capsuleId,item.contributions.find(entry=>entry.contributor_id===interaction.user.id)?.content??"",
+      ));
       return true;
     }
     if(action==="edit"){
