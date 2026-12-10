@@ -273,9 +273,6 @@ export async function contributeToTimeCapsule(input: {
   const sourceUrl = isValidHttpsUrl(sourceValue);
 
   const attachment = input.attachment ?? null;
-  if (!content && !attachment && !sourceUrl) {
-    throw new Error("Add a message, one supported file or an HTTPS source link.");
-  }
   if (attachment && input.removeAttachment) {
     throw new Error("Upload a replacement file or remove the current file, not both.");
   }
@@ -306,6 +303,9 @@ export async function contributeToTimeCapsule(input: {
       [input.capsuleId,input.guildId,input.contributorId],
     );
     const previousKey = (existing.rows[0] as { object_key: string | null } | undefined)?.object_key ?? null;
+    if (!content && !attachment && !sourceUrl && (!previousKey || input.removeAttachment)) {
+      throw new Error("Add a message, one supported file or an HTTPS source link.");
+    }
     if (input.removeAttachment && !previousKey) {
       throw new Error("Your contribution does not have an attachment to remove.");
     }
