@@ -1,11 +1,16 @@
 import {
-  ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,EmbedBuilder,MessageFlags,ModalBuilder,
+  ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,EmbedBuilder,FileUploadBuilder,LabelBuilder,MessageFlags,ModalBuilder,
   PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,TextInputBuilder,TextInputStyle,
   type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
 import type {FeatureCommand} from "../../helpers/commands/command.js";
 import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
+import {
+  downloadTimeCapsuleUpload,
+  storeTimeCapsuleAttachment,
+  TIME_CAPSULE_ATTACHMENT_MAX_BYTES,
+} from "../../helpers/media/media-storage.js";
 import {
   cancelTimeCapsule,contributeToTimeCapsule,createTimeCapsule,getTimeCapsule,
   listTimeCapsules,markFailedTimeCapsuleDelivered,moveTimeCapsuleDestination,
@@ -22,6 +27,22 @@ function capsuleModal(customId:string,title:string,fields:Array<{id:string;label
     if(field.value)input.setValue(field.value);
     result.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input));
   }
+  return result;
+}
+
+function capsuleContributionModal(capsuleId:string):ModalBuilder {
+  const result=capsuleModal("capsule:contribute-submit:"+capsuleId,"Add a capsule contribution",[
+    {id:"content",label:"Your message",required:true,paragraph:true,max:2_500},
+    {id:"source",label:"HTTPS source link (optional)",max:500},
+  ]);
+  result.addLabelComponents(
+    new LabelBuilder()
+      .setLabel("Attachment · images, audio or video · max 8 MB")
+      .setDescription("One file per contribution. Files remain private until the capsule is revealed.")
+      .setFileUploadComponent(
+        new FileUploadBuilder().setCustomId("attachment").setRequired(false).setMinValues(0).setMaxValues(1),
+      ),
+  );
   return result;
 }
 
@@ -77,9 +98,7 @@ export class CapsuleCommand implements FeatureCommand{
     if(action==="view"){await interaction.update(this.detailPayload(item,interaction.user.id));return true;}
     if(action==="contribute"){
       if(item.capsule.status!=="collecting"){await interaction.reply({content:"This capsule is sealed and no longer accepts contributions.",flags:MessageFlags.Ephemeral});return true;}
-      await interaction.showModal(capsuleModal("capsule:contribute-submit:"+capsuleId,"Add your capsule contribution",[
-        {id:"content",label:"Your message",required:true,paragraph:true,max:2_500},
-      ]));
+      await interaction.showModal(capsuleContributionModal(capsuleId));
       return true;
     }
     if(action==="edit"){
@@ -183,16 +202,31 @@ export class CapsuleCommand implements FeatureCommand{
         });return true;
       }
       if(action==="contribute-submit"&&id){
+        await interaction.deferReply({flags:MessageFlags.Ephemeral});
+        const upload=interaction.fields.getUploadedFiles("attachment")?.first();
+        let attachment;
+        if(upload){
+          if(upload.size>TIME_CAPSULE_ATTACHMENT_MAX_BYTES){
+            throw new Error("Time Capsule attachments are limited to 8 MB.");
+          }
+          const bytes=await downloadTimeCapsuleUpload(upload.url);
+          attachment=await storeTimeCapsuleAttachment(interaction.guildId,interaction.user.id,{
+            name:upload.name??"attachment",
+            contentType:upload.contentType??"application/octet-stream",
+            bytes,
+          });
+        }
         await contributeToTimeCapsule({
           guildId:interaction.guildId,capsuleId:id,contributorId:interaction.user.id,
           content:interaction.fields.getTextInputValue("content"),
+          sourceUrl:interaction.fields.getTextInputValue("source").trim()||undefined,
+          attachment,
         });
-        await interaction.reply({
+        await interaction.editReply({
           content:"Your capsule contribution was saved. You can update it until the capsule is sealed.",
           components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId("capsule:view:"+id).setLabel("Open capsule").setStyle(ButtonStyle.Primary),
           )],
-          flags:MessageFlags.Ephemeral,
         });return true;
       }
       if(action==="edit-submit"&&id){
@@ -281,13 +315,18 @@ export class CapsuleCommand implements FeatureCommand{
         });
         return true;
       }
-    }catch(error){await interaction.reply({content:error instanceof Error?error.message:"The capsule action could not be completed.",flags:MessageFlags.Ephemeral});return true;}
+    }catch(error){
+      const message=error instanceof Error?error.message:"The capsule action could not be completed.";
+      if(interaction.deferred)await interaction.editReply({content:message,embeds:[],components:[]});
+      else await interaction.reply({content:message,flags:MessageFlags.Ephemeral});
+      return true;
+    }
     return false;
   }
 
   private homePayload(){
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Time capsules")
-      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Text contributions only; scheduled delivery depends on the bot being online and having access to the destination or recipients. The stored content is not cryptographically encrypted.");
+      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Members can add text, one supported file and an HTTPS source link; files are limited to 8 MB. Scheduled delivery depends on the bot being online and having access to the destination or recipients. Sealed content and supported attachments stay hidden until reveal; storage is not cryptographically encrypted.");
     return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:create").setLabel("Create capsule").setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse capsules").setStyle(ButtonStyle.Secondary),
@@ -337,6 +376,20 @@ export class CapsuleCommand implements FeatureCommand{
       );
     if(capsule.status==="collecting"&&item.contributions.length){
       embed.addFields({name:"Contributors",value:item.contributions.map(x=>"<@"+x.contributor_id+">").join(", ").slice(0,900)});
+    }
+    const visibleContributions=item.contributions.filter(entry =>
+      entry.content || entry.attachment_name || entry.source_url,
+    );
+    for(const entry of visibleContributions.slice(0,19)){
+      const details=[entry.content.slice(0,380)];
+      if(entry.attachment_name){
+        details.push("Attachment: "+entry.attachment_name+" ("+Math.ceil(Number(entry.attachment_size_bytes??0)/1024)+" KB)");
+      }
+      if(entry.source_url)details.push("Link: <"+entry.source_url+">");
+      embed.addFields({name:"Contribution · "+entry.contributor_id,value:details.join("\n").slice(0,1_024),inline:false});
+    }
+    if(visibleContributions.length>19){
+      embed.addFields({name:"Additional contributions",value:String(visibleContributions.length-19)+" more contribution(s).",inline:false});
     }
     const buttons:ButtonBuilder[]=[];
     if(capsule.status==="collecting"){
