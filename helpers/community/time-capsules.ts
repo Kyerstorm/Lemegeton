@@ -228,7 +228,14 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
   );
   if (!capsule) return null;
   const contributions = await query<TimeCapsuleContribution>(
-    `SELECT x.id::text,
+    `SELECT
+      CASE
+        WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
+          SELECT 1 FROM time_capsule_contributions v
+          WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+        ) THEN x.id::text
+        ELSE ''
+      END AS id,
       CASE
         WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
           SELECT 1 FROM time_capsule_contributions v
@@ -266,7 +273,13 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
           (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN x.source_url
         ELSE NULL
       END AS source_url,
-      x.created_at
+      CASE
+        WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
+          SELECT 1 FROM time_capsule_contributions v
+          WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+        ) THEN x.created_at
+        ELSE ''
+      END AS created_at
      FROM time_capsule_contributions x JOIN time_capsules c ON c.id=x.capsule_id AND c.guild_id=x.guild_id
      WHERE x.capsule_id=$1 AND x.guild_id=$2 ORDER BY x.created_at ASC LIMIT 100`,
     [capsuleId,guildId,viewer],
