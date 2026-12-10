@@ -549,9 +549,9 @@ export class RelayCommand implements FeatureCommand{
 
   private async browsePayload(guildId:string){
     const chains=await listRelayChains(guildId);
-    const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Open Relay chains")
-      .setDescription(chains.map(item=>"**#"+item.id+" · "+item.title+"**\nTurn "+item.current_turn+" / "+item.contribution_limit+" · "+item.members+" members").join("\n\n").slice(0,3_900)
-        ||"There are no open chains in this server.");
+    const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Relay chains")
+      .setDescription(chains.map(item=>"**#"+item.id+" · "+item.title+"**\n"+item.status+" · "+item.branches+" branches · "+item.members+" members").join("\n\n").slice(0,3_900)
+        ||"There are no Relay chains in this server. Select a chain to view its branches and progress.");
     if(!chains.length)return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("relay:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
     )]};
