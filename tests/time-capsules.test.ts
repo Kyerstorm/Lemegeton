@@ -134,6 +134,11 @@ test("contributor-audience capsule content is visible only to contributors after
     assert.ok(preRevealContributor?.contributions[1]?.id);
     assert.equal(preRevealContributor?.contributions[0]?.created_at,"");
     assert.ok(preRevealContributor?.contributions[1]?.created_at);
+    const preRevealOutsider=await getTimeCapsule("111111111111111111",id,"555555555555555555");
+    assert.equal(preRevealOutsider?.capsule.owner_id,"");
+    assert.equal(preRevealOutsider?.capsule.channel_id,"");
+    assert.deepEqual(preRevealOutsider?.contributions.map(item=>item.contributor_id),["",""]);
+    assert.deepEqual(preRevealOutsider?.contributions.map(item=>item.content),["",""]);
     await sealTimeCapsule({guildId:"111111111111111111",capsuleId:id,ownerId:"222222222222222222"});
     await query("UPDATE time_capsules SET release_at='2000-01-01T00:00:00.000Z' WHERE id=$1",[id]);
     const [due]=await claimDueTimeCapsules();
@@ -142,13 +147,7 @@ test("contributor-audience capsule content is visible only to contributors after
       guildId:"111111111111111111",capsuleId:id,claimToken:due!.claim_token,
     }),true);
     const outsider=await getTimeCapsule("111111111111111111",id,"555555555555555555");
-    assert.equal(outsider?.capsule.description,"");
-    assert.equal(outsider?.capsule.owner_id,"");
-    assert.equal(outsider?.capsule.channel_id,"");
-    assert.deepEqual(outsider?.contributions.map(item=>item.content),["",""]);
-    assert.deepEqual(outsider?.contributions.map(item=>item.contributor_id),["",""]);
-    assert.deepEqual(outsider?.contributions.map(item=>item.id),["",""]);
-    assert.deepEqual(outsider?.contributions.map(item=>item.created_at),["",""]);
+    assert.equal(outsider,null,"revealed contributor-audience capsules are not addressable by non-participants");
     assert.equal((await listTimeCapsules("111111111111111111",15,"555555555555555555")).some(item=>item.id===id),false);
     assert.equal((await listTimeCapsules("111111111111111111",15,"444444444444444444")).some(item=>item.id===id),true);
     assert.equal((await listTimeCapsules("111111111111111111",15,"222222222222222222")).some(item=>item.id===id),true);
@@ -383,6 +382,7 @@ test("failed capsules remain browseable only by their owner for delivery recover
     const ownerCapsules=await listTimeCapsules(guildId,15,ownerId);
     assert.equal(ownerCapsules.find(item=>item.id===id)?.status,"failed");
     assert.equal((await listTimeCapsules(guildId,15,outsiderId)).some(item=>item.id===id),false);
+    assert.equal(await getTimeCapsule(guildId,id,outsiderId),null);
     assert.equal((await listTimeCapsules(otherGuildId,15,ownerId)).some(item=>item.id===id),false);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
