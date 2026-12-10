@@ -597,17 +597,28 @@ export async function cancelTimeCapsule(input: {
   }
 }
 
+export interface StaleTimeCapsuleDelivery {
+  id: string;
+  guild_id: string;
+  owner_id: string;
+  audience: CapsuleAudience;
+}
+
+export async function markStaleTimeCapsuleClaimsFailed(): Promise<StaleTimeCapsuleDelivery[]> {
+  return query<StaleTimeCapsuleDelivery>(
+    `UPDATE time_capsules
+     SET status='failed',delivery_error='Delivery status unknown after the worker claim expired. Check the destination before retrying.',
+       claim_token=NULL,claimed_at=NULL
+     WHERE status='revealing' AND claimed_at<=datetime('now','-5 minutes')
+     RETURNING id::text,guild_id::text,owner_id::text,audience`,
+    [],
+  );
+}
+
 export async function claimDueTimeCapsules(limit = 10): Promise<DueCapsule[]> {
   const safeLimit = Math.max(1,Math.min(25,Math.floor(limit)));
   const claimToken = randomUUID();
   return transaction(async client => {
-    await client.query(
-      `UPDATE time_capsules
-       SET status='failed',delivery_error='Delivery status unknown after the worker claim expired. Check the destination before retrying.',
-         claim_token=NULL,claimed_at=NULL
-       WHERE status='revealing' AND claimed_at<=datetime('now','-5 minutes')`,
-      [],
-    );
     const result = await client.query<Omit<DueCapsule,"time_zone">>(
       `UPDATE time_capsules SET status='revealing',claim_token=$1,claimed_at=CURRENT_TIMESTAMP
        WHERE id IN (
@@ -763,6 +774,21 @@ async function runCapsuleWorker(client: Client): Promise<void> {
   if (workerRunning) return;
   workerRunning = true;
   try {
+    const stale = await markStaleTimeCapsuleClaimsFailed();
+    for (const capsule of stale) {
+      const deliveryWarning = capsule.audience === "contributors"
+        ? " Some recipients may already have received the transcript and files; retrying can duplicate those DMs."
+        : " Check the original destination before retrying or reconciling delivery.";
+      await client.users.fetch(capsule.owner_id)
+        .then(owner => owner.send({
+          content: "Time capsule #" + capsule.id + " has an expired delivery claim. Its delivery outcome is unknown." +
+            deliveryWarning + " Open /capsule in its server to recover it.",
+          allowedMentions: { parse: [] },
+        }))
+        .catch(() => logger.warn("Time capsule owner could not be notified about an expired delivery claim",{
+          guildId:capsule.guild_id,capsuleId:capsule.id,
+        }));
+    }
     const due = await claimDueTimeCapsules();
     for (const capsule of due) {
       try {
