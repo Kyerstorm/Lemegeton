@@ -298,7 +298,7 @@ function interactionLoadingActivity(interaction:Interaction):string{
   if(prefix==="moderators")return "Fetching moderator access…";
   if(prefix==="council")return action==="vote"?"Recording your ballot…"
    :action==="browse"||action==="view"?"Fetching Council proposals…":"Updating Council records…";
-  if(prefix==="capsule")return action==="browse"||action==="view"||action==="list"
+  if(prefix==="capsule")return ["browse","view","list","contributions"].includes(action??"")
    ?"Fetching time capsule details…":"Updating time capsule records…";
   if(prefix==="admin-login")return "Refreshing dashboard access…";
   return "Processing your request…";
