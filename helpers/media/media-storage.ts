@@ -7,6 +7,7 @@ import { logger } from "../runtime/logger.js";
 import {
   deleteRocksObject,
   getRocksObject,
+  getRocksObjectInfo,
   openRocksDb,
   putRocksObject,
 } from "../../src/utility/database/rocksdb/rocksdb.js";
@@ -138,6 +139,118 @@ export interface ArchiveUpload {
   name: string;
   contentType: string;
   bytes: Buffer;
+}
+
+export const TIME_CAPSULE_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024;
+
+export interface TimeCapsuleAttachmentUpload {
+  name: string;
+  contentType: string;
+  bytes: Buffer;
+}
+
+export interface StoredTimeCapsuleAttachment {
+  objectKey: string;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+function safeTimeCapsuleFilename(value: string, extension: string): string {
+  const leaf = value.replace(/\\/g, "/").split("/").pop() ?? "";
+  const safe = leaf.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 120);
+  return safe && safe.toLowerCase().endsWith(extension) ? safe : "attachment" + extension;
+}
+
+export async function storeTimeCapsuleAttachment(
+  guildId: string,
+  userId: string,
+  upload: TimeCapsuleAttachmentUpload,
+): Promise<StoredTimeCapsuleAttachment> {
+  if (!/^\\d{17,20}$/.test(guildId) || !/^\\d{17,20}$/.test(userId)) {
+    throw new Error("A valid server and contributor are required for this attachment.");
+  }
+  if (!Buffer.isBuffer(upload.bytes) || upload.bytes.length < 1
+    || upload.bytes.length > TIME_CAPSULE_ATTACHMENT_MAX_BYTES) {
+    throw new Error("Time Capsule attachments must be between 1 byte and 8 MB.");
+  }
+
+  let classification: ReturnType<typeof classifyArchiveUpload>;
+  try {
+    classification = classifyArchiveUpload("fanworks", upload);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.replaceAll("Archive", "Time Capsule") : "Unsupported attachment.";
+    throw new Error(reason);
+  }
+
+  const name = safeTimeCapsuleFilename(upload.name, classification.extension);
+  const bytes = classification.kind === "image"
+    ? await stripArchiveImageMetadata(upload.bytes, classification.contentType)
+    : upload.bytes;
+  if (!bytes.length || bytes.length > TIME_CAPSULE_ATTACHMENT_MAX_BYTES) {
+    throw new Error("The sanitized Time Capsule attachment exceeds the 8 MB limit.");
+  }
+
+  await ensureRocksDb();
+  const namespace = `time-capsules/${guildId}`;
+  const objectKey = `${namespace}/${randomUUID()}${classification.extension}`;
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  await putRocksObject(objectKey, bytes, {
+    contentType: classification.contentType,
+    sha256: digest,
+    guildId,
+    namespace,
+  });
+
+  try {
+    const inserted = await queryOne<{ id: string }>(
+      `INSERT INTO media_assets
+       (provider,namespace,bucket_name,object_key,content_type,size_bytes,sha256,is_private,uploaded_by,guild_id)
+       VALUES ('rocksdb',$1,'local',$2,$3,$4,$5,TRUE,$6,$7) RETURNING id::text AS id`,
+      [namespace,objectKey,classification.contentType,bytes.byteLength,digest,userId,guildId],
+    );
+    if (!inserted) throw new Error("The Time Capsule attachment registry could not be saved.");
+  } catch (error) {
+    await deleteRocksObject(objectKey).catch(() => undefined);
+    throw error;
+  }
+
+  return {
+    objectKey,
+    name,
+    contentType: classification.contentType,
+    sizeBytes: bytes.byteLength,
+  };
+}
+
+export async function readTimeCapsuleAttachment(objectKey: string, guildId: string): Promise<Buffer | null> {
+  const namespace = `time-capsules/${guildId}`;
+  if (!objectKey.startsWith(namespace + "/") || objectKey.split("/").some(part => !part || part === "." || part === "..")) {
+    return null;
+  }
+  await ensureRocksDb();
+  const info = await getRocksObjectInfo(objectKey);
+  if (!info || info.metadata.guildId !== guildId || info.metadata.namespace !== namespace) return null;
+  const expectedDigest = info.metadata.sha256;
+  if (typeof expectedDigest !== "string" || !/^[a-f0-9]{64}$/.test(expectedDigest)) {
+    throw new Error("The stored Time Capsule attachment has invalid integrity metadata.");
+  }
+  const bytes = await getRocksObject(objectKey);
+  if (!bytes || bytes.byteLength !== info.sizeBytes
+    || createHash("sha256").update(bytes).digest("hex") !== expectedDigest) {
+    throw new Error("The stored Time Capsule attachment failed its integrity check.");
+  }
+  return bytes;
+}
+
+export async function queueTimeCapsuleAttachmentCleanup(guildId: string, objectKey: string): Promise<boolean> {
+  const namespace = `time-capsules/${guildId}`;
+  if (!objectKey.startsWith(namespace + "/")) return false;
+  const asset = await queryOne<{ id: string }>(
+    "SELECT id::text FROM media_assets WHERE provider='rocksdb' AND guild_id=$1 AND namespace=$2 AND object_key=$3",
+    [guildId,namespace,objectKey],
+  );
+  return asset ? queueArchiveAssetCleanup(Number(asset.id)) : false;
 }
 
 export function classifyArchiveUpload(category: string, upload: ArchiveUpload): { kind: string; contentType: string; extension: string } {
@@ -454,8 +567,10 @@ export async function deleteArchiveAsset(assetId: number, client?: Client): Prom
       [assetId],
     );
     const references = await database.query<{ referenced: boolean }>(
-      "SELECT (EXISTS (SELECT 1 FROM community_archive_entry_assets WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM community_archive_entries WHERE media_asset_id = $1)) AS referenced",
-      [assetId],
+      "SELECT (EXISTS (SELECT 1 FROM community_archive_entry_assets WHERE asset_id = $1) " +
+      "OR EXISTS (SELECT 1 FROM community_archive_entries WHERE media_asset_id = $1) " +
+      "OR EXISTS (SELECT 1 FROM time_capsule_contributions WHERE object_key = $2 AND guild_id = $3)) AS referenced",
+      [assetId,asset.object_key,asset.guild_id],
     );
     if (references.rows[0]?.referenced) {
       await database.query("DELETE FROM media_asset_cleanup_queue WHERE asset_id = $1", [assetId]);
