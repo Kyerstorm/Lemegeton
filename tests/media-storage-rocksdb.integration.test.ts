@@ -179,6 +179,11 @@ test("Time Capsule files stay private until reveal and are removed safely on can
       guildId,capsuleId:removableId,contributorId,content:"File removed",removeAttachment:true,
     });
     assert.equal((await getTimeCapsule(guildId,removableId,contributorId))?.contributions[0]?.attachment_name,null);
+    const cleanup = await query<{ due: boolean }>(
+      "SELECT next_attempt_at <= NOW() AS due FROM media_asset_cleanup_queue WHERE asset_id=$1",
+      [Number(removableAsset[0]?.id)],
+    );
+    assert.equal(Boolean(cleanup[0]?.due),true,"removed capsule files must not wait for the orphan-cleanup delay");
     assert.equal(await deleteArchiveAsset(Number(removableAsset[0]?.id)),true);
 
     const cancelledId = await createTimeCapsule({
