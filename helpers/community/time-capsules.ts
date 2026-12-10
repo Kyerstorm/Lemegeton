@@ -240,7 +240,13 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
       CASE WHEN c.owner_id=$3 THEN c.revealed_message_id::text ELSE NULL END AS revealed_message_id,
       c.created_at,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
-     FROM time_capsules c WHERE c.id=$1 AND c.guild_id=$2 AND (c.audience<>'owner' OR c.owner_id=$3)`,
+     FROM time_capsules c WHERE c.id=$1 AND c.guild_id=$2
+       AND (c.audience<>'owner' OR c.owner_id=$3)
+       AND (c.status NOT IN ('failed','cancelled') OR c.owner_id=$3)
+       AND (c.status<>'revealed' OR c.audience<>'contributors' OR c.owner_id=$3 OR EXISTS (
+         SELECT 1 FROM time_capsule_contributions v
+         WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+       ))`,
     [capsuleId,guildId,viewer],
   );
   if (!capsule) return null;
