@@ -207,7 +207,9 @@ export class CapsuleCommand implements FeatureCommand{
       if(action==="contribute-submit"&&id){
         await interaction.deferReply({flags:MessageFlags.Ephemeral});
         const upload=interaction.fields.getUploadedFiles("attachment")?.first();
-        const removeAttachment=interaction.fields.getTextInputValue("remove-attachment").trim().toUpperCase()==="REMOVE";
+        const removeText=interaction.fields.getTextInputValue("remove-attachment").trim().toUpperCase();
+        if(removeText&&removeText!=="REMOVE")throw new Error('Type REMOVE exactly to delete your current attachment.');
+        const removeAttachment=removeText==="REMOVE";
         if(upload&&removeAttachment)throw new Error("Upload a replacement file or remove the current file, not both.");
         let attachment;
         if(upload){
