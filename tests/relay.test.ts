@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase } from "../src/utility/database/libsql/database.js";
+import { submitArchiveEntry } from "../helpers/archive/archive.js";
 import {
   createRelayBranch, createRelayChain, createRelayInvitation, finishRelayArchivePublication,
   formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain, reserveRelayArchivePublication,
@@ -338,13 +339,21 @@ test("Relay Archive publication reservation is owner-only and idempotent", async
     assert.equal(await reserveRelayArchivePublication({
       guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",
     }),false);
+    const details=await getRelayChain(guildId,chainId);
+    assert.ok(details);
+    const archiveEntryId=await submitArchiveEntry({
+      guildId,userId:"222222222222222222",category:"scenes",
+      title:"Relay · Archive-ready chain · Main",content:formatRelayCompilation(details),
+      sourceTitle:details.chain.title,mediaType:"Other",tags:["relay","collaborative"],
+      spoiler:false,visibility:"server",needsUpload:false,
+    });
     await finishRelayArchivePublication({
-      guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",archiveEntryId:"901",
+      guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",archiveEntryId,
     });
     assert.equal(await reserveRelayArchivePublication({
       guildId,chainId,branchId:branchId!,ownerId:"222222222222222222",
     }),false);
-    assert.equal((await getRelayChain(guildId,chainId))?.branch?.archive_entry_id,"901");
+    assert.equal((await getRelayChain(guildId,chainId))?.branch?.archive_entry_id,archiveEntryId);
   }finally{
     await closeDatabase();
     await rm(directory,{recursive:true,force:true});
