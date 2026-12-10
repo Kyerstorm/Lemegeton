@@ -285,7 +285,13 @@ export async function queueTimeCapsuleAttachmentCleanup(guildId: string, objectK
     "SELECT id::text FROM media_assets WHERE provider='rocksdb' AND guild_id=$1 AND namespace=$2 AND object_key=$3",
     [guildId,namespace,objectKey],
   );
-  return asset ? queueArchiveAssetCleanup(Number(asset.id)) : false;
+  if (!asset) return false;
+  await query(
+    "INSERT INTO media_asset_cleanup_queue (asset_id) VALUES ($1) " +
+    "ON CONFLICT (asset_id) DO UPDATE SET next_attempt_at=NOW()",
+    [Number(asset.id)],
+  );
+  return true;
 }
 
 export function classifyArchiveUpload(category: string, upload: ArchiveUpload): { kind: string; contentType: string; extension: string } {
