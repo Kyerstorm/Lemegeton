@@ -702,26 +702,31 @@ After sealing, normal members must not be able to retrieve hidden contents throu
 
 ### Completion criteria
 
-- Capsules reveal exactly once, including after process restarts.
-- No user-facing path can read content before release.
+- Normal reveals are sent once; ambiguous send/acknowledgement outcomes are moved to manual reconciliation rather than blindly resent. Exactly-once delivery cannot be guaranteed across the Discord API/database boundary.
+- Before release, the owner can inspect all contributions while collecting and each contributor can inspect only their own entry; sealed content stays hidden until the selected audience receives the reveal.
 - Time zones and daylight-saving transitions are handled correctly.
 - A deleted destination channel does not lose the capsule.
 - Delete/retain semantics cover both metadata and attached objects.
 - User-facing confirmation clearly explains who can see the capsule and when.
 
-### Current v3 implementation (2026-11-30)
+### Current v3 implementation (2026-12-10)
 
-- `/capsule` creates a guild-scoped capsule from a text channel, with title, optional reveal message, local date/time plus a selected IANA time zone, and an audience of owner, contributors or the guild. The resolved UTC instant and normalized time-zone identifier are stored together; nonexistent or ambiguous daylight-saving wall times are rejected.
-- Contributors can create or update one text contribution while the capsule is collecting. They can withdraw only their own contribution before sealing. Only the owner can edit the capsule title, reveal text and future schedule while collecting, seal or cancel it.
+- `/capsule` creates guild-scoped capsules with a title, optional reveal message, local release time and IANA time zone, plus an audience of owner, contributors or the guild. The UTC instant and normalized time-zone identifier are stored together; nonexistent and ambiguous daylight-saving wall times are rejected.
+- A capsule accepts up to 50 contributors. Each person has one editable contribution containing optional text (up to 2,500 characters), one supported image/audio/video attachment (up to 8 MB), and/or one HTTPS source link (up to 500 characters). A capsule can contain at most 10 file attachments so a reveal fits one Discord message. Attachments must originate from Discord's CDN and match a supported filename extension and MIME type; images are re-encoded to strip embedded metadata.
+- Contributors can update their own text, replace or explicitly remove their own attachment, change their HTTPS link, or withdraw their contribution while the capsule is collecting. A contributor can see their own entry before reveal; the owner can inspect all contributions while collecting. Other members do not receive another contributor's text, link or attachment metadata. Owner-only capsules remain absent from other members' browse/read results.
+- Binary files are stored under the guild-scoped `time-capsules/{guild_id}` namespace in the existing authenticated-encryption RocksDB object store. The existing `media_assets` registry records guild, uploader, MIME type, size and SHA-256 digest; reads verify the asset registry, namespace, size and digest. Object keys and raw bytes are never exposed by the capsule detail query. The existing media cleanup queue protects referenced assets and retries failed deletion.
+- Withdrawing a contribution removes its record and queues its file for cleanup. Cancelling an unrevealed capsule clears its reveal text, contribution text and source links, unlinks all files, and queues those files for deletion. Guild deletion includes the capsule records and linked media assets through the existing guild-retention cleanup path. Revealed capsule records have no automatic time-based expiry; their retention follows the guild policy and operator schedule.
+- The contribution modal uses Discord's File Upload component. File downloads are restricted to HTTPS Discord CDN URLs, streamed with a hard 8 MB bound and a timeout; arbitrary external URLs are stored only as validated HTTPS links and are not fetched by the bot.
 - Owners can move an undelivered guild-audience capsule between text or announcement channels while it is collecting or sealed. The interaction validates that the target belongs to the same guild and that the bot has View Channel and Send Messages permission; the persistence helper independently rechecks owner, guild, audience and state.
-- A persistent worker claims due sealed capsules from libSQL, publishes guild-audience reveals to the stored guild channel and DMs owner/contributor audiences to their configured recipients. Successful delivery and message IDs are persisted; failed deliveries are marked for review.
-- The data helper redacts reveal messages and contribution text until the capsule is revealed, then returns contents only to the configured audience. Owner-audience capsules are excluded from other members' browse/read results and accept contributions only from their owner. Focused tests cover sealed/revealed guild access, contributor-only access, owner-only boundaries, sealing, contribution updates, cancellation and guild isolation.
-- Delivery is not exactly-once across a process crash after Discord accepts a send but before libSQL records success. Claims older than five minutes are marked failed with an explicit unknown-delivery warning; the worker does not automatically resend them. Owners can reconcile a failed delivery as delivered; for guild posts, the supplied message ID must resolve to a message authored by the bot in the configured channel.
-- A failed capsule can be retried only after the owner explicitly confirms that no guild message was posted or no DM recipient received the reveal. Reconciliation and retry are guild-, owner- and status-scoped; retry is refused when a reveal message ID is already recorded. This remains a manual assertion for DM delivery, where the bot cannot inspect recipients' inboxes.
-- The finalization query is guild- and claim-token-scoped, so stale workers cannot overwrite a newer claim. Regression tests cover successful finalization, stale-claim recovery, owner edits, contributor withdrawal, destination changes, delivery reconciliation and confirmation-gated retry.
+- A persistent worker claims due sealed capsules from libSQL, publishes guild-audience reveals to the stored channel with their files, and DMs owner/contributor audiences to their configured recipients. A revealed detail view exposes contents, source links and attachment metadata only to the configured audience. Successful guild delivery records the message ID; failed deliveries are marked for owner reconciliation.
+- Delivery is not exactly-once across the Discord send/database-acknowledgement boundary. Claims older than five minutes become failed with an explicit unknown-delivery warning; the worker does not blindly resend them. Owners can reconcile a guild post only after providing a bot-authored message ID from the configured channel. DM reconciliation relies on the owner's manual confirmation because the bot cannot inspect recipients' inboxes.
+- Focused tests cover audience-scoped metadata, pre/post-reveal visibility, attachment storage and integrity, guild isolation, protection against deleting linked files, attachment removal, cancellation cleanup, local-time/DST handling, worker claims, manual reconciliation and retry safeguards.
 
-Remaining gap: binary attachment upload/storage through the existing RocksDB object store. The current feature does not claim cryptographic secrecy.
+### Remaining operational limitations
 
+- The bot and authorised operators can process capsule text and metadata; this is not end-to-end encryption. The RocksDB media store uses authenticated encryption, but that does not make the feature E2EE.
+- Discord does not provide an idempotency key spanning a message send and the subsequent database commit. Ambiguous delivery outcomes therefore require manual reconciliation and cannot be promised as exactly-once.
+- Only the supported image, audio and video file extensions are accepted. There is no automatic expiry for revealed capsules; operators must apply the documented guild and backup retention schedule.
 ---
 
 ## 8. `/council` — Structured Community Decisions
