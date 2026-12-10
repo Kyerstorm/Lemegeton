@@ -218,6 +218,8 @@ export class CapsuleCommand implements FeatureCommand{
     try{
       const [,action,id]=interaction.customId.split(":");
       if(action==="create-submit"&&id){
+        if(!interaction.guild)throw new Error("Open this capsule from its original server.");
+        await requireCapsuleDestination(interaction.guild,id);
         const rawAudience=interaction.fields.getTextInputValue("audience").trim().toLowerCase();
         if(rawAudience&&rawAudience!=="guild"&&rawAudience!=="contributors"&&rawAudience!=="owner"){
           await interaction.reply({content:"Audience must be guild, contributors or owner.",flags:MessageFlags.Ephemeral});return true;
@@ -294,18 +296,19 @@ export class CapsuleCommand implements FeatureCommand{
         }
         const channelId=interaction.fields.getTextInputValue("channel").trim();
         if(!/^\d{17,20}$/.test(channelId))throw new Error("Enter a valid Discord channel ID.");
-        const destination=await interaction.guild.channels.fetch(channelId);
-        if(!destination||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(destination.type)){
-          throw new Error("Choose a text or announcement channel in this server.");
-        }
-        const botMember=interaction.guild.members.me??await interaction.guild.members.fetchMe();
-        const permissions=destination.permissionsFor(botMember);
-        if(!permissions||!permissions.has(PermissionFlagsBits.ViewChannel)||!permissions.has(PermissionFlagsBits.SendMessages)){
-          throw new Error("The bot needs View Channel and Send Messages in the new destination.");
-        }
-        await moveTimeCapsuleDestination({guildId:interaction.guildId,capsuleId:id,ownerId:interaction.user.id,channelId});
+        await requireCapsuleDestination(interaction.guild,channelId);
+        const confirmation=item.capsule.status==="failed"
+          ?interaction.fields.getTextInputValue("confirmation").trim()
+          :undefined;
+        await moveTimeCapsuleDestination({
+          guildId:interaction.guildId,capsuleId:id,ownerId:interaction.user.id,channelId,confirmation,
+        });
         const updated=await getTimeCapsule(interaction.guildId,id,interaction.user.id);
-        await interaction.reply({content:"The reveal destination was updated.",...(updated?{embeds:this.detailPayload(updated,interaction.user.id).embeds,components:this.detailPayload(updated,interaction.user.id).components}:{}),flags:MessageFlags.Ephemeral});
+        const message=item.capsule.status==="failed"
+          ?"The destination was changed and the capsule was returned to the scheduled reveal queue."
+          :"The reveal destination was updated.";
+        const payload=updated?this.detailPayload(updated,interaction.user.id):this.homePayload();
+        await interaction.reply({content:message,embeds:payload.embeds,components:payload.components,flags:MessageFlags.Ephemeral});
         return true;
       }
       if(action==="withdraw-submit"&&id){
@@ -329,8 +332,11 @@ export class CapsuleCommand implements FeatureCommand{
             throw new Error("The configured reveal channel is unavailable.");
           }
           const message=await destination.messages.fetch(messageId);
-          if(!interaction.client.user||message.author.id!==interaction.client.user.id||message.guildId!==interaction.guildId){
-            throw new Error("That message is not a reveal posted by this bot in the configured server.");
+          const expectedMarker="Time Capsule #"+id+" · Lemegeton reveal";
+          if(!interaction.client.user||message.author.id!==interaction.client.user.id
+            ||message.guildId!==interaction.guildId||message.channelId!==destination.id
+            ||!message.embeds.some(embed=>embed.footer?.text===expectedMarker)){
+            throw new Error("That message is not the recorded capsule reveal from this bot in the configured server.");
           }
         }
         const delivered=await markFailedTimeCapsuleDelivered({
@@ -368,7 +374,7 @@ export class CapsuleCommand implements FeatureCommand{
 
   private homePayload(){
     const embed=new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Time capsules")
-      .setDescription("Collect messages from the community, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Members can add text, one supported file and an HTTPS source link; files are limited to 8 MB. Scheduled delivery depends on the bot being online and having access to the destination or recipients. Sealed content stays hidden until reveal. The bot is not end-to-end encrypted and operators can access stored text.");
+      .setDescription("Collect up to 50 contributions, seal the capsule and reveal it at a chosen local date and time. Select an IANA time zone; daylight-saving gaps and repeated times are rejected. Members can add text, a supported file (8 MB max) and an HTTPS source link. A reveal includes a complete transcript and up to 9 uploaded files (18 MB combined). Scheduled delivery depends on the bot being online and having access to the destination or recipients. Sealed content stays hidden until reveal. The bot is not end-to-end encrypted and operators can access stored text.");
     return {embeds:[embed],components:[new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("capsule:create").setLabel("Create capsule").setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId("capsule:browse").setLabel("Browse capsules").setStyle(ButtonStyle.Secondary),
@@ -401,7 +407,8 @@ export class CapsuleCommand implements FeatureCommand{
     const message=canViewContents
       ? capsule.description||"No reveal message was added."
       : capsule.status==="failed"
-        ? "Delivery requires manual reconciliation. Do not retry until the destination has been checked."
+        ? "Delivery requires manual reconciliation. Check the original destination before retrying."
+          + (capsule.audience==="contributors"?" Some recipients may already have received the DM; retrying can duplicate it.":"")
           + (isOwner && capsule.delivery_error ? "\n\nDelivery detail: " + capsule.delivery_error.slice(0,400) : "")
         : capsule.status==="cancelled"
           ? "This capsule was cancelled before its reveal."
@@ -455,8 +462,13 @@ export class CapsuleCommand implements FeatureCommand{
       buttons.push(new ButtonBuilder().setCustomId("capsule:cancel:"+capsule.id).setLabel("Cancel").setStyle(ButtonStyle.Danger));
     }
     if(isOwner&&capsule.status==="failed"){
-      buttons.push(new ButtonBuilder().setCustomId("capsule:mark-delivered:"+capsule.id).setLabel("Mark delivered").setStyle(ButtonStyle.Success));
-      buttons.push(new ButtonBuilder().setCustomId("capsule:retry:"+capsule.id).setLabel("Retry after checking").setStyle(ButtonStyle.Danger));
+      if(capsule.audience==="guild"&&!capsule.revealed_message_id){
+        buttons.push(new ButtonBuilder().setCustomId("capsule:move:"+capsule.id).setLabel("Change destination").setStyle(ButtonStyle.Secondary));
+      }
+      buttons.push(new ButtonBuilder().setCustomId("capsule:mark-delivered:"+capsule.id).setLabel("Confirm delivered").setStyle(ButtonStyle.Success));
+      buttons.push(new ButtonBuilder().setCustomId("capsule:retry:"+capsule.id)
+        .setLabel(capsule.audience==="contributors"?"Retry DMs (may duplicate)":"Retry after checking")
+        .setStyle(ButtonStyle.Danger));
     }
     const components:ActionRowBuilder<ButtonBuilder>[]=[];
     for(let index=0;index<buttons.length;index+=5){
