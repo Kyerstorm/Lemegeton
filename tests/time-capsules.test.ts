@@ -68,6 +68,7 @@ test("time capsules collect one revision per contributor and release only after 
       guildId:"111111111111111111",capsuleId:id,claimToken:due[0]!.claim_token,messageId:"555555555555555555",
     }),true);
     assert.equal((await getTimeCapsule("111111111111111111",id,"222222222222222222"))?.capsule.status,"revealed");
+    assert.equal((await listTimeCapsules("111111111111111111",15,"666666666666666666")).some(item=>item.id===id),true);
     const revealedForMember=await getTimeCapsule("111111111111111111",id,"666666666666666666");
     assert.equal(revealedForMember?.capsule.description,"A note for later");
     assert.equal(revealedForMember?.contributions[0]?.content,"Final version");
@@ -133,6 +134,9 @@ test("contributor-audience capsule content is visible only to contributors after
     assert.deepEqual(outsider?.contributions.map(item=>item.contributor_id),["",""]);
     assert.deepEqual(outsider?.contributions.map(item=>item.id),["",""]);
     assert.deepEqual(outsider?.contributions.map(item=>item.created_at),["",""]);
+    assert.equal((await listTimeCapsules("111111111111111111",15,"555555555555555555")).some(item=>item.id===id),false);
+    assert.equal((await listTimeCapsules("111111111111111111",15,"444444444444444444")).some(item=>item.id===id),true);
+    assert.equal((await listTimeCapsules("111111111111111111",15,"222222222222222222")).some(item=>item.id===id),true);
     const contributor=await getTimeCapsule("111111111111111111",id,"444444444444444444");
     assert.equal(contributor?.capsule.description,"A group message");
     assert.deepEqual(contributor?.contributions.map(item=>item.content),["Owner contribution","Member contribution"]);
