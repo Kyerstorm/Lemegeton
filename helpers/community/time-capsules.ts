@@ -51,6 +51,10 @@ interface DueCapsule {
   claim_token: string;
 }
 
+interface DeliverableTimeCapsuleContribution extends TimeCapsuleContribution {
+  object_key: string | null;
+}
+
 const USER_ID_PATTERN = /^\d{17,20}$/;
 let workerTimer: NodeJS.Timeout | undefined;
 let workerPromise: Promise<void> | undefined;
@@ -557,9 +561,9 @@ export async function claimDueTimeCapsules(limit = 10): Promise<DueCapsule[]> {
   });
 }
 
-async function getTimeCapsuleContributions(guildId: string, capsuleId: string, claimToken: string): Promise<TimeCapsuleContribution[]> {
-  return query<TimeCapsuleContribution>(
-    `SELECT x.id::text,x.contributor_id::text,x.content,x.attachment_name,x.attachment_content_type,
+async function getTimeCapsuleContributions(guildId: string, capsuleId: string, claimToken: string): Promise<DeliverableTimeCapsuleContribution[]> {
+  return query<DeliverableTimeCapsuleContribution>(
+    `SELECT x.id::text,x.contributor_id::text,x.content,x.object_key,x.attachment_name,x.attachment_content_type,
         x.attachment_size_bytes,x.source_url,x.created_at
      FROM time_capsule_contributions x JOIN time_capsules c ON c.id=x.capsule_id AND c.guild_id=x.guild_id
      WHERE x.guild_id=$1 AND x.capsule_id=$2 AND c.status='revealing' AND c.claim_token=$3
@@ -611,26 +615,23 @@ async function deliverCapsule(client: Client, capsule: DueCapsule): Promise<stri
   const contributions = await getTimeCapsuleContributions(capsule.guild_id,capsule.id,capsule.claim_token);
   if (!contributions.length) throw new Error("The sealed capsule has no stored contributions.");
   const embeds = revealEmbeds(capsule,contributions);
-  const files: AttachmentBuilder[] = [];
+  const attachmentBytes: Array<{name:string;bytes:Buffer}> = [];
   for (const contribution of contributions) {
     if (!contribution.attachment_name) continue;
-    const asset = await queryOne<{ object_key: string | null }>(
-      "SELECT object_key FROM time_capsule_contributions WHERE id=$1 AND guild_id=$2",
-      [contribution.id,capsule.guild_id],
-    );
-    if (!asset?.object_key) throw new Error("A capsule attachment was removed before its reveal.");
-    const bytes = await readTimeCapsuleAttachment(asset.object_key,capsule.guild_id);
+    if (!contribution.object_key) throw new Error("A capsule attachment was removed before its reveal.");
+    const bytes = await readTimeCapsuleAttachment(contribution.object_key,capsule.guild_id);
     if (!bytes) throw new Error("A stored capsule attachment is missing or belongs to a different server.");
-    files.push(new AttachmentBuilder(bytes,{name:contribution.attachment_name}));
+    attachmentBytes.push({name:contribution.attachment_name,bytes});
   }
-  if (files.length > 10) throw new Error("The capsule contains more than Discord's 10-file message limit.");
+  if (attachmentBytes.length > 10) throw new Error("The capsule contains more than Discord's 10-file message limit.");
+  const buildFiles = () => attachmentBytes.map(file => new AttachmentBuilder(file.bytes,{name:file.name}));
 
   if (capsule.audience === "guild") {
     const channel = await client.channels.fetch(capsule.channel_id);
     if (!channel || !channel.isTextBased() || !("send" in channel) || !("guildId" in channel) || channel.guildId !== capsule.guild_id) {
       throw new Error("The configured capsule channel is unavailable in its server.");
     }
-    const message = await channel.send({ embeds, files, allowedMentions: { parse: [] } });
+    const message = await channel.send({ embeds, files: buildFiles(), allowedMentions: { parse: [] } });
     return message.id;
   }
   const recipientIds = capsule.audience === "owner"
@@ -638,7 +639,7 @@ async function deliverCapsule(client: Client, capsule: DueCapsule): Promise<stri
     : [...new Set([capsule.owner_id,...contributions.map(item => item.contributor_id)])];
   for (const userId of recipientIds) {
     const user = await client.users.fetch(userId);
-    await user.send({ embeds, files, allowedMentions: { parse: [] } });
+    await user.send({ embeds, files: buildFiles(), allowedMentions: { parse: [] } });
   }
   return undefined;
 }
