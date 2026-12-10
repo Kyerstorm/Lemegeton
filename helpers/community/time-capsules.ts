@@ -518,12 +518,12 @@ export async function cancelTimeCapsule(input: {
     );
     const keys = attachments.rows.map(row => (row as { object_key: string }).object_key);
     await client.query(
-      "UPDATE time_capsule_contributions SET object_key=NULL,attachment_name=NULL,attachment_content_type=NULL,attachment_size_bytes=NULL " +
-      "WHERE capsule_id=$1 AND guild_id=$2",
+      "UPDATE time_capsule_contributions SET content='',source_url=NULL,object_key=NULL,attachment_name=NULL," +
+      "attachment_content_type=NULL,attachment_size_bytes=NULL WHERE capsule_id=$1 AND guild_id=$2",
       [input.capsuleId,input.guildId],
     );
     await client.query(
-      "UPDATE time_capsules SET status='cancelled' WHERE id=$1 AND guild_id=$2 AND status IN ('collecting','sealed')",
+      "UPDATE time_capsules SET status='cancelled',description='' WHERE id=$1 AND guild_id=$2 AND status IN ('collecting','sealed')",
       [input.capsuleId,input.guildId],
     );
     return keys;
