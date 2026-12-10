@@ -324,3 +324,32 @@ test("failed capsule deliveries require owner verification before retry and neve
     assert.equal(due[0]?.id,id);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
+
+
+test("failed capsules remain browseable only by their owner for delivery recovery",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-capsule-failed-browse-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const otherGuildId="999999999999999999";
+    const ownerId="222222222222222222";
+    const outsiderId="444444444444444444";
+    const id=await createTimeCapsule({
+      guildId,ownerId,channelId:"333333333333333333",title:"Failed reveal recovery",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),audience:"contributors",
+    });
+    await contributeToTimeCapsule({
+      guildId,capsuleId:id,contributorId:ownerId,content:"Owner contribution",
+    });
+    await sealTimeCapsule({guildId,capsuleId:id,ownerId});
+    await query(
+      "UPDATE time_capsules SET status='failed',delivery_error='Delivery status unknown' WHERE id=$1 AND guild_id=$2",
+      [id,guildId],
+    );
+
+    const ownerCapsules=await listTimeCapsules(guildId,15,ownerId);
+    assert.equal(ownerCapsules.find(item=>item.id===id)?.status,"failed");
+    assert.equal((await listTimeCapsules(guildId,15,outsiderId)).some(item=>item.id===id),false);
+    assert.equal((await listTimeCapsules(otherGuildId,15,ownerId)).some(item=>item.id===id),false);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
