@@ -1,7 +1,7 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
 import { randomUUID } from "node:crypto";
 import { logger } from "../runtime/logger.js";
-import { cleanText, isValidHttpsUrl } from "../security/security.js";
+import { cleanText, isValidHttpsUrl, safeDisplay } from "../security/security.js";
 import type { Client } from "discord.js";
 import { AttachmentBuilder, EmbedBuilder as DiscordEmbedBuilder } from "discord.js";
 import {
@@ -594,13 +594,13 @@ export async function finishTimeCapsuleReveal(input: {
 
 function revealEmbeds(capsule: DueCapsule, contributions: TimeCapsuleContribution[]): EmbedBuilder[] {
   const embeds: EmbedBuilder[] = [];
-  let embed = new DiscordEmbedBuilder().setTitle("Time capsule · " + capsule.title.slice(0,200))
-    .setDescription(capsule.description.slice(0,1_000) || "A sealed collection has reached its release date.");
+  let embed = new DiscordEmbedBuilder().setTitle("Time capsule · " + safeDisplay(capsule.title,180))
+    .setDescription(safeDisplay(capsule.description,1_000) || "A sealed collection has reached its release date.");
   for (const contribution of contributions) {
-    const details = [contribution.content.slice(0,380) || "No text contribution."];
+    const details = [safeDisplay(contribution.content,380) || "No text contribution."];
     if (contribution.source_url) details.push("Link: <" + contribution.source_url + ">");
     if (contribution.attachment_name) {
-      details.push("Attachment: " + contribution.attachment_name
+      details.push("Attachment: " + safeDisplay(contribution.attachment_name,120)
         + " (" + Math.ceil(Number(contribution.attachment_size_bytes ?? 0) / 1024) + " KB)");
     }
     if (embed.data.fields && embed.data.fields.length >= 5) {
