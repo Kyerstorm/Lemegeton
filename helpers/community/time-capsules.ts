@@ -419,19 +419,23 @@ export async function updateTimeCapsuleDetails(input: {
 export async function withdrawTimeCapsuleContribution(input: {
   guildId: string; capsuleId: string; contributorId: string;
 }): Promise<boolean> {
-  const rows = await query<{ object_key: string | null }>(
-    `DELETE FROM time_capsule_contributions
-     WHERE capsule_id=$1 AND guild_id=$2 AND contributor_id=$3
-       AND EXISTS (
-         SELECT 1 FROM time_capsules c
-         WHERE c.id=$1 AND c.guild_id=$2 AND c.status='collecting'
-       )
-     RETURNING object_key`,
-    [input.capsuleId,input.guildId,input.contributorId],
-  );
-  const objectKey = rows[0]?.object_key;
-  if (objectKey) await queueTimeCapsuleAttachmentCleanup(input.guildId,objectKey);
-  return rows.length > 0;
+  const result = await transaction(async client => {
+    const capsule = await client.query<{ status: string }>(
+      "SELECT status FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    if (capsule.rows[0]?.status !== "collecting") return { removed: false, objectKey: null };
+    const rows = await client.query<{ object_key: string | null }>(
+      "DELETE FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2 AND contributor_id=$3 RETURNING object_key",
+      [input.capsuleId,input.guildId,input.contributorId],
+    );
+    return {
+      removed: rows.rowCount > 0,
+      objectKey: rows.rows[0]?.object_key ?? null,
+    };
+  });
+  if (result.objectKey) await queueTimeCapsuleAttachmentCleanup(input.guildId,result.objectKey);
+  return result.removed;
 }
 
 export async function moveTimeCapsuleDestination(input: {
