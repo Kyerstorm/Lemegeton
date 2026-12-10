@@ -122,6 +122,26 @@ test("Time Capsule files stay private until reveal and are removed safely on can
     const revealedForOutsider = await getTimeCapsule(guildId,capsuleId,outsiderId);
     assert.equal(revealedForOutsider?.contributions[0]?.attachment_name,null);
 
+    const removableId = await createTimeCapsule({
+      guildId,ownerId,channelId:"456789012345678901",title:"Removable file",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),
+    });
+    const removableUpload = await storeTimeCapsuleAttachment(guildId,contributorId,{
+      name:"remove.mp3",contentType:"audio/mpeg",bytes:Buffer.from("remove this attachment"),
+    });
+    await contributeToTimeCapsule({
+      guildId,capsuleId:removableId,contributorId,content:"",attachment:removableUpload,
+    });
+    const removableAsset = await query<{ id: string }>(
+      "SELECT id::text AS id FROM media_assets WHERE object_key=$1 AND guild_id=$2",
+      [removableUpload.objectKey,guildId],
+    );
+    await contributeToTimeCapsule({
+      guildId,capsuleId:removableId,contributorId,content:"File removed",removeAttachment:true,
+    });
+    assert.equal((await getTimeCapsule(guildId,removableId,contributorId))?.contributions[0]?.attachment_name,null);
+    assert.equal(await deleteArchiveAsset(Number(removableAsset[0]?.id)),true);
+
     const cancelledId = await createTimeCapsule({
       guildId,ownerId,channelId:"456789012345678901",title:"Cancelled audio",
       releaseAt:new Date(Date.now()+60*60_000).toISOString(),
