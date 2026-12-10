@@ -118,6 +118,10 @@ test("Time Capsule files stay private until reveal and are removed safely on can
       contentType: "audio/mpeg",
       bytes: Buffer.from("capsule audio payload"),
     });
+    await assert.rejects(() => contributeToTimeCapsule({
+      guildId,capsuleId,contributorId,content:"Mismatched metadata",
+      attachment:{...upload,sizeBytes:upload.sizeBytes+1},
+    }),/metadata does not match/);
     await contributeToTimeCapsule({
       guildId, capsuleId, contributorId, content: "A message for later", attachment: upload,
       sourceUrl: "https://example.com/source",
