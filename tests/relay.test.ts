@@ -244,6 +244,9 @@ test("Relay invitations are guild-scoped, expire and add only the invited member
     const invitationId=await createRelayInvitation({
       guildId,chainId,inviterId:"222222222222222222",inviteeId:"333333333333333333",
     });
+    assert.equal(await createRelayInvitation({
+      guildId,chainId,inviterId:"222222222222222222",inviteeId:"333333333333333333",
+    }),invitationId);
     await assert.rejects(()=>respondRelayInvitation({
       guildId,invitationId,userId:"444444444444444444",accept:true,
     }),/does not belong to you/);
