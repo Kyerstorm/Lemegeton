@@ -202,29 +202,33 @@ test("Relay branches fork accepted turns and keep their own turn sequence", asyn
     await joinRelayChain(guildId,chainId,"444444444444444444");
     const first=await submitRelayContribution({guildId,chainId,authorId:"222222222222222222",content:"The door opens."});
     assert.equal(first.status,"accepted");
+    const second=await submitRelayContribution({guildId,chainId,authorId:"333333333333333333",content:"A hidden stairway appears."});
+    assert.equal(second.status,"accepted");
+    assert.equal((await getRelayChain(guildId,chainId))?.chain.status,"completed");
     const branchId=await createRelayBranch({
-      guildId,chainId,actorId:"333333333333333333",parentContributionId:first.id,name:"The other side",
+      guildId,chainId,actorId:"444444444444444444",parentContributionId:second.id,name:"The other side",
     });
     const firstBranchTurn=await submitRelayContribution({
-      guildId,chainId,branchId,authorId:"333333333333333333",content:"A different world waits beyond it.",
+      guildId,chainId,branchId,authorId:"444444444444444444",content:"A different world waits beyond it.",
     });
     assert.equal(firstBranchTurn.turn,1);
     const secondBranchTurn=await submitRelayContribution({
-      guildId,chainId,branchId,authorId:"444444444444444444",content:"The world begins to change.",
+      guildId,chainId,branchId,authorId:"222222222222222222",content:"The world begins to change.",
     });
     assert.equal(secondBranchTurn.turn,2);
     const branch=await getRelayChain(guildId,chainId,branchId);
     assert.equal(branch?.branch?.name,"The other side");
     assert.equal(branch?.branch?.status,"completed");
-    assert.equal(branch?.parentContribution?.id,first.id);
+    assert.equal(branch?.parentContribution?.id,second.id);
     assert.deepEqual(branch?.contributions.map(row=>row.turn_number),[1,2]);
     const markdown=formatRelayCompilation(branch!);
-    assert.ok(markdown.includes("Forked after turn 1"));
-    assert.ok(markdown.includes("The door opens."));
+    assert.ok(markdown.includes("Forked after turn 2"));
+    assert.ok(markdown.includes("A hidden stairway appears."));
     assert.ok(markdown.indexOf("A different world waits beyond it.")<markdown.indexOf("The world begins to change."));
     const main=await getRelayChain(guildId,chainId);
-    assert.equal(main?.contributions.length,1);
+    assert.equal(main?.contributions.length,2);
     assert.equal(main?.branch?.name,"Main");
+    assert.equal(main?.branch?.status,"completed");
   }finally{
     await closeDatabase();
     await rm(directory,{recursive:true,force:true});
