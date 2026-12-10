@@ -66,8 +66,9 @@ export class CapsuleCommand implements FeatureCommand{
 
   async execute(interaction:ChatInputCommandInteraction):Promise<void>{
     if(!interaction.guildId){await interaction.reply({content:"Time capsules are available inside a server.",flags:MessageFlags.Ephemeral});return;}
-    if(!interaction.channel?.isTextBased()||!("send" in interaction.channel)){
-      await interaction.reply({content:"Open /capsule in a text channel where the bot can send the scheduled reveal.",flags:MessageFlags.Ephemeral});return;
+    if(!interaction.channel
+      ||(interaction.channel.type!==ChannelType.GuildText&&interaction.channel.type!==ChannelType.GuildAnnouncement)){
+      await interaction.reply({content:"Open /capsule in a server text or announcement channel where the bot can send the scheduled reveal.",flags:MessageFlags.Ephemeral});return;
     }
     await interaction.reply({...this.homePayload(),flags:MessageFlags.Ephemeral});
   }
@@ -78,8 +79,9 @@ export class CapsuleCommand implements FeatureCommand{
     if(!interaction.guildId){await interaction.reply({content:"Time capsules are available inside a server.",flags:MessageFlags.Ephemeral});return true;}
     if(action==="home"){await interaction.update(this.homePayload());return true;}
     if(action==="create"){
-      if(!interaction.channelId||!interaction.channel?.isTextBased()||!("send" in interaction.channel)){
-        await interaction.reply({content:"Create capsules from a text channel where the bot can send the reveal.",flags:MessageFlags.Ephemeral});return true;
+      if(!interaction.channelId||!interaction.channel
+        ||(interaction.channel.type!==ChannelType.GuildText&&interaction.channel.type!==ChannelType.GuildAnnouncement)){
+        await interaction.reply({content:"Create capsules from a server text or announcement channel where the bot can send the reveal.",flags:MessageFlags.Ephemeral});return true;
       }
       await interaction.showModal(capsuleModal("capsule:create-submit:"+interaction.channelId,"Create a time capsule",[
         {id:"title",label:"Capsule title",required:true,max:180},
