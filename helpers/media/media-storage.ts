@@ -192,7 +192,7 @@ export async function storeTimeCapsuleAttachment(
 
   let classification: ReturnType<typeof classifyArchiveUpload>;
   try {
-    classification = classifyArchiveUpload("fanworks", upload);
+    classification = classifyArchiveUpload("fanworks", { ...upload, bytes: Buffer.from([0]) });
   } catch (error) {
     const reason = error instanceof Error ? error.message.replaceAll("Archive", "Time Capsule") : "Unsupported attachment.";
     throw new Error(reason);
@@ -200,7 +200,7 @@ export async function storeTimeCapsuleAttachment(
 
   const name = safeTimeCapsuleFilename(upload.name, classification.extension);
   const bytes = classification.kind === "image"
-    ? await stripArchiveImageMetadata(upload.bytes, classification.contentType)
+    ? await stripArchiveImageMetadata(upload.bytes, classification.contentType, TIME_CAPSULE_ATTACHMENT_MAX_BYTES)
     : upload.bytes;
   if (!bytes.length || bytes.length > TIME_CAPSULE_ATTACHMENT_MAX_BYTES) {
     throw new Error("The sanitized Time Capsule attachment exceeds the 8 MB limit.");
@@ -352,7 +352,11 @@ const ARCHIVE_IMAGE_FORMATS: Record<string, string> = {
   "image/avif": "heif",
 };
 
-export async function stripArchiveImageMetadata(input: Buffer, contentType: string): Promise<Buffer> {
+export async function stripArchiveImageMetadata(
+  input: Buffer,
+  contentType: string,
+  maximumBytes = getArchiveUploadMaxBytes(),
+): Promise<Buffer> {
   const expectedFormat = ARCHIVE_IMAGE_FORMATS[contentType];
   if (!expectedFormat) throw new Error("That Archive image format cannot be sanitized.");
 
@@ -392,7 +396,7 @@ export async function stripArchiveImageMetadata(input: Buffer, contentType: stri
         throw new Error("unsupported_image_format");
     }
 
-    if (!sanitized.length || sanitized.byteLength > getArchiveUploadMaxBytes()) {
+    if (!sanitized.length || sanitized.byteLength > maximumBytes) {
       throw new Error("sanitized_image_exceeds_upload_limit");
     }
     const verified = await sharp(sanitized, options).metadata();
