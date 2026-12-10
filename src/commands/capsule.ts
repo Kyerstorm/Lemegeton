@@ -93,7 +93,7 @@ export class CapsuleCommand implements FeatureCommand{
 
   async handleButton(interaction:ButtonInteraction):Promise<boolean>{
     if(!interaction.customId.startsWith("capsule:"))return false;
-    const [,action,capsuleId]=interaction.customId.split(":");
+    const [,action,capsuleId,rawPage]=interaction.customId.split(":");
     if(!interaction.guildId){await interaction.reply({content:"Time capsules are available inside a server.",flags:MessageFlags.Ephemeral});return true;}
     if(action==="home"){await interaction.update(this.homePayload());return true;}
     if(action==="create"){
@@ -120,7 +120,16 @@ export class CapsuleCommand implements FeatureCommand{
     if(!capsuleId)return false;
     const item=await getTimeCapsule(interaction.guildId,capsuleId,interaction.user.id);
     if(!item){await interaction.reply({content:"That capsule was not found in this server.",flags:MessageFlags.Ephemeral});return true;}
-    if(action==="view"){await interaction.update(this.detailPayload(item,interaction.user.id));return true;}
+    if(action==="view"){await interaction.update(this.detailPayload(item,interaction.user.id,0));return true;}
+    if(action==="contributions"){
+      const page=Number(rawPage);
+      if(!Number.isInteger(page)||page<0){
+        await interaction.reply({content:"That contribution page is no longer available.",flags:MessageFlags.Ephemeral});
+        return true;
+      }
+      await interaction.update(this.detailPayload(item,interaction.user.id,page));
+      return true;
+    }
     if(action==="contribute"){
       if(item.capsule.status!=="collecting"){await interaction.reply({content:"This capsule is sealed and no longer accepts contributions.",flags:MessageFlags.Ephemeral});return true;}
       const ownContribution=item.contributions.find(entry=>entry.contributor_id===interaction.user.id);
@@ -390,14 +399,14 @@ export class CapsuleCommand implements FeatureCommand{
       new ButtonBuilder().setCustomId("capsule:home").setLabel("Back").setStyle(ButtonStyle.Secondary),
     )]};
     const select=new StringSelectMenuBuilder().setCustomId("capsule:list").setPlaceholder("Open a capsule")
-      .addOptions(capsules.map(item=>({label:("#"+item.id+" · "+item.title).slice(0,100),value:item.id,description:item.status+" · "+item.contribution_count+" contributions"})));
+      .addOptions(capsules.map(item=>({label:("#"+item.id+" · "+safeDisplay(item.title,80)).slice(0,100),value:item.id,description:item.status+" · "+item.contribution_count+" contributions"})));
     return {embeds:[embed],components:[
       new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select),
       new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("capsule:home").setLabel("Back").setStyle(ButtonStyle.Secondary)),
     ]};
   }
 
-  private detailPayload(item:NonNullable<Awaited<ReturnType<typeof getTimeCapsule>>>,viewerId:string){
+  private detailPayload(item:NonNullable<Awaited<ReturnType<typeof getTimeCapsule>>>,viewerId:string,page=0){
     const capsule=item.capsule;
     const isOwner=capsule.owner_id===viewerId;
     const isContributor=item.contributions.some(contribution=>contribution.contributor_id===viewerId);
@@ -432,16 +441,26 @@ export class CapsuleCommand implements FeatureCommand{
     const visibleContributions=item.contributions.filter(entry =>
       entry.content || entry.attachment_name || entry.source_url,
     );
-    for(const entry of visibleContributions.slice(0,19)){
-      const details=[safeDisplay(entry.content,380)];
+    const contributionsPerPage=3;
+    const pageCount=Math.max(1,Math.ceil(visibleContributions.length/contributionsPerPage));
+    const selectedPage=Math.min(page,pageCount-1);
+    const pageItems=visibleContributions.slice(
+      selectedPage*contributionsPerPage,(selectedPage+1)*contributionsPerPage,
+    );
+    for(const entry of pageItems){
+      const details=[safeDisplay(entry.content,380)||"No written message."];
       if(entry.attachment_name){
         details.push("Attachment: "+safeDisplay(entry.attachment_name,120)+" ("+Math.ceil(Number(entry.attachment_size_bytes??0)/1024)+" KB)");
       }
       if(entry.source_url)details.push("Link: <"+entry.source_url+">");
       embed.addFields({name:"Contribution · "+entry.contributor_id,value:details.join("\n").slice(0,1_024),inline:false});
     }
-    if(visibleContributions.length>19){
-      embed.addFields({name:"Additional contributions",value:String(visibleContributions.length-19)+" more contribution(s).",inline:false});
+    if(visibleContributions.length>contributionsPerPage){
+      embed.addFields({
+        name:"Contribution page",
+        value:(selectedPage+1)+" of "+pageCount+" · "+visibleContributions.length+" visible contribution(s)",
+        inline:false,
+      });
     }
     const buttons:ButtonBuilder[]=[];
     if(capsule.status==="collecting"){
@@ -460,6 +479,16 @@ export class CapsuleCommand implements FeatureCommand{
     }
     if(isOwner&&["collecting","sealed"].includes(capsule.status)){
       buttons.push(new ButtonBuilder().setCustomId("capsule:cancel:"+capsule.id).setLabel("Cancel").setStyle(ButtonStyle.Danger));
+    }
+    if(visibleContributions.length>contributionsPerPage){
+      if(selectedPage>0){
+        buttons.push(new ButtonBuilder().setCustomId("capsule:contributions:"+capsule.id+":"+(selectedPage-1))
+          .setLabel("Previous contributions").setStyle(ButtonStyle.Secondary));
+      }
+      if(selectedPage<pageCount-1){
+        buttons.push(new ButtonBuilder().setCustomId("capsule:contributions:"+capsule.id+":"+(selectedPage+1))
+          .setLabel("Next contributions").setStyle(ButtonStyle.Secondary));
+      }
     }
     if(isOwner&&capsule.status==="failed"){
       if(capsule.audience==="guild"&&!capsule.revealed_message_id){
