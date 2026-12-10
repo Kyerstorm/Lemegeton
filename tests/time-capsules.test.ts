@@ -7,7 +7,7 @@ import { closeDatabase, initDatabase, query } from "../src/utility/database/libs
 import {
   cancelTimeCapsule, claimDueTimeCapsules, contributeToTimeCapsule, createTimeCapsule,
   finishTimeCapsuleReveal, getTimeCapsule, listTimeCapsules, markFailedTimeCapsuleDelivered,
-  moveTimeCapsuleDestination, retryFailedTimeCapsule, sealTimeCapsule, updateTimeCapsuleDetails,
+  markStaleTimeCapsuleClaimsFailed, moveTimeCapsuleDestination, retryFailedTimeCapsule, sealTimeCapsule, updateTimeCapsuleDetails,
   withdrawTimeCapsuleContribution, zonedDateTimeToIso,
 } from "../helpers/community/time-capsules.js";
 
@@ -141,7 +141,7 @@ test("contributor-audience capsule content is visible only to contributors after
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
 
-test("stale capsule worker claims are failed for reconciliation and are not automatically resent",async()=>{
+test("stale capsule worker claims become owner-recoverable failures without automatic resend",async()=>{
   const directory=await mkdtemp(join(tmpdir(),"lemegeton-capsule-stale-"));
   await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
   try{
@@ -158,12 +158,17 @@ test("stale capsule worker claims are failed for reconciliation and are not auto
       "UPDATE time_capsules SET status='revealing',claim_token='expired-claim',claimed_at=datetime('now','-10 minutes') WHERE id=$1",
       [id],
     );
+    const stale=await markStaleTimeCapsuleClaimsFailed();
+    assert.equal(stale.length,1);
+    assert.equal(stale[0]?.id,id);
+    assert.equal(stale[0]?.owner_id,"222222222222222222");
     const due=await claimDueTimeCapsules();
     assert.equal(due.length,0);
     const status=await query("SELECT status,delivery_error,claim_token FROM time_capsules WHERE id=$1 AND guild_id=$2",[id,"111111111111111111"]);
     assert.equal(status[0]?.status,"failed");
     assert.match(String(status[0]?.delivery_error),/status unknown/i);
     assert.equal(status[0]?.claim_token,null);
+    assert.equal((await markStaleTimeCapsuleClaimsFailed()).length,0);
     assert.equal((await claimDueTimeCapsules()).length,0);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
