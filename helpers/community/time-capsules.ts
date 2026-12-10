@@ -247,17 +247,19 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
   const contributions = await query<TimeCapsuleContribution>(
     `SELECT
       CASE
-        WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
-          SELECT 1 FROM time_capsule_contributions v
-          WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
-        ) THEN x.id::text
+        WHEN c.audience='guild' OR c.owner_id=$3 OR x.contributor_id=$3
+          OR (c.status='revealed' AND c.audience='contributors' AND EXISTS (
+            SELECT 1 FROM time_capsule_contributions v
+            WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+          )) THEN x.id::text
         ELSE ''
       END AS id,
       CASE
-        WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
-          SELECT 1 FROM time_capsule_contributions v
-          WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
-        ) THEN x.contributor_id::text
+        WHEN c.audience='guild' OR c.owner_id=$3 OR x.contributor_id=$3
+          OR (c.status='revealed' AND c.audience='contributors' AND EXISTS (
+            SELECT 1 FROM time_capsule_contributions v
+            WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+          )) THEN x.contributor_id::text
         ELSE ''
       END AS contributor_id,
       CASE
@@ -291,10 +293,11 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
         ELSE NULL
       END AS source_url,
       CASE
-        WHEN c.audience='guild' OR c.owner_id=$3 OR EXISTS (
-          SELECT 1 FROM time_capsule_contributions v
-          WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
-        ) THEN x.created_at
+        WHEN c.audience='guild' OR c.owner_id=$3 OR x.contributor_id=$3
+          OR (c.status='revealed' AND c.audience='contributors' AND EXISTS (
+            SELECT 1 FROM time_capsule_contributions v
+            WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+          )) THEN x.created_at
         ELSE ''
       END AS created_at
      FROM time_capsule_contributions x JOIN time_capsules c ON c.id=x.capsule_id AND c.guild_id=x.guild_id
