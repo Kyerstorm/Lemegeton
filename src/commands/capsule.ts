@@ -39,8 +39,9 @@ async function requireCapsuleDestination(guild:Guild,channelId:string):Promise<v
   const botMember=guild.members.me??await guild.members.fetchMe();
   const permissions=destination.permissionsFor(botMember);
   if(!permissions||!permissions.has(PermissionFlagsBits.ViewChannel)
-    ||!permissions.has(PermissionFlagsBits.SendMessages)||!permissions.has(PermissionFlagsBits.AttachFiles)){
-    throw new Error("The bot needs View Channel, Send Messages and Attach Files in the reveal channel.");
+    ||!permissions.has(PermissionFlagsBits.SendMessages)||!permissions.has(PermissionFlagsBits.AttachFiles)
+    ||!permissions.has(PermissionFlagsBits.EmbedLinks)){
+    throw new Error("The bot needs View Channel, Send Messages, Attach Files and Embed Links in the reveal channel.");
   }
 }
 
@@ -305,6 +306,7 @@ export class CapsuleCommand implements FeatureCommand{
         }
         const channelId=interaction.fields.getTextInputValue("channel").trim();
         if(!/^\d{17,20}$/.test(channelId))throw new Error("Enter a valid Discord channel ID.");
+        if(!interaction.guild)throw new Error("Open this capsule from its original server.");
         await requireCapsuleDestination(interaction.guild,channelId);
         const confirmation=item.capsule.status==="failed"
           ?interaction.fields.getTextInputValue("confirmation").trim()
