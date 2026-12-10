@@ -644,16 +644,17 @@ Edits should create revisions rather than silently overwrite accepted work. The 
 - Concurrent submissions cannot both claim the same turn.
 - The final compilation can be opened as an Archive submission without duplicating the underlying content record.
 
-### Current v3 implementation (2026-11-27)
+### Current v3 implementation (2026-12-10)
 
-- `/relay` creates guild-scoped text chains with owner or automatic acceptance, a contribution limit, join/browse/view controls and owner pause/resume/cancel actions.
-- Turn ownership is enforced inside the write transaction using persisted member join order. The owner takes the first turn; subsequent turns rotate through joined members. A contribution cannot be submitted by another member while awaiting revision.
-- Owner review can accept, reject or request a revision. Rejected turns advance; revision requests keep the same turn open for the original author. Resubmission stores the prior requested version, review note and author in `relay_contribution_revisions`, and the author/owner can inspect that history.
-- The chain panel shows the next contributor. Chains, memberships, contributions and revision records are guild-scoped. Manage Messages/Manage Server moderators can hide accepted, pending or revision-requested contributions with a required reason; actor and timestamp are stored, and hidden text plus its revision history are excluded from chain views and Markdown compilation. Component and modal handlers recheck moderator permissions. Focused tests cover rotation, rejection advancement, guild isolation, revision ownership/history and moderation visibility.
+- `/relay` creates guild-scoped text chains with owner, automatic or community review, a configurable turn limit, open or invitation-only participation, and owner pause/resume/cancel controls. Every chain starts with a `Main` branch; existing linear chains are migrated into that branch without losing their contributions or turn order.
+- Turn ownership is enforced inside a transaction that locks the chain and active branch. Each branch has its own sequential turns and accepted-contribution history. Members can create up to 25 alternate branches from any visible accepted contribution; the fork point and its attribution remain visible in branch views and exports.
+- The owner can invite existing guild members by Discord DM. Invitations expire after seven days, are bound to their target user and guild, and only add membership when the invitee accepts. Open joining is separately controlled by the owner.
+- Review can be automatic, owner-approved or community-reviewed. Community votes are restricted to chain members other than the author; a quorum of up to three eligible reviewers decides acceptance or requests a revision. Revision requests keep that branch turn open for the original contributor, and resubmission preserves the previous version and review note.
+- Manage Messages/Manage Server moderators can hide accepted, pending or revision-requested contributions with a required reason. The actor and timestamp are recorded; hidden text and its revisions are excluded from branch views, voting and compilation. Hiding a pending turn also closes that turn so moderation cannot deadlock the branch.
+- Completed branches can be exported as a private Markdown attachment containing the accepted fork context and branch turns in order. Owners can also submit a completed branch to an enabled Archive Scenes, Theories or Recommendations category. This creates one compiled Archive submission in the normal pending moderation queue; it does not bypass Archive review or create individual Archive records for each turn. Compilations above the Archive's 3,000-character description limit remain available through Markdown export.
+- Focused database tests cover branch isolation and turn order, invitation ownership and guild scope, community review and revision, Archive publication reservation/idempotency, and the existing rotation, moderation and revision paths.
 
-- Completed chains can be exported on demand as a private Markdown attachment containing accepted contributions in turn order. Rejected, pending and revision-requested contributions are excluded. The export is generated from the guild-scoped chain record and does not create a duplicate Archive record.
-
-Remaining gaps: alternate branches, member invitations, community review and direct Archive publication. Contributions remain text-only; the current model does not provide the full branching/version graph described in the proposal.
+Remaining limits: contributions are text-only; image/file contributions are not implemented. Archive publication is limited to enabled Scenes, Theories and Recommendations categories and must fit the existing 3,000-character submission limit; longer work can still be exported as Markdown.
 
 ---
 
