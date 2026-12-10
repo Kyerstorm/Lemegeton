@@ -167,6 +167,10 @@ test("Time Capsule files stay private until reveal and are removed safely on can
     await contributeToTimeCapsule({
       guildId,capsuleId:removableId,contributorId,content:"",attachment:removableUpload,
     });
+    await contributeToTimeCapsule({
+      guildId,capsuleId:removableId,contributorId,content:"",
+    });
+    assert.equal((await getTimeCapsule(guildId,removableId,contributorId))?.contributions[0]?.attachment_name,"remove.mp3");
     const removableAsset = await query<{ id: string }>(
       "SELECT id::text AS id FROM media_assets WHERE object_key=$1 AND guild_id=$2",
       [removableUpload.objectKey,guildId],
