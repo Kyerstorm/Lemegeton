@@ -54,8 +54,10 @@
   <text class="connector-label" x="900" y="396">WRITE</text>
   <rect class="mask" x="858" y="416" width="84" height="16" rx="4"/>
   <text class="connector-label" x="900" y="428">READ</text>
-  <rect class="mask" x="846" y="516" width="68" height="16" rx="4"/>
-  <text class="connector-label" x="880" y="528">CLAIM</text>
+  <rect class="mask" x="846" y="504" width="68" height="16" rx="4"/>
+  <text class="connector-label" x="880" y="516">CLAIM</text>
+  <rect class="mask" x="1008" y="472" width="96" height="16" rx="4"/>
+  <text class="connector-label" x="1056" y="484">UPDATE</text>
   <rect class="mask" x="852" y="612" width="96" height="16" rx="4"/>
   <text class="connector-label" x="900" y="624">OBJECT READ</text>
   <rect class="mask" x="844" y="576" width="112" height="16" rx="4"/>
