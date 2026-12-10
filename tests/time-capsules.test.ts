@@ -353,3 +353,70 @@ test("failed capsules remain browseable only by their owner for delivery recover
     assert.equal((await listTimeCapsules(otherGuildId,15,ownerId)).some(item=>item.id===id),false);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
+
+
+test("failed guild reveals can move only after the owner confirms no post was sent",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-capsule-failed-move-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const originalChannel="333333333333333333";
+    const replacementChannel="444444444444444444";
+    const id=await createTimeCapsule({
+      guildId,ownerId,channelId:originalChannel,title:"Recoverable reveal",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),audience:"guild",
+    });
+    await contributeToTimeCapsule({guildId,capsuleId:id,contributorId:ownerId,content:"Complete reveal"});
+    await sealTimeCapsule({guildId,capsuleId:id,ownerId});
+    await query(
+      "UPDATE time_capsules SET status='failed',delivery_error='Destination unavailable' WHERE id=$1 AND guild_id=$2",
+      [id,guildId],
+    );
+
+    await assert.rejects(()=>moveTimeCapsuleDestination({
+      guildId,capsuleId:id,ownerId:"555555555555555555",channelId:replacementChannel,
+      confirmation:"NO MESSAGE WAS POSTED",
+    }),/Only the capsule owner/);
+    await assert.rejects(()=>moveTimeCapsuleDestination({
+      guildId,capsuleId:id,ownerId,channelId:replacementChannel,
+      confirmation:"maybe",
+    }),/type NO MESSAGE WAS POSTED/);
+
+    await moveTimeCapsuleDestination({
+      guildId,capsuleId:id,ownerId,channelId:replacementChannel,
+      confirmation:"NO MESSAGE WAS POSTED",
+    });
+    const recovered=await getTimeCapsule(guildId,id,ownerId);
+    assert.equal(recovered?.capsule.channel_id,replacementChannel);
+    assert.equal(recovered?.capsule.status,"sealed");
+    assert.equal(recovered?.capsule.delivery_error,null);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
+
+test("contributor-audience delivery retry explicitly warns that already delivered DMs can repeat",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-capsule-partial-dm-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const contributorId="333333333333333333";
+    const id=await createTimeCapsule({
+      guildId,ownerId,channelId:"444444444444444444",title:"Private reveal retry",
+      releaseAt:new Date(Date.now()+60*60_000).toISOString(),audience:"contributors",
+    });
+    await contributeToTimeCapsule({guildId,capsuleId:id,contributorId,content:"Shared later"});
+    await sealTimeCapsule({guildId,capsuleId:id,ownerId});
+    await query(
+      "UPDATE time_capsules SET status='failed',delivery_error='A recipient DM may already have succeeded' WHERE id=$1 AND guild_id=$2",
+      [id,guildId],
+    );
+    await assert.rejects(()=>retryFailedTimeCapsule({
+      guildId,capsuleId:id,ownerId,confirmation:"NO RECIPIENT RECEIVED IT",
+    }),/RETRY MAY DUPLICATE RECEIVED DMS/);
+    assert.equal(await retryFailedTimeCapsule({
+      guildId,capsuleId:id,ownerId,confirmation:"RETRY MAY DUPLICATE RECEIVED DMS",
+    }),true);
+    assert.equal((await getTimeCapsule(guildId,id,ownerId))?.capsule.status,"sealed");
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
