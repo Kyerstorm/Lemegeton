@@ -131,10 +131,13 @@ test("contributor-audience capsule content is visible only to contributors after
     assert.equal(outsider?.capsule.description,"");
     assert.deepEqual(outsider?.contributions.map(item=>item.content),["",""]);
     assert.deepEqual(outsider?.contributions.map(item=>item.contributor_id),["",""]);
+    assert.deepEqual(outsider?.contributions.map(item=>item.id),["",""]);
+    assert.deepEqual(outsider?.contributions.map(item=>item.created_at),["",""]);
     const contributor=await getTimeCapsule("111111111111111111",id,"444444444444444444");
     assert.equal(contributor?.capsule.description,"A group message");
     assert.deepEqual(contributor?.contributions.map(item=>item.content),["Owner contribution","Member contribution"]);
     assert.deepEqual(contributor?.contributions.map(item=>item.contributor_id),["222222222222222222","444444444444444444"]);
+    assert.ok(contributor?.contributions.every(item=>item.id.length>0&&item.created_at.length>0));
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
 
