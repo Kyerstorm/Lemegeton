@@ -1,7 +1,7 @@
 # Data Deletion & Privacy Request Procedure
 
 **Internal operational document — applies to the hosted deployment operated by the maintainers.**  
-**Last reviewed: November 24, 2026**
+**Last reviewed: December 10, 2026**
 
 ## 1. Intake
 
@@ -24,9 +24,9 @@ Identify the operator's role for the relevant processing. A server owner may con
 
 Search the systems actually used by the deployment:
 
-- PostgreSQL records, including guild and user-scoped records.
-- Dashboard SQLite sessions, OAuth states and cookie-preference records.
-- Private S3-compatible objects and object metadata.
+- The bot's local libSQL records, including guild- and user-scoped Time Capsule metadata and contributions.
+- Dashboard server-side sessions, OAuth states and cookie-preference records.
+- Private RocksDB objects and their libSQL asset metadata, including Archive, Custom Role and Time Capsule files.
 - Legacy private Discord storage channels, if configured.
 - Operational logs, diagnostics, feedback, audit records, exports and backups.
 - Provider credentials or account links held by Lemegeton.
@@ -41,9 +41,9 @@ For restriction or objection, stop the affected processing where the law require
 
 ## 4. Guild and member lifecycle
 
-A member leaving a guild triggers the currently implemented cleanup for documented guild-scoped AniList/Steam links and selected profile and Archive browsing preferences. It does not automatically erase historical Archive contributions, feedback, or issue records.
+A member leaving a guild triggers the currently implemented cleanup for documented guild-scoped AniList/Steam links and selected profile and Archive browsing preferences. It does not automatically erase historical Archive contributions, Time Capsule contributions, feedback, or issue records. A Time Capsule contributor can withdraw their own entry while the capsule is collecting; the file is unlinked and queued for private-object cleanup. The capsule owner can cancel an unrevealed capsule, which clears its stored text and links, unlinks its attachments and queues those files for deletion. Revealed capsule records do not have automatic time-based expiry.
 
-When the bot leaves a guild, the authorised inviter or a member with Manage Server chooses delete or retain. If the choice is unset, normal functionality remains locked. A selected deletion is retried when external storage deletion temporarily fails. Verify database rows and stored objects after retries; do not assume a successful request merely because a queue item was created.
+When the bot leaves a guild, the authorised inviter or a member with Manage Server chooses delete or retain. If the choice is unset, normal functionality remains locked. A selected deletion removes guild-scoped capsule rows and processes the guild's linked private media assets through the existing retryable cleanup queue. A selected deletion is retried when object-store deletion temporarily fails. Verify database rows and stored objects after retries; do not assume a successful request merely because a queue item was created.
 
 ## 5. Response and escalation
 
