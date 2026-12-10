@@ -1,7 +1,7 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
 import { randomUUID } from "node:crypto";
 import { logger } from "../runtime/logger.js";
-import { cleanText } from "../security/security.js";
+import { cleanText, isValidHttpsUrl } from "../security/security.js";
 import type { Client } from "discord.js";
 import { AttachmentBuilder, EmbedBuilder as DiscordEmbedBuilder } from "discord.js";
 import {
@@ -257,27 +257,17 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
 
 export async function contributeToTimeCapsule(input: {
   guildId: string; capsuleId: string; contributorId: string; content: string;
-  attachment?: StoredTimeCapsuleAttachment; sourceUrl?: string;
+  attachment?: StoredTimeCapsuleAttachment; sourceUrl?: string; removeAttachment?: boolean;
 }): Promise<boolean> {
   if (!USER_ID_PATTERN.test(input.guildId) || !USER_ID_PATTERN.test(input.contributorId)) {
     throw new Error("A valid server and Discord contributor ID are required.");
   }
   const content = requiredText(input.content, 2_500, "Contribution");
-  let sourceUrl: string | null = null;
-  if (input.sourceUrl?.trim()) {
-    let url: URL;
-    try {
-      url = new URL(cleanText(input.sourceUrl, 500));
-    } catch {
-      throw new Error("Use a valid HTTPS link for the capsule source.");
-    }
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
-      throw new Error("Capsule links must use HTTPS and cannot include embedded credentials.");
-    }
-    sourceUrl = url.toString();
-  }
-
+  const sourceUrl = isValidHttpsUrl(cleanText(input.sourceUrl, 500));
   const attachment = input.attachment ?? null;
+  if (attachment && input.removeAttachment) {
+    throw new Error("Upload a replacement file or remove the current file, not both.");
+  }
   if (attachment) {
     const prefix = `time-capsules/${input.guildId}/`;
     if (!attachment.objectKey.startsWith(prefix)
@@ -305,6 +295,9 @@ export async function contributeToTimeCapsule(input: {
       [input.capsuleId,input.guildId,input.contributorId],
     );
     const previousKey = (existing.rows[0] as { object_key: string | null } | undefined)?.object_key ?? null;
+    if (input.removeAttachment && !previousKey) {
+      throw new Error("Your contribution does not have an attachment to remove.");
+    }
 
     const countResult = await client.query(
       "SELECT COUNT(*) AS count FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2",
@@ -337,24 +330,25 @@ export async function contributeToTimeCapsule(input: {
          AND (c.audience<>'owner' OR c.owner_id=$3)
        ON CONFLICT (capsule_id,contributor_id) DO UPDATE SET
          content=excluded.content,
-         object_key=COALESCE(excluded.object_key,time_capsule_contributions.object_key),
+         object_key=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.object_key,time_capsule_contributions.object_key) END,
          source_url=excluded.source_url,
-         attachment_name=COALESCE(excluded.attachment_name,time_capsule_contributions.attachment_name),
-         attachment_content_type=COALESCE(excluded.attachment_content_type,time_capsule_contributions.attachment_content_type),
-         attachment_size_bytes=COALESCE(excluded.attachment_size_bytes,time_capsule_contributions.attachment_size_bytes),
+         attachment_name=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.attachment_name,time_capsule_contributions.attachment_name) END,
+         attachment_content_type=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.attachment_content_type,time_capsule_contributions.attachment_content_type) END,
+         attachment_size_bytes=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.attachment_size_bytes,time_capsule_contributions.attachment_size_bytes) END,
          created_at=CURRENT_TIMESTAMP
        RETURNING id::text AS id`,
       [
         input.capsuleId,input.guildId,input.contributorId,content,attachment?.objectKey??null,sourceUrl,
-        attachment?.name??null,attachment?.contentType??null,attachment?.sizeBytes??null,
+        attachment?.name??null,attachment?.contentType??null,attachment?.sizeBytes??null,input.removeAttachment===true,
       ],
     );
     if (!result.rowCount) throw new Error("That capsule is not accepting contributions.");
     return previousKey;
   });
 
-  if (attachment && previousObjectKey && previousObjectKey !== attachment.objectKey) {
-    await queueTimeCapsuleAttachmentCleanup(input.guildId,previousObjectKey).catch(() => false);
+  if (previousObjectKey && (input.removeAttachment === true
+    || (attachment !== null && previousObjectKey !== attachment.objectKey))) {
+    await queueTimeCapsuleAttachmentCleanup(input.guildId,previousObjectKey);
   }
   return true;
 }
