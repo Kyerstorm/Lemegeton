@@ -5,9 +5,9 @@ import type { Client } from "discord.js";
 import type { FeatureCommand } from "../helpers/commands/command.js";
 import type { BotConfig } from "../helpers/runtime/config.js";
 import { LanguageCommand } from "../src/commands/language.js";
+import { CouncilCommand } from "../src/commands/council.js";
 import { FEATURE_NAMES, type FeatureSettings } from "../helpers/runtime/settings.js";
 
-const allFeaturesEnabled = Object.fromEntries(FEATURE_NAMES.map(feature => [feature, true])) as FeatureSettings;
 import {
   dashboardCommandRows,
   dashboardSecretMatches,
@@ -15,6 +15,8 @@ import {
   startDashboardBridge,
   stopDashboardBridge,
 } from "../helpers/dashboard/bridge.js";
+
+const allFeaturesEnabled = Object.fromEntries(FEATURE_NAMES.map(feature => [feature, true])) as FeatureSettings;
 
 async function availablePort(): Promise<number> {
   const server = createNetServer();
@@ -45,6 +47,15 @@ test("music remains independently configurable alongside all expansion commands"
   } as unknown as FeatureCommand;
   const row = dashboardCommandRows([command], settings)[0];
   assert.equal(row?.section, "Music");
+  assert.equal(row?.configurable, true);
+  assert.equal(row?.enabled, false);
+});
+
+test("Council appears in the dashboard Community section and obeys its guild toggle", () => {
+  const settings: FeatureSettings = { ...allFeaturesEnabled, council: false };
+  const row = dashboardCommandRows([new CouncilCommand()], settings)[0];
+  assert.equal(row?.name, "council");
+  assert.equal(row?.section, "Community");
   assert.equal(row?.configurable, true);
   assert.equal(row?.enabled, false);
 });
