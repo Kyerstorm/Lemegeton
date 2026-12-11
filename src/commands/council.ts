@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, AutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, FileUploadBuilder, LabelBuilder,
+  ActionRowBuilder, ThreadAutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, FileUploadBuilder, LabelBuilder,
   MessageFlags, ModalBuilder, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder,
   TextInputBuilder, TextInputStyle, type ButtonInteraction, type ChatInputCommandInteraction, type Client,
   type ModalSubmitInteraction, type StringSelectMenuInteraction,
@@ -65,6 +65,16 @@ function parseProposalSettings(raw: string): {
     throw new Error("Maximum choices must be a whole number between 1 and 10.");
   }
   return { method, quorum, ...(maxChoices === undefined ? {} : { maxChoices }), secretBallot: /\b(secret|private)\b/.test(value) };
+}
+
+type CouncilAnnouncementChannel = Extract<
+  Awaited<ReturnType<Client["channels"]["fetch"]>>,
+  { type: ChannelType.GuildText | ChannelType.GuildAnnouncement }
+>;
+
+function isCouncilAnnouncementChannel(channel: unknown): channel is CouncilAnnouncementChannel {
+  return Boolean(channel && typeof channel === "object" && "type" in channel
+    && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement));
 }
 
 function councilAnnouncementPayload(item: NonNullable<Awaited<ReturnType<typeof getCouncilProposal>>>) {
@@ -505,7 +515,7 @@ export class CouncilCommand implements FeatureCommand {
       const amendmentId = interaction.values[0];
       const item = await getCouncilProposal(interaction.guildId, proposalId);
       const amendment = item?.amendments.find(entry => entry.id === amendmentId);
-      if (!amendment || amendment.status !== "pending") {
+      if (!item || !amendment || amendment.status !== "pending") {
         await interaction.reply({ content: "That amendment is no longer pending.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -622,9 +632,8 @@ export class CouncilCommand implements FeatureCommand {
           totalBytes += attachment.size;
         }
         if (totalBytes > 25 * 1024 * 1024) throw new Error("Evidence attachments must total 25 MB or less.");
-        const evidenceChannel = interaction.channel;
-        if (attachments.length && (!evidenceChannel
-          || (evidenceChannel.type !== ChannelType.GuildText && evidenceChannel.type !== ChannelType.GuildAnnouncement))) {
+        const evidenceChannel = isCouncilAnnouncementChannel(interaction.channel) ? interaction.channel : null;
+        if (attachments.length && !evidenceChannel) {
           throw new Error("Open /council in a server text or announcement channel to publish evidence attachments.");
         }
 
@@ -780,9 +789,8 @@ export class CouncilCommand implements FeatureCommand {
           totalBytes += attachment.size;
         }
         if (totalBytes > 25 * 1024 * 1024) throw new Error("Evidence attachments must total 25 MB or less.");
-        const evidenceChannel = interaction.channel;
-        if (attachments.length && (!evidenceChannel
-          || (evidenceChannel.type !== ChannelType.GuildText && evidenceChannel.type !== ChannelType.GuildAnnouncement))) {
+        const evidenceChannel = isCouncilAnnouncementChannel(interaction.channel) ? interaction.channel : null;
+        if (attachments.length && !evidenceChannel) {
           throw new Error("Open /council in a server text or announcement channel to publish evidence attachments.");
         }
         let attachmentUrls: string[] = [];
@@ -979,8 +987,8 @@ export class CouncilCommand implements FeatureCommand {
   }
 
   private async createDiscussionThread(interaction: ButtonInteraction, proposalId: string, title: string): Promise<void> {
-    const parent = interaction.channel;
-    if (!parent || (parent.type !== ChannelType.GuildText && parent.type !== ChannelType.GuildAnnouncement)) {
+    const parent = isCouncilAnnouncementChannel(interaction.channel) ? interaction.channel : null;
+    if (!parent) {
       throw new Error("The current channel cannot host a Council discussion thread. Open the proposal from a server text or announcement channel.");
     }
     const anchor = await parent.send({
@@ -994,7 +1002,7 @@ export class CouncilCommand implements FeatureCommand {
     try {
       const thread = await anchor.startThread({
         name: ("Council #" + proposalId + " · " + title).slice(0, 100),
-        autoArchiveDuration: AutoArchiveDuration.OneWeek,
+        autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
       });
       createdThreadId = thread.id;
       await setCouncilDiscussionThread({
