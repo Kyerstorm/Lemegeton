@@ -1940,13 +1940,18 @@ const securityReliabilityMigration = [
 ];
 
 async function migrateGuildFeatureSettingsConstraint(): Promise<void> {
-  const featureNames = "'discover','archive','community','play','profile','custom-role','music','timeline','industry','identify','exchange','relay','workshop','capsule','council','expedition','casebook'";
+  const featureNameValues = [
+    "discover", "archive", "community", "play", "profile", "custom-role", "music",
+    "timeline", "industry", "identify", "exchange", "relay", "workshop", "capsule",
+    "council", "expedition", "casebook",
+  ] as const;
+  const featureNames = featureNameValues.map(name => "'" + name + "'").join(",");
   await transaction(async client => {
     const result = await client.query<{ sql: string }>(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='guild_feature_settings'",
     );
     const definition = result.rows[0]?.sql ?? "";
-    if (!definition || ["timeline", "council", "casebook"].every(name => definition.includes("'" + name + "'"))) return;
+    if (!definition || featureNameValues.every(name => definition.includes("'" + name + "'"))) return;
 
     await client.query("DROP TABLE IF EXISTS guild_feature_settings_expansion_migration");
     await client.query(
