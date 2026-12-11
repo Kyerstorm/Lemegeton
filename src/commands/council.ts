@@ -1,15 +1,16 @@
 import {
   ActionRowBuilder, AutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, FileUploadBuilder, LabelBuilder,
   MessageFlags, ModalBuilder, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder,
-  TextInputBuilder, TextInputStyle, type ButtonInteraction, type ChatInputCommandInteraction,
+  TextInputBuilder, TextInputStyle, type ButtonInteraction, type ChatInputCommandInteraction, type Client,
   type ModalSubmitInteraction, type StringSelectMenuInteraction,
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import { logger } from "../../helpers/runtime/logger.js";
 import {
   addCouncilEvidence, advanceCouncilProposal, closeCouncilVoting, createCouncilProposal, getCouncilGuildSettings,
   getCouncilProposal, listCouncilProposals, mergeCouncilAmendments, reopenCouncilProposal,
-  reviewCouncilAmendment, setCouncilDiscussionThread, setCouncilEligibleRole, setCouncilGuildSettings,
+  reviewCouncilAmendment, setCouncilAnnouncementMessage, setCouncilDiscussionThread, setCouncilEligibleRole, setCouncilGuildSettings,
   submitCouncilAmendment, submitCouncilDiscussion, submitCouncilVote, verifyCouncilReceipt,
 } from "../../helpers/community/council.js";
 
@@ -64,6 +65,145 @@ function parseProposalSettings(raw: string): {
     throw new Error("Maximum choices must be a whole number between 1 and 10.");
   }
   return { method, quorum, ...(maxChoices === undefined ? {} : { maxChoices }), secretBallot: /\b(secret|private)\b/.test(value) };
+}
+
+function councilAnnouncementPayload(item: NonNullable<Awaited<ReturnType<typeof getCouncilProposal>>>) {
+  const proposal = item.proposal;
+  const embed = new EmbedBuilder()
+    .setColor(proposal.status === "passed" ? EMBED_COLOURS.success : EMBED_COLOURS.primary)
+    .setTitle("#" + proposal.id + " · " + proposal.title.slice(0, 220))
+    .setDescription(proposal.description.slice(0, 3_500))
+    .addFields(
+      { name: "Status", value: proposal.status, inline: true },
+      { name: "Voting method", value: proposal.voting_method === "ranked" ? "Ranked choice · instant runoff" : proposal.voting_method, inline: true },
+      { name: "Quorum", value: String(proposal.quorum), inline: true },
+      { name: "Eligible voters", value: proposal.eligible_role_id ? "Members with <@&" + proposal.eligible_role_id + ">" : "All server members", inline: true },
+      {
+        name: "Ballot privacy",
+        value: proposal.secret_ballot === 1
+          ? "Choices are encrypted at rest. The operator holding the key can decrypt them; this is not end-to-end anonymity."
+          : "Public ballot: voter identity is linked to the stored choice.",
+        inline: false,
+      },
+      {
+        name: "Ballot options",
+        value: item.ballots.map((option, index) => (index + 1) + ". " + option.option_label).join("\n").slice(0, 1_000),
+        inline: false,
+      },
+    );
+
+  if (proposal.status === "voting" && proposal.ends_at) {
+    const end = new Date(proposal.ends_at).getTime();
+    embed.addFields({
+      name: "Voting deadline",
+      value: Number.isFinite(end) ? "<t:" + Math.floor(end / 1_000) + ":F> (<t:" + Math.floor(end / 1_000) + ":R>)" : "Deadline unavailable",
+      inline: false,
+    });
+  }
+  if (proposal.discussion_thread_id) {
+    embed.addFields({
+      name: "Public discussion",
+      value: "[Open deliberation thread](https://discord.com/channels/" + proposal.guild_id + "/" + proposal.discussion_thread_id + ")",
+    });
+  }
+
+  if (proposal.status === "passed" || proposal.status === "failed") {
+    if (proposal.voting_method === "ranked") {
+      const optionNumbers = new Map(item.ballots.map((option, index) => [option.option_key, index + 1]));
+      if (item.rounds.length) {
+        for (const round of item.rounds) {
+          const counts = round.counts.map(option => "#" + (optionNumbers.get(option.option_key) ?? "?") + ": " + option.votes).join(" · ");
+          const outcome = round.winner_option_key
+            ? "Winner: option #" + (optionNumbers.get(round.winner_option_key) ?? "?")
+            : round.eliminated_option_key
+              ? "Eliminated: option #" + (optionNumbers.get(round.eliminated_option_key) ?? "?")
+              : round.tied_option_keys.length
+                ? "Tie for elimination: " + round.tied_option_keys.map(key => "#" + (optionNumbers.get(key) ?? "?")).join(", ")
+                : "No active preferences remain";
+          embed.addFields({
+            name: "Instant runoff · Round " + round.round,
+            value: (round.active_votes + " active · " + round.exhausted_votes + " exhausted\n" + counts + "\n" + outcome).slice(0, 1_024),
+          });
+        }
+      } else {
+        embed.addFields({ name: "Instant-runoff result", value: "No ranked ballots were recorded." });
+      }
+    } else {
+      embed.addFields({
+        name: "Final tally",
+        value: item.tally.map(entry => "**" + entry.option_label + "** · " + entry.votes).join("\n").slice(0, 1_000)
+          || "No ballots recorded.",
+      });
+    }
+    embed.addFields({
+      name: "Outcome",
+      value: (proposal.status === "passed" ? "Passed" : "Failed")
+        + " · " + proposal.vote_count + " ballot(s) submitted against a quorum of " + proposal.quorum + ".",
+    });
+  } else if (proposal.status === "cancelled") {
+    embed.addFields({ name: "Outcome", value: "Cancelled by a server moderator. The reason is available in the proposal audit history." });
+  }
+
+  embed.setFooter({
+    text: proposal.status === "passed" || proposal.status === "failed"
+      ? "Final aggregate results · Individual voter identities are not published"
+      : "Proposal details and controls are available through the button below",
+  });
+  return {
+    embeds: [embed],
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("council:public-view:" + proposal.id)
+        .setLabel("Open proposal").setStyle(ButtonStyle.Primary),
+    )],
+    allowedMentions: { parse: [] },
+  };
+}
+
+export async function updateCouncilAnnouncement(
+  client: Client,
+  guildId: string,
+  proposalId: string,
+  targetChannelId?: string,
+): Promise<boolean> {
+  const item = await getCouncilProposal(guildId, proposalId);
+  if (!item) return false;
+  const channelId = item.proposal.announcement_channel_id ?? targetChannelId;
+  if (!channelId) return false;
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) {
+    return false;
+  }
+
+  const payload = councilAnnouncementPayload(item);
+  if (item.proposal.announcement_message_id) {
+    const existing = await channel.messages.fetch(item.proposal.announcement_message_id).catch(() => null);
+    if (existing) {
+      await existing.edit(payload);
+      return true;
+    }
+  }
+
+  const message = await channel.send(payload);
+  await setCouncilAnnouncementMessage({
+    guildId,
+    proposalId,
+    ownerId: item.proposal.owner_id,
+    channelId: channel.id,
+    messageId: message.id,
+  });
+  return true;
+}
+
+async function refreshCouncilAnnouncement(client: Client, guildId: string, proposalId: string): Promise<void> {
+  try {
+    await updateCouncilAnnouncement(client, guildId, proposalId);
+  } catch (error) {
+    logger.warn("Council public announcement could not be synchronized", {
+      guildId,
+      proposalId,
+      reason: error instanceof Error ? error.message : "Unknown announcement synchronization error",
+    });
+  }
 }
 
 export class CouncilCommand implements FeatureCommand {
@@ -133,6 +273,22 @@ export class CouncilCommand implements FeatureCommand {
     }
     const owner = item.proposal.owner_id === interaction.user.id;
 
+    if (action === "public-view") {
+      await interaction.reply({ ...this.proposalPayload(item, interaction.user.id, canModerate), flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    if (action === "publish") {
+      if (!owner && !canModerate) {
+        await interaction.reply({ content: "Only the proposal owner or a server moderator can publish its public announcement.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      const published = await updateCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.channelId ?? undefined);
+      await interaction.reply({
+        content: published ? "The public proposal announcement has been published or refreshed." : "Open this proposal from a server text or announcement channel where Lemegeton can send messages, then try again.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return true;
+    }
     if (action === "view") {
       await interaction.update(this.proposalPayload(item, interaction.user.id, canModerate));
       return true;
@@ -207,6 +363,8 @@ export class CouncilCommand implements FeatureCommand {
       await interaction.deferUpdate();
       try {
         await this.createDiscussionThread(interaction, proposalId, item.proposal.title);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         const refreshed = await getCouncilProposal(interaction.guildId, proposalId);
         await interaction.editReply(this.proposalPayload(refreshed ?? item, interaction.user.id, canModerate));
       } catch (error) {
@@ -266,6 +424,7 @@ export class CouncilCommand implements FeatureCommand {
             await thread.setArchived(true).catch(() => undefined);
           }
         }
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         const refreshed = await getCouncilProposal(interaction.guildId, proposalId);
         await interaction.editReply(this.proposalPayload(refreshed ?? item, interaction.user.id, canModerate));
       } catch (error) {
@@ -486,8 +645,27 @@ export class CouncilCommand implements FeatureCommand {
             attachmentNotice = " The proposal was created, but the evidence files could not be published. Open it and use Add evidence to retry.";
           }
         }
+        let announcementNotice = "";
+        if (evidenceChannel
+          && (evidenceChannel.type === ChannelType.GuildText || evidenceChannel.type === ChannelType.GuildAnnouncement)) {
+          try {
+            const published = await updateCouncilAnnouncement(interaction.client, interaction.guildId, id, evidenceChannel.id);
+            announcementNotice = published
+              ? " A public proposal announcement is live in this channel."
+              : " The public announcement could not be published in this channel.";
+          } catch (error) {
+            logger.warn("Council proposal was created but its public announcement failed", {
+              guildId: interaction.guildId,
+              proposalId: id,
+              reason: error instanceof Error ? error.message : "Unknown announcement error",
+            });
+            announcementNotice = " The proposal was created, but its public announcement could not be published. Open it from a server text channel and use Publish / refresh public post.";
+          }
+        } else {
+          announcementNotice = " The proposal was created, but this channel cannot host a public announcement. Open it from a server text or announcement channel and publish it there.";
+        }
         await interaction.reply({
-          content: "Proposal **#" + id + "** created in review." + attachmentNotice
+          content: "Proposal **#" + id + "** created in review." + attachmentNotice + announcementNotice
             + " Its public discussion thread becomes available when deliberation begins.",
           components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId("council:view:" + id).setLabel("Open proposal").setStyle(ButtonStyle.Primary),
@@ -511,6 +689,7 @@ export class CouncilCommand implements FeatureCommand {
           ownerId: interaction.user.id,
           roleId: rawRoleId || null,
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         await interaction.reply({
           content: rawRoleId
             ? "Voter eligibility is now limited to <@&" + rawRoleId + "> and is rechecked when each ballot is submitted."
@@ -659,6 +838,7 @@ export class CouncilCommand implements FeatureCommand {
           note: interaction.fields.getTextInputValue("reason"),
           canModerate: isManager(interaction),
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         await interaction.reply({
           content: "Amendment #" + amendmentId + " was " + (decision === "accept" ? "accepted." : "rejected."),
           flags: MessageFlags.Ephemeral,
@@ -676,6 +856,7 @@ export class CouncilCommand implements FeatureCommand {
           reason: interaction.fields.getTextInputValue("reason"),
           canModerate: isManager(interaction),
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         await interaction.reply({
           content: "Amendments were merged into proposal revision #" + mergeId + ". The full replacement text and reason are in the audit history.",
           flags: MessageFlags.Ephemeral,
@@ -693,6 +874,7 @@ export class CouncilCommand implements FeatureCommand {
           action: "start-voting",
           durationMinutes: duration,
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         await interaction.reply({
           content: "Voting is open for " + duration + " minute(s). Each server account may cast one ballot.",
           flags: MessageFlags.Ephemeral,
@@ -707,6 +889,7 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         const closed = await getCouncilProposal(interaction.guildId, proposalId);
         if (closed?.proposal.discussion_thread_id) {
           const thread = await interaction.client.channels.fetch(closed.proposal.discussion_thread_id).catch(() => null);
@@ -731,6 +914,7 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         const cancelled = await getCouncilProposal(interaction.guildId, proposalId);
         if (cancelled?.proposal.discussion_thread_id) {
           const thread = await interaction.client.channels.fetch(cancelled.proposal.discussion_thread_id).catch(() => null);
@@ -751,6 +935,7 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         if (previous?.proposal.discussion_thread_id) {
           const thread = await interaction.client.channels.fetch(previous.proposal.discussion_thread_id).catch(() => null);
           if (thread?.isThread()) {
@@ -892,6 +1077,12 @@ export class CouncilCommand implements FeatureCommand {
         inline: true,
       });
     }
+    if (proposal.announcement_channel_id && proposal.announcement_message_id) {
+      embed.addFields({
+        name: "Public announcement",
+        value: "[Open public proposal post](https://discord.com/channels/" + proposal.guild_id + "/" + proposal.announcement_channel_id + "/" + proposal.announcement_message_id + ")",
+      });
+    }
     if (proposal.discussion_thread_id) {
       embed.addFields({
         name: "Public discussion",
@@ -995,6 +1186,7 @@ export class CouncilCommand implements FeatureCommand {
       if (proposal.status === "frozen") {
         controls.push(new ButtonBuilder().setCustomId("council:start-voting:" + proposal.id).setLabel("Start voting").setStyle(ButtonStyle.Success));
       }
+      controls.push(new ButtonBuilder().setCustomId("council:publish:" + proposal.id).setLabel("Publish / refresh public post").setStyle(ButtonStyle.Secondary));
       if (controls.length) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(controls));
     }
     if (canModerate && ["review", "deliberation", "frozen", "voting"].includes(proposal.status)) {
@@ -1003,6 +1195,12 @@ export class CouncilCommand implements FeatureCommand {
         ...(proposal.status === "voting"
           ? [new ButtonBuilder().setCustomId("council:close-voting:" + proposal.id).setLabel("Close voting").setStyle(ButtonStyle.Secondary)]
           : []),
+        ...(!owner ? [new ButtonBuilder().setCustomId("council:publish:" + proposal.id).setLabel("Publish / refresh public post").setStyle(ButtonStyle.Secondary)] : []),
+      ));
+    }
+    if (canModerate && !owner && !["review", "deliberation", "frozen", "voting"].includes(proposal.status)) {
+      rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId("council:publish:" + proposal.id).setLabel("Publish / refresh public post").setStyle(ButtonStyle.Secondary),
       ));
     }
     if ((proposal.status === "review" || proposal.status === "deliberation") && (owner || canModerate)) {
