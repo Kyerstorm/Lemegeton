@@ -85,6 +85,10 @@ export interface CouncilDetail {
   rounds: CouncilTallyRound[];
 }
 
+let councilWorkerRunning = false;
+let councilWorkerTimer: ReturnType<typeof setInterval> | undefined;
+let councilWorkerPromise: Promise<void> | undefined;
+
 function calculateRankedCouncilTally(
   options: readonly CouncilBallot[],
   votes: readonly { ballot_value: string }[],
@@ -1162,11 +1166,11 @@ export async function closeCouncilVoting(input: {
       throw new Error("Closing voting before its deadline requires a reason of at least eight characters.");
     }
 
-    const ballots = await client.query(
+    const ballots = await client.query<CouncilBallot>(
       "SELECT option_key,option_label,position FROM council_ballots WHERE proposal_id=$1 AND guild_id=$2 ORDER BY position",
       [input.proposalId, input.guildId],
     );
-    const ballotOptions = ballots.rows as Array<CouncilBallot>;
+    const ballotOptions = ballots.rows;
     const voteRows = proposal.secret_ballot === 1
       ? (await client.query(
         "SELECT encrypted_value,nonce,auth_tag FROM council_secret_ballots WHERE proposal_id=$1 AND guild_id=$2",
