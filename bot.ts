@@ -43,6 +43,7 @@ import {getReleaseDigestEntityEvents,previousReleaseDigestEventWindow} from "./h
 import {startMusicScheduler,stopMusicScheduler} from "./helpers/integration/music.js";
 import {startTimeCapsuleWorker,stopTimeCapsuleWorker} from "./helpers/community/time-capsules.js";
 import {startCouncilVotingWorker,stopCouncilVotingWorker} from "./helpers/community/council.js";
+import {updateCouncilAnnouncement} from "./src/commands/council.js";
 import {startGitHubTracker,stopGitHubTracker} from "./helpers/runtime/github-tracker.js";
 import {closeRocksDb} from "./src/utility/database/rocksdb/rocksdb.js";
 import {configureMediaStorage,processArchiveAssetCleanup} from "./helpers/media/media-storage.js";
@@ -876,7 +877,7 @@ async function start():Promise<void>{
  await initDatabase(config.database);await openCache({redisUrl:config.cacheRedisUrl,l3Path:config.cacheL3Path,l1MaxBytes:config.cacheL1MaxBytes,l3MaxEntries:config.cacheL3MaxEntries,l3MaxBytes:config.cacheL3MaxBytes,maxEntryBytes:config.cacheMaxEntryBytes,defaultTtlSeconds:config.cacheDefaultTtlSeconds,redisConnectTimeoutMs:config.cacheRedisConnectTimeoutMs});
  databaseBackupScheduler ??= startDatabaseBackupScheduler(config);
  databaseBackupScheduler.start();
- await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker();
+ await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker(async(guildId,proposalId)=>{await updateCouncilAnnouncement(client,guildId,proposalId);});
  dailyWorkerTimer=setInterval(()=>scheduleDailyDrops(),30_000);dailyWorkerTimer.unref();
  scheduleDailyDrops();
 }
