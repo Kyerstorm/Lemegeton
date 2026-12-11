@@ -38,7 +38,7 @@ import { getDashboardArchiveSettings, saveDashboardArchiveSettings } from "./arc
 
 
 const MAX_BODY_BYTES = 64 * 1024;
-const PROTECTED_COMMANDS = new Set(["settings", "language"]);
+const PROTECTED_COMMANDS = new Set(["settings"]);
 const MODERATOR_COMMANDS = new Set(["log", "moderators", "planned", "adminlogin", "convertlinks"]);
 const SECTIONS: Record<string, string> = {
   discover: "Discovery",
