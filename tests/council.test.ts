@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase, query } from "../src/utility/database/libsql/database.js";
+import { isFeatureEnabled, setFeatureEnabled } from "../helpers/runtime/settings.js";
 import {
   advanceCouncilProposal,closeCouncilVoting,closeExpiredCouncilProposals,createCouncilProposal,getCouncilProposal,
   getCouncilGuildSettings,listCouncilProposals,mergeCouncilAmendments,reopenCouncilProposal,setCouncilDiscussionThread,setCouncilGuildSettings,submitCouncilDiscussion,reviewCouncilAmendment,setCouncilEligibleRole,submitCouncilAmendment,submitCouncilVote,verifyCouncilReceipt,
@@ -105,6 +106,35 @@ test("Council votes cannot be submitted through another guild",async()=>{
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
 });
 
+test("Council public announcement references and feature gates stay guild-scoped",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-announcement-"));
+  await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
+  try{
+    const guildId="111111111111111111";
+    const ownerId="222222222222222222";
+    const proposalId=await createCouncilProposal({
+      guildId,ownerId,title:"Public governance notice",description:"The proposal has a durable channel announcement.",
+      options:["Approve","Decline"],
+    });
+    await setFeatureEnabled(guildId,"council",false,ownerId);
+    assert.equal(await isFeatureEnabled(guildId,"council"),false);
+    assert.equal(await isFeatureEnabled("999999999999999999","council"),true);
+    await assert.rejects(()=>setCouncilAnnouncementMessage({
+      guildId,proposalId,ownerId:"333333333333333333",
+      channelId:"444444444444444444",messageId:"555555555555555555",
+    }),/Only the proposal owner/);
+    await setCouncilAnnouncementMessage({
+      guildId,proposalId,ownerId,
+      channelId:"444444444444444444",messageId:"555555555555555555",
+    });
+    const item=await getCouncilProposal(guildId,proposalId);
+    assert.equal(item?.proposal.announcement_channel_id,"444444444444444444");
+    assert.equal(item?.proposal.announcement_message_id,"555555555555555555");
+    assert.equal(item?.audit.some(event=>event.action==="proposal.announcement.published"),true);
+    assert.equal(await getCouncilProposal("999999999999999999",proposalId),null);
+  }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
+});
+
 test("expired Council ballots are finalized by the deadline worker",async()=>{
   const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-deadline-"));
   await initDatabase({path:join(directory,"bot.db"),primaryGuildId:null});
@@ -117,7 +147,9 @@ test("expired Council ballots are finalized by the deadline worker",async()=>{
     await advanceCouncilProposal({guildId:"111111111111111111",proposalId,ownerId:"222222222222222222",action:"freeze"});
     await advanceCouncilProposal({guildId:"111111111111111111",proposalId,ownerId:"222222222222222222",action:"start-voting",durationMinutes:60});
     await query("UPDATE council_proposals SET ends_at='2000-01-01 00:00:00' WHERE id=$1",[proposalId]);
-    assert.equal(await closeExpiredCouncilProposals(),1);
+    const published: Array<[string,string]> = [];
+    assert.equal(await closeExpiredCouncilProposals(async(guildId,id)=>{published.push([guildId,id]);}),1);
+    assert.deepEqual(published,[["111111111111111111",proposalId]]);
     assert.equal((await getCouncilProposal("111111111111111111",proposalId))?.proposal.status,"failed");
     assert.equal(await closeExpiredCouncilProposals(),0);
   }finally{await closeDatabase();await rm(directory,{recursive:true,force:true});}
