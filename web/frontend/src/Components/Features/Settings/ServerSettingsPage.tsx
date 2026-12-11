@@ -93,7 +93,6 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
       <section className="page configuration-page">
         <SectionHeading eyebrow="SERVER SETTINGS" title={<>Server <span>setup.</span></>} subtitle="Loading the server data-retention policy." />
         <Skeleton height={180} />
-        <Skeleton height={135} />
       </section>
     );
   }
@@ -132,7 +131,6 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
             {!settings.can_choose_retention ? <p className="configuration-note">Only the person who invited Lemegeton or a member with Manage Server permission can change this choice.</p> : null}
           </FormSection>
         </Card>
-
 
         {!settings.setup_complete ? <div className="configuration-note" role="status">
           The full dashboard remains locked until this server's data-retention choice is saved.
