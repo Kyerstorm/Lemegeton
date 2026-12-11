@@ -769,7 +769,7 @@ const schemaStatements = [
   "DROP TABLE IF EXISTS guild_language_settings",
   `CREATE TABLE IF NOT EXISTS guild_feature_settings (
     guild_id BIGINT NOT NULL,
-    feature_name VARCHAR(32) NOT NULL CHECK (feature_name IN ('discover','archive','community','play','profile','custom-role','music')),
+    feature_name VARCHAR(32) NOT NULL CHECK (feature_name IN ('discover','archive','community','play','profile','custom-role','music','timeline','industry','identify','exchange','relay','workshop','capsule','council','expedition','casebook')),
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     updated_by BIGINT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1939,6 +1939,48 @@ const securityReliabilityMigration = [
   "CREATE INDEX IF NOT EXISTS bot_database_backups_retention_idx ON bot_database_backups (offsite_status,expires_at)"
 ];
 
+async function migrateGuildFeatureSettingsConstraint(): Promise<void> {
+  const featureNames = "'discover','archive','community','play','profile','custom-role','music','timeline','industry','identify','exchange','relay','workshop','capsule','council','expedition','casebook'";
+  await transaction(async client => {
+    const result = await client.query<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='guild_feature_settings'",
+    );
+    const definition = result.rows[0]?.sql ?? "";
+    if (!definition || ["timeline", "council", "casebook"].every(name => definition.includes("'" + name + "'"))) return;
+
+    await client.query("DROP TABLE IF EXISTS guild_feature_settings_expansion_migration");
+    await client.query(
+      "CREATE TABLE guild_feature_settings_expansion_migration (" +
+        "guild_id BIGINT NOT NULL," +
+        "feature_name VARCHAR(32) NOT NULL CHECK (feature_name IN (" + featureNames + "))," +
+        "enabled BOOLEAN NOT NULL DEFAULT TRUE," +
+        "updated_by BIGINT," +
+        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()," +
+        "PRIMARY KEY (guild_id,feature_name))",
+    );
+    await client.query(
+      "INSERT INTO guild_feature_settings_expansion_migration (guild_id,feature_name,enabled,updated_by,updated_at) " +
+      "SELECT guild_id,feature_name,enabled,updated_by,updated_at FROM guild_feature_settings",
+    );
+    await client.query("DROP TABLE guild_feature_settings");
+    await client.query("ALTER TABLE guild_feature_settings_expansion_migration RENAME TO guild_feature_settings");
+    await client.query(
+      "CREATE TRIGGER IF NOT EXISTS outbox_guild_feature_insert AFTER INSERT ON guild_feature_settings BEGIN " +
+        "INSERT INTO database_event_outbox (id,guild_id,event_type,payload,next_attempt_at,created_at) " +
+        "VALUES (lower(hex(randomblob(16))),CAST(NEW.guild_id AS TEXT),'dashboard.guild-feature-settings.changed'," +
+        "json_object('guild_id',CAST(NEW.guild_id AS TEXT),'feature_name',NEW.feature_name)," +
+        "CAST(strftime('%s','now') AS INTEGER),CAST(strftime('%s','now') AS INTEGER)); END",
+    );
+    await client.query(
+      "CREATE TRIGGER IF NOT EXISTS outbox_guild_feature_update AFTER UPDATE ON guild_feature_settings BEGIN " +
+        "INSERT INTO database_event_outbox (id,guild_id,event_type,payload,next_attempt_at,created_at) " +
+        "VALUES (lower(hex(randomblob(16))),CAST(NEW.guild_id AS TEXT),'dashboard.guild-feature-settings.changed'," +
+        "json_object('guild_id',CAST(NEW.guild_id AS TEXT),'feature_name',NEW.feature_name)," +
+        "CAST(strftime('%s','now') AS INTEGER),CAST(strftime('%s','now') AS INTEGER)); END",
+    );
+  });
+}
+
 export async function initDatabase(config: DatabaseConfig): Promise<void> {
   await openLibSql(config.path);
   try {
@@ -1953,6 +1995,7 @@ export async function initDatabase(config: DatabaseConfig): Promise<void> {
     await applyDatabaseMigrations([
       { version: 1, name: "database-security-reliability", statements: securityReliabilityMigration },
     ]);
+    await migrateGuildFeatureSettingsConstraint();
 
     const identities = await backfillAtlasProviderIdentities();
     if (identities) logger.info("Backfilled provider identities for media relationships", { updated: identities });
