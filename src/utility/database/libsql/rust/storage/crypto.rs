@@ -214,7 +214,7 @@ fn derive_mldsa_seed(key: &[u8; 32], key_id: &str) -> Result<[u8; 32], String> {
     let mut info = b"Lemegeton.ML-DSA-65.keygen.v1\0".to_vec();
     info.extend_from_slice(&(key_id.len() as u16).to_be_bytes());
     info.extend_from_slice(key_id.as_bytes());
-    let info_parts = [&info];
+    let info_parts: [&[u8]; 1] = [info.as_slice()];
     let okm = prk.expand(&info_parts, OutputLength(32))
         .map_err(|_| "HKDF-SHA-512 could not derive the ML-DSA-65 seed.".to_string())?;
     let mut seed = [0_u8; 32];
