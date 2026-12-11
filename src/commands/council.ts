@@ -164,9 +164,13 @@ export async function updateCouncilAnnouncement(
   guildId: string,
   proposalId: string,
   targetChannelId?: string,
+  actorId?: string,
+  canModerate = false,
 ): Promise<boolean> {
   const item = await getCouncilProposal(guildId, proposalId);
   if (!item) return false;
+  const publisherId = actorId ?? client.user?.id;
+  if (!publisherId) throw new Error("The current publisher identity is unavailable.");
   const announcementChannelId = item.proposal.announcement_channel_id;
   const channelIds = [...new Set([announcementChannelId, targetChannelId].filter((value): value is string => Boolean(value)))];
   let channel: Extract<Awaited<ReturnType<Client["channels"]["fetch"]>>, { type: ChannelType.GuildText | ChannelType.GuildAnnouncement }> | null = null;
@@ -192,16 +196,23 @@ export async function updateCouncilAnnouncement(
   await setCouncilAnnouncementMessage({
     guildId,
     proposalId,
-    ownerId: item.proposal.owner_id,
+    actorId: publisherId,
+    canModerate: actorId === undefined || canModerate,
     channelId: channel.id,
     messageId: message.id,
   });
   return true;
 }
 
-async function refreshCouncilAnnouncement(client: Client, guildId: string, proposalId: string): Promise<void> {
+async function refreshCouncilAnnouncement(
+  client: Client,
+  guildId: string,
+  proposalId: string,
+  actorId: string,
+  canModerate: boolean,
+): Promise<void> {
   try {
-    await updateCouncilAnnouncement(client, guildId, proposalId);
+    await updateCouncilAnnouncement(client, guildId, proposalId, undefined, actorId, canModerate);
   } catch (error) {
     logger.warn("Council public announcement could not be synchronized", {
       guildId,
@@ -287,7 +298,7 @@ export class CouncilCommand implements FeatureCommand {
         await interaction.reply({ content: "Only the proposal owner or a server moderator can publish its public announcement.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      const published = await updateCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.channelId ?? undefined);
+      const published = await updateCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.channelId ?? undefined, interaction.user.id, canModerate);
       await interaction.reply({
         content: published ? "The public proposal announcement has been published or refreshed." : "Open this proposal from a server text or announcement channel where Lemegeton can send messages, then try again.",
         flags: MessageFlags.Ephemeral,
@@ -368,7 +379,7 @@ export class CouncilCommand implements FeatureCommand {
       await interaction.deferUpdate();
       try {
         await this.createDiscussionThread(interaction, proposalId, item.proposal.title);
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         const refreshed = await getCouncilProposal(interaction.guildId, proposalId);
         await interaction.editReply(this.proposalPayload(refreshed ?? item, interaction.user.id, canModerate));
       } catch (error) {
@@ -428,7 +439,7 @@ export class CouncilCommand implements FeatureCommand {
             await thread.setArchived(true).catch(() => undefined);
           }
         }
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         const refreshed = await getCouncilProposal(interaction.guildId, proposalId);
         await interaction.editReply(this.proposalPayload(refreshed ?? item, interaction.user.id, canModerate));
       } catch (error) {
@@ -653,7 +664,7 @@ export class CouncilCommand implements FeatureCommand {
         if (evidenceChannel
           && (evidenceChannel.type === ChannelType.GuildText || evidenceChannel.type === ChannelType.GuildAnnouncement)) {
           try {
-            const published = await updateCouncilAnnouncement(interaction.client, interaction.guildId, id, evidenceChannel.id);
+            const published = await updateCouncilAnnouncement(interaction.client, interaction.guildId, id, evidenceChannel.id, interaction.user.id, isManager(interaction));
             announcementNotice = published
               ? " A public proposal announcement is live in this channel."
               : " The public announcement could not be published in this channel.";
@@ -693,7 +704,7 @@ export class CouncilCommand implements FeatureCommand {
           ownerId: interaction.user.id,
           roleId: rawRoleId || null,
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         await interaction.reply({
           content: rawRoleId
             ? "Voter eligibility is now limited to <@&" + rawRoleId + "> and is rechecked when each ballot is submitted."
@@ -842,7 +853,7 @@ export class CouncilCommand implements FeatureCommand {
           note: interaction.fields.getTextInputValue("reason"),
           canModerate: isManager(interaction),
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         await interaction.reply({
           content: "Amendment #" + amendmentId + " was " + (decision === "accept" ? "accepted." : "rejected."),
           flags: MessageFlags.Ephemeral,
@@ -860,7 +871,7 @@ export class CouncilCommand implements FeatureCommand {
           reason: interaction.fields.getTextInputValue("reason"),
           canModerate: isManager(interaction),
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         await interaction.reply({
           content: "Amendments were merged into proposal revision #" + mergeId + ". The full replacement text and reason are in the audit history.",
           flags: MessageFlags.Ephemeral,
@@ -878,7 +889,7 @@ export class CouncilCommand implements FeatureCommand {
           action: "start-voting",
           durationMinutes: duration,
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         await interaction.reply({
           content: "Voting is open for " + duration + " minute(s). Each server account may cast one ballot.",
           flags: MessageFlags.Ephemeral,
@@ -893,7 +904,7 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         const closed = await getCouncilProposal(interaction.guildId, proposalId);
         if (closed?.proposal.discussion_thread_id) {
           const thread = await interaction.client.channels.fetch(closed.proposal.discussion_thread_id).catch(() => null);
@@ -918,7 +929,7 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         const cancelled = await getCouncilProposal(interaction.guildId, proposalId);
         if (cancelled?.proposal.discussion_thread_id) {
           const thread = await interaction.client.channels.fetch(cancelled.proposal.discussion_thread_id).catch(() => null);
@@ -939,7 +950,7 @@ export class CouncilCommand implements FeatureCommand {
           canModerate: isManager(interaction),
           reason: interaction.fields.getTextInputValue("reason"),
         });
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
+        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId, interaction.user.id, isManager(interaction));
         if (previous?.proposal.discussion_thread_id) {
           const thread = await interaction.client.channels.fetch(previous.proposal.discussion_thread_id).catch(() => null);
           if (thread?.isThread()) {
