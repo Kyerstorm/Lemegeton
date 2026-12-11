@@ -18,13 +18,12 @@ import { useUnsavedChanges } from "../../Hooks/useUnsavedChanges";
 
 type ServerSetupDraft = {
   leave_action: "delete" | "retain" | null;
-  language_code: string;
 };
 
-const EMPTY_SETTINGS: ServerSetupDraft = { leave_action: null, language_code: "" };
+const EMPTY_SETTINGS: ServerSetupDraft = { leave_action: null };
 
 function sameSettings(first: ServerSetupDraft, second: ServerSetupDraft): boolean {
-  return first.leave_action === second.leave_action && first.language_code === second.language_code;
+  return first.leave_action === second.leave_action;
 }
 
 export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate, onDirtyChange, onSaved }: {
@@ -45,7 +44,6 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
   const persist = useCallback(async (next: ServerSetupDraft) => {
     const update: Partial<ServerSetupDraft> = {};
     if (next.leave_action !== saved.leave_action) update.leave_action = next.leave_action;
-    if (next.language_code !== saved.language_code) update.language_code = next.language_code;
     const validationError = validateServerSettingsUpdate(update);
     if (validationError) throw new Error(validationError);
     return api<DashboardServerSettings>(
@@ -65,10 +63,7 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
         csrf,
       );
       setSettings(result);
-      replace({
-        leave_action: result.settings.leave_action,
-        language_code: result.settings.language_code,
-      });
+      replace({ leave_action: result.settings.leave_action });
       setLoaded(true);
       setLoadStatus(null);
     } catch (error) {
@@ -88,10 +83,7 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
     const result = await save(draft);
     if (!result) return;
     setSettings(result);
-    replace({
-      leave_action: result.settings.leave_action,
-      language_code: result.settings.language_code,
-    });
+    replace({ leave_action: result.settings.leave_action });
     onSaved(result);
     onDirtyChange(false);
   };
@@ -99,7 +91,7 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
   if (loading && !loaded) {
     return (
       <section className="page configuration-page">
-        <SectionHeading eyebrow="SERVER SETTINGS" title={<>Server <span>setup.</span></>} subtitle="Loading server policy and language settings." />
+        <SectionHeading eyebrow="SERVER SETTINGS" title={<>Server <span>setup.</span></>} subtitle="Loading the server data-retention policy." />
         <Skeleton height={180} />
         <Skeleton height={135} />
       </section>
@@ -111,7 +103,7 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
       <SectionHeading
         eyebrow="SERVER SETTINGS"
         title={<>Server <span>setup.</span></>}
-        subtitle="Set the server's data-retention preference and language before using the full dashboard."
+        subtitle="Choose what happens to this server's stored data if Lemegeton leaves."
       />
       <ConfigurationNav active="settings" canManageServer={canManageServer} onNavigate={onNavigate} />
       {loadError ? <SectionError message={loadError} status={loadStatus} onRetry={() => { void load(); }} /> : null}
@@ -141,30 +133,9 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
           </FormSection>
         </Card>
 
-        <Card eyebrow="02 / LANGUAGE" title="Server language">
-          <FormSection title="Default language" description="Used by language-aware server messages and interfaces.">
-            <FormField label="Language" htmlFor="server-language" hint="Search the list by typing after opening the selector.">
-              <select
-                id="server-language"
-                className="configuration-select"
-                value={draft.language_code}
-                disabled={!settings.can_manage_server || saving}
-                onChange={event => {
-                  setSaveError("");
-                  setDraft(current => ({ ...current, language_code: event.target.value }));
-                }}
-              >
-                {saved.language_code === "" ? <option value="">Choose a language</option> : null}
-                {settings.languages.map(language => <option key={language.code} value={language.code}>{language.label}</option>)}
-              </select>
-            </FormField>
-            {!settings.can_manage_server ? <p className="configuration-note">Manage Server or Administrator permission is required to set the server language.</p> : null}
-          </FormSection>
-        </Card>
 
         {!settings.setup_complete ? <div className="configuration-note" role="status">
-          The full dashboard remains locked until both the retention choice and server language are saved.
-          {settings.can_choose_retention && !settings.can_manage_server ? " A server manager will need to choose the language." : ""}
+          The full dashboard remains locked until this server's data-retention choice is saved.
         </div> : null}
 
         {saveError ? <SectionError message={saveError} onRetry={() => { void handleSave(); }} /> : null}
@@ -173,8 +144,7 @@ export function ServerSettingsPage({ guildId, csrf, canManageServer, onNavigate,
           detail="Only the settings changed here will be saved."
           ariaLabel="Unsaved server settings"
           saving={saving}
-          saveDisabled={(!settings.can_choose_retention && draft.leave_action !== saved.leave_action)
-            || (!settings.can_manage_server && draft.language_code !== saved.language_code)}
+          saveDisabled={!settings.can_choose_retention && draft.leave_action !== saved.leave_action}
           onReset={reset}
           onSave={() => { void handleSave(); }}
         /> : null}
