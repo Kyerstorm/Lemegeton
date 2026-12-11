@@ -72,6 +72,32 @@ test("libSQL schema initialization is repeatable and preserves guild-scoped rows
       "AND json_extract(payload,'$.feature_name')='council' ORDER BY created_at DESC LIMIT 1",
     );
     assert.equal(councilEvent?.guild_id, "111111111111111111");
+
+    await query(
+      "CREATE TABLE guild_feature_settings_partial (" +
+        "guild_id BIGINT NOT NULL," +
+        "feature_name VARCHAR(32) NOT NULL CHECK (feature_name IN ('discover','archive','community','play','profile','custom-role','music','timeline','council','casebook'))," +
+        "enabled BOOLEAN NOT NULL DEFAULT TRUE," +
+        "updated_by BIGINT," +
+        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()," +
+        "PRIMARY KEY (guild_id,feature_name))",
+    );
+    await query(
+      "INSERT INTO guild_feature_settings_partial (guild_id,feature_name,enabled,updated_by,updated_at) " +
+      "SELECT guild_id,feature_name,enabled,updated_by,updated_at FROM guild_feature_settings",
+    );
+    await query("DROP TABLE guild_feature_settings");
+    await query("ALTER TABLE guild_feature_settings_partial RENAME TO guild_feature_settings");
+    await initDatabase(config);
+    await query(
+      "INSERT INTO guild_feature_settings (guild_id,feature_name,enabled,updated_by) VALUES ($1,'industry',FALSE,$2)",
+      ["111111111111111111", "123456789012345678"],
+    );
+    const partialMigrationFeature = await queryOne<{ enabled: number }>(
+      "SELECT enabled FROM guild_feature_settings WHERE guild_id=$1 AND feature_name='industry'",
+      ["111111111111111111"],
+    );
+    assert.equal(Number(partialMigrationFeature?.enabled), 0);
     const tables = await query<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users','guild_retention_settings','media_assets','bot_database_backups') ORDER BY name",
     );
