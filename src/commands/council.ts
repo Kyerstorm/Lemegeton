@@ -167,15 +167,20 @@ export async function updateCouncilAnnouncement(
 ): Promise<boolean> {
   const item = await getCouncilProposal(guildId, proposalId);
   if (!item) return false;
-  const channelId = item.proposal.announcement_channel_id ?? targetChannelId;
-  if (!channelId) return false;
-  const channel = await client.channels.fetch(channelId).catch(() => null);
-  if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) {
-    return false;
+  const announcementChannelId = item.proposal.announcement_channel_id;
+  const channelIds = [...new Set([announcementChannelId, targetChannelId].filter((value): value is string => Boolean(value)))];
+  let channel: Extract<Awaited<ReturnType<Client["channels"]["fetch"]>>, { type: ChannelType.GuildText | ChannelType.GuildAnnouncement }> | null = null;
+  for (const channelId of channelIds) {
+    const candidate = await client.channels.fetch(channelId).catch(() => null);
+    if (candidate?.type === ChannelType.GuildText || candidate?.type === ChannelType.GuildAnnouncement) {
+      channel = candidate;
+      break;
+    }
   }
+  if (!channel) return false;
 
   const payload = councilAnnouncementPayload(item);
-  if (item.proposal.announcement_message_id) {
+  if (announcementChannelId === channel.id && item.proposal.announcement_message_id) {
     const existing = await channel.messages.fetch(item.proposal.announcement_message_id).catch(() => null);
     if (existing) {
       await existing.edit(payload);
@@ -363,7 +368,6 @@ export class CouncilCommand implements FeatureCommand {
       await interaction.deferUpdate();
       try {
         await this.createDiscussionThread(interaction, proposalId, item.proposal.title);
-        await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         await refreshCouncilAnnouncement(interaction.client, interaction.guildId, proposalId);
         const refreshed = await getCouncilProposal(interaction.guildId, proposalId);
         await interaction.editReply(this.proposalPayload(refreshed ?? item, interaction.user.id, canModerate));
