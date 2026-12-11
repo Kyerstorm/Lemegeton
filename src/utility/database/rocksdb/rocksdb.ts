@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { chmod, mkdir, lstat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
-  activePqcKemKeyId,
+  pqcActiveKeyId as activePqcKemKeyId,
   unwrapPqcSecret,
   wrapPqcSecret,
   type PqcWrappedSecret,
