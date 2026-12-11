@@ -9,7 +9,6 @@ use chacha20poly1305::{
 };
 use std::collections::HashMap;
 use zeroize::Zeroize;
-use zeroize::Zeroize;
 
 const KEM_PRIVATE_KEY_BYTES: usize = 2400;
 const KEM_PUBLIC_KEY_BYTES: usize = 1184;
