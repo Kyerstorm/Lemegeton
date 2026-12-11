@@ -42,8 +42,16 @@ const PROTECTED_COMMANDS = new Set(["settings", "language"]);
 const MODERATOR_COMMANDS = new Set(["log", "moderators", "planned", "adminlogin", "convertlinks"]);
 const SECTIONS: Record<string, string> = {
   discover: "Discovery",
+  timeline: "Discovery",
+  industry: "Discovery",
+  identify: "Community",
   archive: "Archive",
   community: "Community",
+  exchange: "Community",
+  relay: "Community",
+  workshop: "Community",
+  capsule: "Community",
+  council: "Community",
   expedition: "Community",
   casebook: "Community",
   play: "Games",
