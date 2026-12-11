@@ -666,7 +666,8 @@ export async function setCouncilDiscussionThread(input: {
 }
 
 export async function setCouncilAnnouncementMessage(input: {
-  guildId: string; proposalId: string; ownerId: string; channelId: string; messageId: string;
+  guildId: string; proposalId: string; actorId: string; channelId: string; messageId: string;
+  canModerate?: boolean;
 }): Promise<void> {
   if (!/^\d{17,20}$/.test(input.channelId) || !/^\d{17,20}$/.test(input.messageId)) {
     throw new Error("The announcement channel and message must be valid Discord IDs.");
@@ -677,8 +678,8 @@ export async function setCouncilAnnouncementMessage(input: {
       [input.proposalId, input.guildId],
     );
     const proposal = result.rows[0] as { owner_id: string } | undefined;
-    if (!proposal || proposal.owner_id !== input.ownerId) {
-      throw new Error("Only the proposal owner can connect its public announcement.");
+    if (!proposal || (proposal.owner_id !== input.actorId && !input.canModerate)) {
+      throw new Error("Only the proposal owner or a server moderator can connect its public announcement.");
     }
     await client.query(
       "UPDATE council_proposals SET announcement_channel_id=$1,announcement_message_id=$2 WHERE id=$3 AND guild_id=$4",
@@ -687,7 +688,7 @@ export async function setCouncilAnnouncementMessage(input: {
     await auditCouncilAction(client, {
       guildId: input.guildId,
       proposalId: input.proposalId,
-      actorId: input.ownerId,
+      actorId: input.actorId,
       action: "proposal.announcement.published",
       metadata: { channelId: input.channelId, messageId: input.messageId },
     });
