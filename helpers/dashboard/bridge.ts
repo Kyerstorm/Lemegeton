@@ -1134,7 +1134,7 @@ async function handleRequest(
     jsonResponse(response, 200, page);
     return;
   }
-  match = /^\\/guilds\\/(\\d{17,20})\\/search$/.exec(url.pathname);
+  match = /^\/guilds\/(\d{17,20})\/search$/.exec(url.pathname);
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }
@@ -1160,7 +1160,7 @@ async function handleRequest(
     return;
   }
 
-  match = /^\\/guilds\\/(\\d{17,20})\\/database$/.exec(url.pathname);
+  match = /^\/guilds\/(\d{17,20})\/database$/.exec(url.pathname);
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }
