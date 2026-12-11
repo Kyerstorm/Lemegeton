@@ -57,6 +57,8 @@ export function activeBackupEncryptionKeyId(): string {
 }
 
 export async function encryptBackupFile(source: string, destination: string): Promise<void> {
+  const sourceDetails = await stat(source);
+  if (!sourceDetails.isFile()) throw new Error("The backup source must be a regular file.");
   const dataKey = randomBytes(32);
   await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
   try {
@@ -83,7 +85,7 @@ export async function encryptBackupFile(source: string, destination: string): Pr
       fileNonce,
     ]);
     const cipher = createCipheriv("chacha20-poly1305", dataKey, fileNonce, { authTagLength: TAG_BYTES });
-    cipher.setAAD(header);
+    cipher.setAAD(header, { plaintextLength: sourceDetails.size });
     await writeFile(destination, header, { flag: "wx", mode: 0o600 });
     await pipeline(createReadStream(source), cipher, createWriteStream(destination, { flags: "a", mode: 0o600 }));
     await appendFile(destination, cipher.getAuthTag(), { mode: 0o600 });
@@ -145,7 +147,7 @@ async function decryptPqcBackupFile(
     const tagRead = await handle.read(tag, 0, TAG_BYTES, fileSize - TAG_BYTES);
     if (tagRead.bytesRead !== TAG_BYTES) throw new Error("The PQC backup authentication tag is missing.");
     const decipher = createDecipheriv("chacha20-poly1305", dataKey, fileNonce, { authTagLength: TAG_BYTES });
-    decipher.setAAD(header);
+    decipher.setAAD(header, { plaintextLength: fileSize - headerLength - TAG_BYTES });
     decipher.setAuthTag(tag);
     await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
     try {
@@ -193,7 +195,7 @@ async function decryptLegacyBackupFile(
     const tagRead = await handle.read(tag, 0, TAG_BYTES, fileSize - TAG_BYTES);
     if (tagRead.bytesRead !== TAG_BYTES) throw new Error("The legacy backup authentication tag is missing.");
     const decipher = createDecipheriv("chacha20-poly1305", key, nonce, { authTagLength: TAG_BYTES });
-    decipher.setAAD(header);
+    decipher.setAAD(header, { plaintextLength: fileSize - headerLength - TAG_BYTES });
     decipher.setAuthTag(tag);
     await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
     try {
