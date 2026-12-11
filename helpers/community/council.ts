@@ -41,6 +41,8 @@ export interface CouncilProposal {
   secret_ballot: number;
   discussion_channel_id: string | null;
   discussion_thread_id: string | null;
+  announcement_channel_id: string | null;
+  announcement_message_id: string | null;
 }
 export interface CouncilEvidence { id: string; added_by: string; source_url: string; created_at: string; }
 export interface CouncilDiscussionPost { id: string; author_id: string; message: string; created_at: string; }
@@ -472,6 +474,7 @@ export async function getCouncilProposal(guildId: string, proposalId: string): P
        ) THEN 'ranked' ELSE p.voting_method END AS voting_method,
        p.quorum,p.max_choices,p.starts_at,p.ends_at,p.created_at,p.secret_ballot,
        p.discussion_channel_id::text,p.discussion_thread_id::text,
+       p.announcement_channel_id::text,p.announcement_message_id::text,
        CASE WHEN p.secret_ballot=1
          THEN (SELECT COUNT(*) FROM council_secret_voters v WHERE v.proposal_id=p.id AND v.guild_id=p.guild_id)
          ELSE (SELECT COUNT(*) FROM council_votes v WHERE v.proposal_id=p.id AND v.guild_id=p.guild_id)
@@ -658,6 +661,35 @@ export async function setCouncilDiscussionThread(input: {
       actorId: input.ownerId,
       action: "discussion.thread.connected",
       metadata: { channelId: input.channelId, threadId: input.threadId },
+    });
+  });
+}
+
+export async function setCouncilAnnouncementMessage(input: {
+  guildId: string; proposalId: string; ownerId: string; channelId: string; messageId: string;
+}): Promise<void> {
+  if (!/^\d{17,20}$/.test(input.channelId) || !/^\d{17,20}$/.test(input.messageId)) {
+    throw new Error("The announcement channel and message must be valid Discord IDs.");
+  }
+  await transaction(async client => {
+    const result = await client.query(
+      "SELECT owner_id::text FROM council_proposals WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.proposalId, input.guildId],
+    );
+    const proposal = result.rows[0] as { owner_id: string } | undefined;
+    if (!proposal || proposal.owner_id !== input.ownerId) {
+      throw new Error("Only the proposal owner can connect its public announcement.");
+    }
+    await client.query(
+      "UPDATE council_proposals SET announcement_channel_id=$1,announcement_message_id=$2 WHERE id=$3 AND guild_id=$4",
+      [input.channelId, input.messageId, input.proposalId, input.guildId],
+    );
+    await auditCouncilAction(client, {
+      guildId: input.guildId,
+      proposalId: input.proposalId,
+      actorId: input.ownerId,
+      action: "proposal.announcement.published",
+      metadata: { channelId: input.channelId, messageId: input.messageId },
     });
   });
 }
@@ -1261,7 +1293,9 @@ export async function reopenCouncilProposal(input: {
   });
 }
 
-export async function closeExpiredCouncilProposals(): Promise<number> {
+export async function closeExpiredCouncilProposals(
+  onClosed?: (guildId: string, proposalId: string) => Promise<void>,
+): Promise<number> {
   const expired = await query<{ id: string; guild_id: string; owner_id: string }>(
     "SELECT id::text,guild_id::text,owner_id::text FROM council_proposals WHERE status='voting' AND ends_at IS NOT NULL AND datetime(ends_at)<=datetime('now') ORDER BY ends_at ASC LIMIT 50",
   );
@@ -1275,6 +1309,17 @@ export async function closeExpiredCouncilProposals(): Promise<number> {
         automatic: true,
       });
       closed += 1;
+      if (onClosed) {
+        try {
+          await onClosed(proposal.guild_id, proposal.id);
+        } catch (error) {
+          logger.warn("Expired Council proposal announcement could not be updated", {
+            guildId: proposal.guild_id,
+            proposalId: proposal.id,
+            reason: error instanceof Error ? error.message : "Unknown announcement update error",
+          });
+        }
+      }
     } catch (error) {
       logger.warn("Expired Council proposal could not be finalized", {
         guildId: proposal.guild_id,
@@ -1286,11 +1331,13 @@ export async function closeExpiredCouncilProposals(): Promise<number> {
   return closed;
 }
 
-async function runCouncilVotingWorker(): Promise<void> {
+async function runCouncilVotingWorker(
+  onClosed?: (guildId: string, proposalId: string) => Promise<void>,
+): Promise<void> {
   if (councilWorkerRunning) return;
   councilWorkerRunning = true;
   try {
-    await closeExpiredCouncilProposals();
+    await closeExpiredCouncilProposals(onClosed);
   } catch (error) {
     logger.error("Council voting worker failed", {
       reason: error instanceof Error ? error.message : "Unknown Council worker error",
@@ -1300,11 +1347,13 @@ async function runCouncilVotingWorker(): Promise<void> {
   }
 }
 
-export function startCouncilVotingWorker(): void {
+export function startCouncilVotingWorker(
+  onClosed?: (guildId: string, proposalId: string) => Promise<void>,
+): void {
   if (councilWorkerTimer) return;
-  councilWorkerPromise = runCouncilVotingWorker();
+  councilWorkerPromise = runCouncilVotingWorker(onClosed);
   councilWorkerTimer = setInterval(() => {
-    councilWorkerPromise = runCouncilVotingWorker();
+    councilWorkerPromise = runCouncilVotingWorker(onClosed);
     void councilWorkerPromise;
   }, 60_000);
   councilWorkerTimer.unref();
