@@ -5,7 +5,7 @@ use aws_lc_rs::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chacha20poly1305::{
-    aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
+    aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305, Nonce,
 };
 use std::{collections::HashMap, sync::OnceLock};
@@ -214,7 +214,8 @@ fn derive_mldsa_seed(key: &[u8; 32], key_id: &str) -> Result<[u8; 32], String> {
     let mut info = b"Lemegeton.ML-DSA-65.keygen.v1\0".to_vec();
     info.extend_from_slice(&(key_id.len() as u16).to_be_bytes());
     info.extend_from_slice(key_id.as_bytes());
-    let okm = prk.expand(&[&info], OutputLength(32))
+    let info_parts = [&info];
+    let okm = prk.expand(&info_parts, OutputLength(32))
         .map_err(|_| "HKDF-SHA-512 could not derive the ML-DSA-65 seed.".to_string())?;
     let mut seed = [0_u8; 32];
     okm.fill(&mut seed)
