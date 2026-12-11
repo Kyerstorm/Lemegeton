@@ -1,6 +1,6 @@
 import { query } from "../../src/utility/database/libsql/database.js";
 
-export const FEATURE_NAMES = ["discover","archive","community","play","profile","custom-role","music","expedition","casebook"] as const;
+export const FEATURE_NAMES = ["discover","archive","community","play","profile","custom-role","music","timeline","industry","identify","exchange","relay","workshop","capsule","council","expedition","casebook"] as const;
 export type FeatureName = typeof FEATURE_NAMES[number];
 export type FeatureSettings = Record<FeatureName, boolean>;
 
@@ -9,7 +9,7 @@ export function isFeatureName(value: string): value is FeatureName {
 }
 
 export async function getFeatureSettings(guildId: string): Promise<FeatureSettings> {
-  const states: FeatureSettings = {discover:true,archive:true,community:true,play:true,profile:true,"custom-role":true,music:true,expedition:true,casebook:true};
+  const states: FeatureSettings = {discover:true,archive:true,community:true,play:true,profile:true,"custom-role":true,music:true,timeline:true,industry:true,identify:true,exchange:true,relay:true,workshop:true,capsule:true,council:true,expedition:true,casebook:true};
   const rows = await query<{feature_name:string;enabled:boolean}>(
     "SELECT feature_name,enabled FROM guild_feature_settings WHERE guild_id = $1", [guildId],
   );
