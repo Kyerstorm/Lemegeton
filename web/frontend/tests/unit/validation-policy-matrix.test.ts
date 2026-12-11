@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dashboardRoutes } from "../../src/Lib/routes";
-import { previewCommandAccess } from "../../src/Lib/validation";
+import { previewCommandAccess, validateServerSettingsUpdate } from "../../src/Lib/validation";
 
 const guildId = "123456789012345678";
 const roleId = "234567890123456789";
@@ -49,6 +49,23 @@ describe("guild route builders", () => {
       () => dashboardRoutes.commandAccessFor("../guild", "browse"),
     ];
     for (const build of builders) expect(build).toThrow(TypeError);
+  });
+});
+
+describe("server data-retention settings validation", () => {
+  it("accepts only explicit delete and retain choices", () => {
+    expect(validateServerSettingsUpdate({ leave_action: "delete" })).toBeNull();
+    expect(validateServerSettingsUpdate({ leave_action: "retain" })).toBeNull();
+  });
+
+  it("rejects missing and unsupported server setup fields", () => {
+    expect(validateServerSettingsUpdate({})).toBe("Choose a server setting to update.");
+    expect(validateServerSettingsUpdate({ leave_action: "unset" })).toBe(
+      "Choose whether to delete or retain this server's data.",
+    );
+    expect(validateServerSettingsUpdate({ language_code: "en" } as never)).toBe(
+      "Choose a server setting to update.",
+    );
   });
 });
 
