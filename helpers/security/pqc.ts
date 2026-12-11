@@ -10,6 +10,8 @@ import {
   type PqcWrappedSecret,
 } from "../../src/utility/database/libsql/libsql-client.js";
 
+export type { PqcKemKeyPair, PqcWrappedSecret };
+
 const PRIVATE_KEY_BYTES = 2400;
 const PUBLIC_KEY_BYTES = 1184;
 
