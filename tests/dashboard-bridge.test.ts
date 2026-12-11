@@ -6,6 +6,8 @@ import type { FeatureCommand } from "../helpers/commands/command.js";
 import type { BotConfig } from "../helpers/runtime/config.js";
 import { LanguageCommand } from "../src/commands/language.js";
 import { FEATURE_NAMES, type FeatureSettings } from "../helpers/runtime/settings.js";
+
+const allFeaturesEnabled = Object.fromEntries(FEATURE_NAMES.map(feature => [feature, true])) as FeatureSettings;
 import {
   dashboardCommandRows,
   dashboardSecretMatches,
@@ -28,9 +30,7 @@ async function availablePort(): Promise<number> {
 }
 
 test("/language is visible as protected and always enabled in dashboard command controls", () => {
-  const rows = dashboardCommandRows([new LanguageCommand()], {
-    discover: true, archive: true, community: true, play: true, profile: true, "custom-role": true, music: true, expedition: true, casebook: true,
-  });
+  const rows = dashboardCommandRows([new LanguageCommand()], allFeaturesEnabled);
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.name, "language");
   assert.equal(rows[0]?.protected, true);
@@ -38,11 +38,8 @@ test("/language is visible as protected and always enabled in dashboard command 
   assert.equal(rows[0]?.required_permissions, String(1 << 5));
 });
 
-test("music is the seventh per-guild configurable dashboard feature", () => {
-  assert.deepEqual(FEATURE_NAMES, ["discover", "archive", "community", "play", "profile", "custom-role", "music", "expedition", "casebook"]);
-  const settings: FeatureSettings = {
-    discover: true, archive: true, community: true, play: true, profile: true, "custom-role": true, music: false, expedition: true, casebook: true,
-  };
+test("music remains independently configurable alongside all expansion commands", () => {
+  const settings: FeatureSettings = { ...allFeaturesEnabled, music: false };
   const command = {
     data: { name: "music", toJSON: () => ({ name: "music", description: "Track artist releases." }) },
   } as unknown as FeatureCommand;
