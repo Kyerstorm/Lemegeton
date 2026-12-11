@@ -235,7 +235,8 @@ fn derive_aead_key(shared_secret: &[u8], key_id: &str, context: &str) -> Result<
     info.extend_from_slice(key_id.as_bytes());
     info.extend_from_slice(&(context.len() as u16).to_be_bytes());
     info.extend_from_slice(context.as_bytes());
-    let okm = prk.expand(&[&info], OutputLength(AEAD_KEY_BYTES))
+    let info_parts = [&info];
+    let okm = prk.expand(&info_parts, OutputLength(AEAD_KEY_BYTES))
         .map_err(|_| "PQC HKDF-SHA-512 key derivation failed.".to_string())?;
     let mut key = [0u8; AEAD_KEY_BYTES];
     okm.fill(&mut key)
