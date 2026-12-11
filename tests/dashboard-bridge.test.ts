@@ -4,7 +4,6 @@ import { createServer as createNetServer } from "node:net";
 import type { Client } from "discord.js";
 import type { FeatureCommand } from "../helpers/commands/command.js";
 import type { BotConfig } from "../helpers/runtime/config.js";
-import { LanguageCommand } from "../src/commands/language.js";
 import { CouncilCommand } from "../src/commands/council.js";
 import { FEATURE_NAMES, type FeatureSettings } from "../helpers/runtime/settings.js";
 
@@ -31,10 +30,20 @@ async function availablePort(): Promise<number> {
   return port;
 }
 
-test("/language is visible as protected and always enabled in dashboard command controls", () => {
-  const rows = dashboardCommandRows([new LanguageCommand()], allFeaturesEnabled);
+test("/settings is visible as protected and always enabled in dashboard command controls", () => {
+  const settingsCommand = {
+    data: {
+      name: "settings",
+      toJSON: () => ({
+        name: "settings",
+        description: "Configure server settings.",
+        default_member_permissions: String(1 << 5),
+      }),
+    },
+  } as unknown as FeatureCommand;
+  const rows = dashboardCommandRows([settingsCommand], allFeaturesEnabled);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0]?.name, "language");
+  assert.equal(rows[0]?.name, "settings");
   assert.equal(rows[0]?.protected, true);
   assert.equal(rows[0]?.enabled, true);
   assert.equal(rows[0]?.required_permissions, String(1 << 5));
