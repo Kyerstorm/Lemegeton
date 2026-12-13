@@ -1,4 +1,5 @@
 use super::*;
+    use crate::cap::CapConfig;
     use std::collections::{HashMap, HashSet};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -19,6 +20,13 @@ use super::*;
     ) -> Json<Value> {
         *PKCE_VERIFIER_RECEIVED.lock().unwrap() = form.get("code_verifier").cloned();
         Json(json!({"access_token":"mock-access-token","refresh_token":"mock-refresh-token","expires_in":3600}))
+    }
+
+    async fn mock_cap_verify(Json(form): Json<HashMap<String, String>>) -> (StatusCode, Json<Value>) {
+        let valid = form.get("secret").map(String::as_str) == Some("sk-test-secret")
+            && form.get("response").map(String::as_str) == Some("cap:valid:token");
+        let status = if valid { StatusCode::OK } else { StatusCode::NOT_FOUND };
+        (status, Json(json!({ "success": valid })))
     }
 
     async fn mock_discord_user() -> Json<Value> {
@@ -63,6 +71,7 @@ use super::*;
         use axum::{routing::{get, post}, Router};
         let app = Router::new()
             .route("/oauth2/token", post(mock_discord_token))
+            .route("/0123456789/siteverify", post(mock_cap_verify))
             .route("/users/@me", get(mock_discord_user))
             .route("/users/@me/guilds", get(mock_discord_user_guilds))
             .route("/guilds", get(mock_bot_guilds))
@@ -97,12 +106,17 @@ use super::*;
             owner_ids: HashSet::new(), session_db_path: crate::store::temporary_database_path(), legacy_session_db_path: None, trusted_proxy_ips: HashSet::new(),
         };
         let mut state = AppState::new(config);
+        state.cap = CapConfig::from_values(mock_url.clone(), "0123456789", "sk-test-secret").unwrap();
         state.discord_api_base = mock_url;
         let state = state;
 
         let mut start_headers = HeaderMap::new();
         start_headers.insert(header::ORIGIN, HeaderValue::from_static("http://localhost:8080"));
-        let start = oauth_start(State(state.clone()), start_headers).await;
+        let start = oauth_start(
+            State(state.clone()),
+            start_headers,
+            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
+        ).await;
         assert_eq!(start.status(), StatusCode::SEE_OTHER);
         let location = start.headers().get(header::LOCATION).unwrap().to_str().unwrap();
         let authorize_url = reqwest::Url::parse(location).unwrap();
@@ -222,15 +236,47 @@ use super::*;
     async fn oauth_start_is_disabled_when_credentials_are_missing() {
         let mut headers = HeaderMap::new();
         headers.insert(axum::http::header::ORIGIN, HeaderValue::from_static("http://localhost:8080"));
-        let response = oauth_start(State(test_state()), headers).await;
+        let response = oauth_start(
+            State(test_state()),
+            headers,
+            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
+        ).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+
+    #[tokio::test]
+    async fn oauth_start_rejects_a_cap_token_that_capd_does_not_accept() {
+        use axum::http::header;
+        let (mock_url, server) = mock_discord_server().await;
+        let mut config = test_state().config.as_ref().clone();
+        config.client_id = "555555555555555555".to_string();
+        config.client_secret = "oauth-secret".to_string();
+        let mut state = AppState::new(config);
+        state.cap = CapConfig::from_values(mock_url.clone(), "0123456789", "sk-test-secret").unwrap();
+        state.discord_api_base = mock_url;
+
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ORIGIN, HeaderValue::from_static("http://localhost:8080"));
+        let response = oauth_start(
+            State(state),
+            headers,
+            Ok(Form(OAuthStartRequest { cap_token: "cap:forged:token".to_string() })),
+        ).await;
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        server.abort();
     }
 
     #[tokio::test]
     async fn oauth_start_rejects_cross_origin_requests() {
         let mut headers = HeaderMap::new();
         headers.insert(axum::http::header::ORIGIN, HeaderValue::from_static("https://attacker.example"));
-        let response = oauth_start(State(test_state()), headers).await;
+        let response = oauth_start(
+            State(test_state()),
+            headers,
+            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
+        ).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 

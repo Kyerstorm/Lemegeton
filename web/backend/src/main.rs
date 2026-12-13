@@ -2,6 +2,7 @@ mod api;
 #[cfg(bla_shield)]
 mod bla_shield;
 mod auth;
+mod cap;
 mod config;
 mod errors;
 mod guilds;

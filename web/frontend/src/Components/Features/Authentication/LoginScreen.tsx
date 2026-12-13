@@ -1,9 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../Icons";
 import { BrandMark } from "../../Brand/BrandMark";
 import { SceneLoader } from "../../Three/SceneLoader";
+
+type CapPublicConfig = {
+  enabled: boolean;
+  apiEndpoint?: string;
+};
+
+type CapWindow = Window & {
+  CAP_SCRIPT_NONCE?: string;
+  CAP_CSS_NONCE?: string;
+  CAP_ISOLATE?: boolean;
+};
+
+const CAP_WIDGET_SCRIPT = "https://cdn.jsdelivr.net/npm/cap-widget@0.1.66";
+let capWidgetLoading: Promise<void> | null = null;
+
+function loadCapWidget(nonce: string): Promise<void> {
+  if (customElements.get("cap-widget")) return Promise.resolve();
+  if (!capWidgetLoading) {
+    capWidgetLoading = new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = CAP_WIDGET_SCRIPT;
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      script.nonce = nonce;
+      script.addEventListener("load", () => {
+        if (customElements.get("cap-widget")) resolve();
+        else reject(new Error("Cap widget did not register its custom element."));
+      }, { once: true });
+      script.addEventListener("error", () => reject(new Error("Cap widget could not be loaded.")), { once: true });
+      document.head.appendChild(script);
+    }).catch(error => {
+      capWidgetLoading = null;
+      throw error;
+    });
+  }
+  return capWidgetLoading;
+}
 
 const POLICIES = [
   { label: "Copyright & complaints", href: "/copyright-complaints" },
@@ -13,9 +50,56 @@ const POLICIES = [
 
 export function LoginScreen() {
   const [cancelled, setCancelled] = useState(false);
+  const [capStatus, setCapStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const capMountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setCancelled(new URLSearchParams(window.location.search).get("error") === "cancelled");
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let disposed = false;
+    let widget: HTMLElement | null = null;
+
+    void (async () => {
+      try {
+        const response = await fetch("/api/security/cap", {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Cap is not configured.");
+
+        const config = await response.json() as CapPublicConfig;
+        if (!config.enabled || !config.apiEndpoint) throw new Error("Cap is not configured.");
+
+        const nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
+        if (!nonce) throw new Error("The page security nonce is unavailable.");
+
+        const capWindow = window as CapWindow;
+        capWindow.CAP_SCRIPT_NONCE = nonce;
+        capWindow.CAP_CSS_NONCE = nonce;
+        capWindow.CAP_ISOLATE = true;
+
+        await loadCapWidget(nonce);
+        if (disposed || !capMountRef.current) return;
+
+        widget = document.createElement("cap-widget");
+        widget.setAttribute("required", "");
+        widget.setAttribute("data-cap-api-endpoint", config.apiEndpoint);
+        capMountRef.current.replaceChildren(widget);
+        setCapStatus("ready");
+      } catch {
+        if (!disposed && !controller.signal.aborted) setCapStatus("unavailable");
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      controller.abort();
+      widget?.remove();
+    };
   }, []);
 
   return (
@@ -45,9 +129,17 @@ export function LoginScreen() {
           {cancelled ? <div className="login-v2-notice" role="status">Sign-in was cancelled. Nothing has been changed.</div> : null}
 
           <form className="login-v2-form" action="/oauth/start" method="post">
+            <div className="login-v2-cap" ref={capMountRef} role="group" aria-label="Human verification" />
+            {capStatus === "loading" ? (
+              <p className="login-v2-notice" role="status">Loading sign-in verification…</p>
+            ) : null}
+            {capStatus === "unavailable" ? (
+              <p className="login-v2-notice" role="alert">Sign-in verification is unavailable. Try again later.</p>
+            ) : null}
             <button
               className="button primary login-v2-submit"
               type="submit"
+              disabled={capStatus !== "ready"}
               aria-describedby="login-policy-agreement"
             >
               <img src="/brand/discord.svg" alt="" aria-hidden="true" width={17} height={17} />

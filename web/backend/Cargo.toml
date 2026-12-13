@@ -8,7 +8,7 @@ publish = false
 axum = "0.8"
 base64 = "0.22"
 dotenvy = "0.15"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 lemegeton-storage = { path = "../../src/utility/database/libsql/rust/storage" }
 lemegeton-cache-node = { path = "../../src/utility/database/Redis", default-features = false }
 libsql = { version = "0.10", default-features = false, features = ["core"] }

@@ -1,4 +1,4 @@
-use axum::{extract::{Path, Query, State}, http::{header, HeaderMap, HeaderValue, Method}, response::{IntoResponse, Response}, Json};
+use axum::{extract::{Path, Query, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, response::{IntoResponse, Response}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, time::Instant};
@@ -12,7 +12,18 @@ pub use atlas::atlas;
 pub use commands::*;
 pub use picker::custom_roles_proxy;
 
+pub async fn cap_config(State(state): State<AppState>) -> Response {
+    let Some(api_endpoint) = state.cap.widget_endpoint() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "enabled": false }))).into_response();
+    };
 
+    let mut response = Json(json!({
+        "enabled": true,
+        "apiEndpoint": api_endpoint,
+    })).into_response();
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

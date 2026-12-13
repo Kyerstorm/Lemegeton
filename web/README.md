@@ -177,7 +177,7 @@ Dashboard section changes are local UI state: switching between Overview, Comman
 
 ## 06 / SECURITY AND DATA BOUNDARIES
 
-**Authentication.** Discord OAuth2 is handled by Rust using Authorization Code + PKCE S256. The short-lived state, browser nonce and verifier are stored server-side as one single-use transaction; only the challenge is sent to Discord, and the verifier is included in the server-to-server token exchange. Session cookies contain an opaque identifier; Discord tokens remain server-side.
+**Authentication.** Discord OAuth2 is handled by Rust using Authorization Code + PKCE S256. The short-lived state, browser nonce and verifier are stored server-side as one single-use transaction; only the challenge is sent to Discord, and the verifier is included in the server-to-server token exchange. Session cookies contain an opaque identifier; Discord tokens remain server-side. Cap protects the anonymous sign-in initiation form, and Rust verifies its single-use token with capd before creating OAuth state.
 
 **Request protection.** Mutations require trusted same-origin requests and CSRF validation. HTTPS deployments use host-only secure cookies with `HttpOnly` and `SameSite=Lax`.
 
@@ -219,6 +219,7 @@ Unit tests and local builds do not verify the registered Discord OAuth applicati
 
 ## 08 / RELATED DOCUMENTATION
 
+- [Cap CAPTCHA setup and operation](CAP.md)
 - [Performance checklist and remaining work](PERFORMANCE_CHECKLIST.md)
 - [Dashboard & deployment](../docs/DASHBOARD.md)
 - [Architecture](../docs/ARCHITECTURE.md)

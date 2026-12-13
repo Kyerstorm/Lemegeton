@@ -3796,6 +3796,26 @@ a:hover .icon-svg.icon-retry .icon-glyph {
   width:min(420px,100%);
   margin:0;
 }
+.login-v2-cap {
+  width:100%;
+  margin:0 0 16px;
+}
+.login-v2-cap cap-widget {
+  display:block;
+  max-width:100%;
+}
+.login-v2-form .login-v2-notice {
+  margin:0 0 16px;
+}
+.login-v2-submit:disabled,
+.login-v2-submit:disabled:hover {
+  border-color:#555;
+  background:#242424;
+  color:#999;
+  cursor:not-allowed;
+  opacity:.75;
+  transform:none;
+}
 .login-v2-submit {
   display:flex;
   align-items:center;

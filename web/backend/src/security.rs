@@ -127,10 +127,15 @@ async fn nonce_html_response(response: Response, nonce: &str) -> Response {
     Response::from_parts(parts, Body::from(add_nonce_to_elements(&html, nonce)))
 }
 
-fn content_security_policy(nonce: &str, is_picker: bool) -> String {
+fn content_security_policy(nonce: &str, is_picker: bool, is_login: bool, cap_origin: Option<&str>) -> String {
     if is_picker {
         format!(
             "default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        )
+    } else if is_login {
+        let cap_origin = cap_origin.unwrap_or("");
+        format!(
+            "default-src 'self'; script-src 'self' 'nonce-{nonce}' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net {cap_origin}; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )
     } else {
         format!(
@@ -145,12 +150,13 @@ pub async fn security_headers(
     next: Next,
 ) -> Response {
     let is_picker = request.uri().path().starts_with("/custom-roles");
+    let is_login = request.uri().path() == "/login";
     let path = request.uri().path().to_string();
     let method = request.method().clone();
     let headers_in = request.headers().clone();
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|value| value.0.ip());
 
-    let consent_exempt = matches!(path.as_str(), "/api/bootstrap" | "/api/consent" | "/api/cookies" | "/api/logout");
+    let consent_exempt = matches!(path.as_str(), "/api/bootstrap" | "/api/consent" | "/api/cookies" | "/api/logout" | "/api/security/cap");
     let consent_required = (path.starts_with("/api/") && !consent_exempt)
         || path.starts_with("/custom-roles/api/");
 
@@ -219,7 +225,7 @@ pub async fn security_headers(
         headers.insert("strict-transport-security", "max-age=31536000".parse().unwrap());
     }
     if !headers.contains_key("content-security-policy") {
-        let policy = content_security_policy(&nonce, is_picker);
+        let policy = content_security_policy(&nonce, is_picker, is_login, state.cap.origin());
         headers.insert("content-security-policy", policy.parse().unwrap());
     }
     if !headers.contains_key(header::CACHE_CONTROL) {
@@ -289,16 +295,25 @@ mod tests {
 
     #[test]
     fn content_security_policy_uses_nonces_and_limits_inline_style_exception_to_attributes() {
-        let policy = content_security_policy("random-nonce", false);
+        let policy = content_security_policy("random-nonce", false, false, None);
         assert!(policy.contains("script-src 'self' 'nonce-random-nonce'"));
         assert!(policy.contains("style-src 'self' 'nonce-random-nonce'"));
         assert!(policy.contains("style-src-attr 'unsafe-inline'"));
         assert!(!policy.contains("script-src 'self' 'unsafe-inline'"));
         assert!(!policy.contains("style-src 'self' 'unsafe-inline'"));
 
-        let picker = content_security_policy("picker-nonce", true);
+        let picker = content_security_policy("picker-nonce", true, false, None);
         assert!(picker.starts_with("default-src 'none';"));
         assert!(picker.contains("form-action 'none'"));
+
+        let login = content_security_policy("login-nonce", false, true, Some("https://cap.example.com"));
+        assert!(login.contains("'wasm-unsafe-eval'"));
+        assert!(login.contains("https://cdn.jsdelivr.net"));
+        assert!(login.contains("https://cap.example.com"));
+        assert!(login.contains("worker-src blob:"));
+        assert!(!login.contains("script-src 'self' 'unsafe-inline'"));
+        assert!(!login.contains("style-src 'self' 'unsafe-inline'"));
+        assert!(!content_security_policy("normal-nonce", false, false, None).contains("cdn.jsdelivr.net"));
     }
 
     #[test]

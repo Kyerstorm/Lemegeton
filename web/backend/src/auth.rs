@@ -1,8 +1,10 @@
-use axum::{extract::{Path, Query, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, response::{IntoResponse, Redirect, Response}, Json};
+use axum::{extract::{rejection::FormRejection, Form, Path, Query, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, response::{IntoResponse, Redirect, Response}, Json};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use sha2::{Digest, Sha256};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use crate::ui;
+use crate::cap::verify_token;
 use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, token_response_cookie,
     expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
 use subtle::ConstantTimeEq;
@@ -39,7 +41,18 @@ pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Response
 pub async fn login_page() -> Response {
     ui::login_html().await
 }
-pub async fn oauth_start(State(state): State<AppState>, headers: HeaderMap) -> Response {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OAuthStartRequest {
+    #[serde(rename = "cap-token")]
+    cap_token: String,
+}
+
+pub async fn oauth_start(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    form: Result<Form<OAuthStartRequest>, FormRejection>,
+) -> Response {
     #[cfg(bla_shield)]
     let _ = std::hint::black_box(crate::bla_shield::enclave_tarpit_0(headers.len() as u32, 0));
     #[cfg(not(bla_shield))]
@@ -56,6 +69,19 @@ pub async fn oauth_start(State(state): State<AppState>, headers: HeaderMap) -> R
         Ok(false) => return ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many sign-in attempts. Wait a minute and try again.").into_response(),
         Err(_) => return ApiError::unavailable().into_response(),
     }
+    if !state.cap.is_enabled() {
+        return ApiError::unavailable().into_response();
+    }
+    let cap_token = match form {
+        Ok(Form(body)) => body.cap_token,
+        Err(_) => return ApiError::forbidden("Complete sign-in verification before continuing.").into_response(),
+    };
+    match verify_token(&state.client, &state.cap, &cap_token).await {
+        Ok(true) => {}
+        Ok(false) => return ApiError::forbidden("Complete sign-in verification before continuing.").into_response(),
+        Err(error) => return error.into_response(),
+    }
+
     let state_token = new_token();
     let browser_nonce = new_token();
     let code_verifier = new_token();

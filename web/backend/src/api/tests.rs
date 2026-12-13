@@ -2,6 +2,7 @@ use super::*;
 use axum::{body::to_bytes, routing::get, Router};
 use tokio::net::TcpListener;
 use crate::state::AppConfig;
+use crate::cap::CapConfig;
 use axum::http::{header, HeaderMap, HeaderValue};
 use std::collections::HashSet;
 
@@ -24,6 +25,25 @@ fn test_state() -> AppState {
         legacy_session_db_path: None,
         trusted_proxy_ips: HashSet::new(),
     })
+}
+
+
+#[tokio::test]
+async fn public_cap_configuration_exposes_only_the_widget_endpoint() {
+    let mut state = test_state();
+    state.cap = CapConfig::from_values(
+        "https://cap.example.com",
+        "0123456789",
+        "sk-private-test-secret",
+    ).unwrap();
+
+    let response = cap_config(State(state)).await;
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+    let body = String::from_utf8(bytes.to_vec()).unwrap();
+
+    assert!(body.contains("https://cap.example.com/0123456789/"));
+    assert!(!body.contains("sk-private-test-secret"));
 }
 
 #[tokio::test]

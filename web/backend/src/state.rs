@@ -8,6 +8,7 @@ pub use crate::guilds::{authorized_guild, manageable_guilds};
 use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
 use crate::store::DashboardStore;
+use crate::cap::CapConfig;
 use lemegeton_cache_node::{CacheConfig, CacheManager};
 use uuid::Uuid;
 
@@ -46,9 +47,11 @@ pub struct AppState {
     pub cache: Arc<CacheManager>,
     pub last_status: Arc<Mutex<Option<Value>>>,
     pub public_status_cache: Arc<Mutex<Option<(Instant, Value)>>>,
+    pub cap: CapConfig,
 }
 impl AppState {
     pub fn try_new(config: AppConfig) -> Result<Self, String> {
+        let cap = CapConfig::from_env()?;
         let store = DashboardStore::open(&config.session_db_path, config.legacy_session_db_path.as_deref())?;
         let cache = CacheManager::new(CacheConfig {
             redis_url: std::env::var("REDIS_URL").ok(),
@@ -59,7 +62,7 @@ impl AppState {
             .redirect(reqwest::redirect::Policy::none()).user_agent("Lemegeton-Dashboard/2.0").build()
             .map_err(|error| format!("Could not configure dashboard HTTP client: {error}"))?;
         Ok(Self { config: Arc::new(config), client, discord_api_base: DISCORD_API.to_string(), store, cache: Arc::new(cache),
-            last_status: Arc::new(Mutex::new(None)), public_status_cache: Arc::new(Mutex::new(None)) })
+            last_status: Arc::new(Mutex::new(None)), public_status_cache: Arc::new(Mutex::new(None)), cap })
     }
     #[cfg(test)]
     pub fn new(config: AppConfig) -> Self {
