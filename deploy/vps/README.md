@@ -75,9 +75,24 @@ DASHBOARD_OWNER_IDS=replace-with-discord-user-ids
 DASHBOARD_BRIDGE_URL=http://127.0.0.1:8091
 DASHBOARD_PICKER_URL=http://127.0.0.1:8092
 DASHBOARD_BRIDGE_SECRET=replace-with-the-same-random-secret-as-bot-env
+CAP_URL=https://cap.url.com
+CAP_SITE_KEY=replace-with-10-character-site-key
+CAP_SECRET=sk-replace-with-paired-site-secret
 ```
 
 If there is no existing `/var/lib/lemegeton-dashboard/sessions.sqlite` to import, leave `DASHBOARD_SESSION_DB_PATH` unset. Once a legacy import has been verified, remove the variable so the old file is no longer considered. The active dashboard store is always `LIBSQL_PATH`.
+
+Keep the Cap administration credential out of both `bot.env` and `dashboard.env`. Create a separate file containing only the Cap admin key, then start the standalone service:
+
+```sh
+sudo install -o root -g root -m 0600 /dev/null /etc/lemegeton/cap.env
+sudoedit /etc/lemegeton/cap.env
+# Add: ADMIN_KEY=<output of openssl rand -hex 24>
+cd /opt/lemegeton
+sudo docker compose --env-file /etc/lemegeton/cap.env --file web/cap/docker-compose.yml up -d
+```
+
+The Compose file binds capd to `127.0.0.1:3000` and passes only `ADMIN_KEY` to the Cap container. Valkey and Cap data persist in their named volumes. Do not copy the full dashboard or bot environment file into the Cap service.
 
 For this Nginx deployment, set `CUSTOM_ROLES_PUBLIC_URL=https://dashboard.example.com` and `CUSTOM_ROLES_TRUST_PROXY=true` in **bot.env** only when the actual ingress appends the validated client address as the rightmost `X-Forwarded-For` value. Generate the bridge secret with `openssl rand -hex 32` and use the same value in both environment files. Register exactly `https://dashboard.example.com/oauth/callback` in the Discord Developer Portal. Do not commit secrets.
 
@@ -120,7 +135,7 @@ All dashboard instances use the same `LIBSQL_PATH` as the bot. Keep the database
 
 ## Nginx and HTTPS
 
-Obtain a certificate for the real domain using Certbot, then copy `deploy/vps/nginx/lemegeton-dashboard.conf` to `/etc/nginx/conf.d/` and `deploy/vps/nginx/lemegeton-proxy-params.conf` to `/etc/nginx/snippets/`. Replace `dashboard.example.com` and the certificate paths with your real values.
+Create an A/AAAA DNS record for `cap.url.com` pointing to this VPS. Obtain valid TLS certificates for the configured dashboard hostname and `cap.url.com` before installing the combined vhost file. The Cap certificate paths are `/etc/letsencrypt/live/cap.url.com/fullchain.pem` and `/etc/letsencrypt/live/cap.url.com/privkey.pem`. Then copy `deploy/vps/nginx/lemegeton-dashboard.conf` to `/etc/nginx/conf.d/` and `deploy/vps/nginx/lemegeton-proxy-params.conf` to `/etc/nginx/snippets/`; replace the existing `dashboard.example.com` placeholder and its certificate paths with the actual dashboard host. The Cap vhost publishes Cap's own administration dashboard and verification API at `https://cap.url.com`, forwards WebSocket upgrades for `/server/live`, and overwrites forwarded IP headers before passing requests to capd. In Cap **Instance settings → Visitor location**, choose the Nginx proxy preset.
 
 ```sh
 sudo nginx -t
@@ -131,7 +146,7 @@ The config limits per-client requests and concurrent connections, bounds request
 
 ## Firewall, backups and updates
 
-- Expose SSH, TCP 80 (redirect/ACME) and TCP 443 only. Never expose TCP 8080, 8091 or 8092 publicly.
+- Expose SSH, TCP 80 (redirect/ACME) and TCP 443 only. Never expose TCP 3000, 8080, 8091 or 8092 publicly; Cap remains bound to loopback behind Nginx.
 - Keep the OS, Node, Rust and Nginx packages patched; limit access to environment files and the shared data group.
 - Backups are local `.tar.gz` bundles containing a libSQL snapshot and a RocksDB checkpoint. Copy verified bundles to a separate off-host backup location using an owner-approved process; do not expose the backup directory to the dashboard service.
 - Never extract a bundle over a running data directory. Stop both services, preserve the original data directory, extract to a separate path and verify the stores before performing an owner-approved recovery.

@@ -435,6 +435,10 @@ jobs:
         run: |
           touch .env
           docker compose --file docker-compose.yml config --quiet
+      - name: Validate Cap Compose configuration
+        env:
+          ADMIN_KEY: cap-ci-compose-validation-only
+        run: docker compose --env-file /dev/null --file web/cap/docker-compose.yml config --quiet
       - name: Build complete production image
         id: image
         run: docker build --pull --progress=plain --tag lemegeton:ci .

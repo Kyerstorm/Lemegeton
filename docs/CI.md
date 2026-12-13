@@ -23,7 +23,7 @@ The first `ci_start` job opens a dedicated GitHub Check Run named `Lemegeton CI`
 | Bot | Root TypeScript type-check; native Rust and RocksDB addon build; emitted Node test suite |
 | Dashboard frontend | Next.js type-check; unit/component tests; static production export; Chromium browser E2E; required routes and assets |
 | Dashboard backend | Rust formatting check; Clippy with warnings denied; storage and workspace tests; optimized Rust build |
-| Container | Startup script and ShellCheck; Compose validation; production Docker build; non-root runtime contract; hardened route/header smoke tests; Trivy image scan; Nuclei and OWASP ZAP DAST against a disposable local dashboard; validated CycloneDX image SBOM artifact |
+| Container | Startup script and ShellCheck; root and Cap Compose validation; production Docker build; non-root runtime contract; hardened route/header smoke tests; Trivy image scan; Nuclei and OWASP ZAP DAST against a disposable local dashboard; validated CycloneDX image SBOM artifact |
 | Repository hygiene | JSON parsing; `.env.example` validation; maintenance-script and shell syntax; whitespace check |
 | Scraper security | URL, DNS, IPv6 and redirect SSRF regression tests |
 | Reverse-engineering resilience | Synthetic prompt-injection, fabricated-claim, path/symlink and bounded-resource tests |
@@ -54,6 +54,7 @@ Manual dispatch also runs these live checks after the automated pipeline, in seq
 | Check | Required configuration |
 |---|---|
 | Dashboard OAuth | `DASHBOARD_CLIENT_ID`, `DASHBOARD_CLIENT_SECRET`, `DASHBOARD_REDIRECT_URI`, `DASHBOARD_PUBLIC_URL`, and a 32+ character `DASHBOARD_BRIDGE_SECRET` |
+| Cap sign-in acceptance | A reachable staging capd instance, its public site key, and the paired server-only `CAP_SECRET`; browser solve, real form submission, single-use replay and outage checks are deployment tests, not CI network tests |
 | Discord | `DISCORD_TOKEN`, `DISCORD_TEST_GUILD_ID`, `DISCORD_TEST_INVITER_ID`, `DISCORD_TEST_CHANNEL_ID`, and `DISCORD_TEST_MODERATOR_GUILD_ID` |
 | Providers | Steam API key and test profile ID, IGDB client ID/secret, TMDB bearer token; Google Books key is optional |
 

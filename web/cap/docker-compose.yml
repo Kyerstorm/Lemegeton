@@ -1,5 +1,5 @@
 # Cap with Valkey and DuckDB.
-# Copy .env.example to .env and set a unique ADMIN_KEY before starting.
+# Run from the repository root with --env-file .env; only ADMIN_KEY enters this container.
 
 x-logging: &logging
   driver: json-file
@@ -13,10 +13,8 @@ services:
     container_name: lemegeton-cap
     ports:
       - "127.0.0.1:${CAP_PORT:-3000}:3000"
-    env_file:
-      - .env
     environment:
-      ADMIN_KEY: ${ADMIN_KEY:?Set ADMIN_KEY in web/cap/.env}
+      ADMIN_KEY: ${ADMIN_KEY:?Set ADMIN_KEY in the root .env or Compose environment}
       VALKEY_URL: redis://valkey:6379
     volumes:
       - cap-data:/usr/src/app/data

@@ -219,7 +219,7 @@ Unit tests and local builds do not verify the registered Discord OAuth applicati
 
 ## 08 / RELATED DOCUMENTATION
 
-- [Cap CAPTCHA setup and operation](CAP.md)
+- [Cap CAPTCHA setup and operation](../docs/CAP.md)
 - [Performance checklist and remaining work](PERFORMANCE_CHECKLIST.md)
 - [Dashboard & deployment](../docs/DASHBOARD.md)
 - [Architecture](../docs/ARCHITECTURE.md)

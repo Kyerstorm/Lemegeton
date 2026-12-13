@@ -15,6 +15,7 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [Botasaurus browser worker](../workers/botasaurus.py) — isolated optional browser worker; see its [container definition](../workers/Dockerfile) and [dependencies](../workers/requirements.txt).
 - [Firecrawl Local integration](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — embedded Rust worker, local v2 endpoints, browser/document support and cloud-off security boundary.
 - [Dashboard](DASHBOARD.md) — Next.js frontend, Rust API, Discord OAuth, private bridge, and deployment.
+- [Cap CAPTCHA](CAP.md) — capd deployment, dashboard at `https://cap.url.com`, widget integration, server verification and operational settings.
 - [Data backups](DATA_BACKUPS.md) — backup verification, PQC wrapping and recovery boundaries.
 - [Design System](DESIGN.md) — normative visual source of truth, design tokens, responsive layouts, accessibility, motion and the complete UI/design-principles catalogue.
 - [Interaction and UX guidelines](UX_GUIDELINES.md) — Discord components, loading states, embeds, errors, accessibility, and interaction contracts.
