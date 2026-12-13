@@ -15,7 +15,7 @@ import {isPublicImageAddress} from "../helpers/custom-roles/custom-role-picker-s
 import sharp from "sharp";
 import {processCustomRoleIconImage,extractCustomRoleAvatarPalette} from "../helpers/custom-roles/custom-role-images.js";
 import {normalizeAtlasTitle,normalizeAtlasCategory,safeAtlasUrl} from "../helpers/integration/atlas.js";
-import {FEATURE_NAMES,isFeatureName} from "../helpers/runtime/settings.js";
+import {FEATURE_NAMES,isFeatureName,type FeatureSettings} from "../helpers/runtime/settings.js";
 import {collectRuntimeHealth,dashboardCommandRows,dashboardGlobalCommandPayload,dashboardSecretMatches,isDashboardGuildId} from "../helpers/dashboard/bridge.js";
 import {ApplicationIntegrationType,InteractionContextType} from "discord.js";
 import {customRoleChannelAllowed,customRoleCooldownMessage,parseCustomRoleColor,parseCustomRoleWordList,validateCustomRoleEmoji,validateCustomRoleName} from "../helpers/custom-roles/custom-roles.js";
@@ -86,7 +86,9 @@ test("Knowledge Atlas normalizes media identities and rejects unsafe URLs",()=>{
 test("Dashboard bridge excludes bot-operator commands from global sync and keeps standalone commands",()=>{
  const names=["discover","custom-role","settings","log","moderators","planned","adminlogin","convertlinks","help","privacy","feedback"];
  const commands=names.map(name=>({data:{name,toJSON:()=>({description:name})}})) as unknown as Parameters<typeof dashboardCommandRows>[0];
- const settings={discover:false,archive:true,community:true,play:true,profile:true,"custom-role":false,music:true,expedition:true,casebook:true};
+ const settings=Object.fromEntries(FEATURE_NAMES.map(feature=>[feature,true])) as FeatureSettings;
+ settings.discover=false;
+ settings["custom-role"]=false;
  const rows=dashboardCommandRows(commands,settings);
  assert.deepEqual(rows.map(row=>row.name),["discover","custom-role","settings","help","privacy","feedback"]);
  assert.equal(rows[0]?.enabled,false);

@@ -7,6 +7,7 @@ import { logger } from "../runtime/logger.js";
 import {
   deleteRocksObject,
   getRocksObject,
+  getRocksObjectInfo,
   openRocksDb,
   putRocksObject,
 } from "../../src/utility/database/rocksdb/rocksdb.js";
@@ -54,42 +55,43 @@ export function archiveStorageChannelIsPrivate(
   return !everyoneCanView && botCanView && botCanSendMessages && botCanAttachFiles;
 }
 
-export async function downloadArchiveUpload(
+async function downloadDiscordAttachment(
   value: string,
-  fetcher: typeof fetch = globalThis.fetch,
+  maximum: number,
+  label: string,
+  fetcher: typeof fetch,
 ): Promise<Buffer> {
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error("The Discord attachment URL is invalid.");
+    throw new Error("The " + label + " URL is invalid.");
   }
   if (url.protocol !== "https:" || url.hostname !== "cdn.discordapp.com"
     || url.username || url.password) {
-    throw new Error("Archive uploads must come directly from Discord's attachment CDN.");
+    throw new Error(label + " files must come directly from Discord's attachment CDN.");
   }
 
   const response = await fetcher(url, {
     signal: AbortSignal.timeout(15_000),
     redirect: "error",
   });
-  if (!response.ok) throw new Error("Discord could not provide the attachment bytes.");
+  if (!response.ok) throw new Error("Discord could not provide the " + label + " bytes.");
   if (response.url) {
     const finalUrl = new URL(response.url);
     if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "cdn.discordapp.com") {
-      throw new Error("The Discord attachment redirected outside its trusted CDN.");
+      throw new Error("The " + label + " redirected outside Discord's trusted CDN.");
     }
   }
 
-  const maximum = getArchiveUploadMaxBytes();
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maximum) {
-    throw new Error("Archive uploads are limited to " + maximum + " bytes.");
+    throw new Error(label + " files are limited to " + maximum + " bytes.");
   }
   if (!response.body) {
     const bytes = Buffer.from(await response.arrayBuffer());
     if (!bytes.length || bytes.byteLength > maximum) {
-      throw new Error("Archive uploads must be between 1 byte and " + maximum + " bytes.");
+      throw new Error(label + " files must be between 1 byte and " + maximum + " bytes.");
     }
     return bytes;
   }
@@ -104,15 +106,29 @@ export async function downloadArchiveUpload(
       total += next.value.byteLength;
       if (total > maximum) {
         await reader.cancel();
-        throw new Error("Archive uploads are limited to " + maximum + " bytes.");
+        throw new Error(label + " files are limited to " + maximum + " bytes.");
       }
       chunks.push(next.value);
     }
   } finally {
     reader.releaseLock();
   }
-  if (!total) throw new Error("The Discord attachment was empty.");
+  if (!total) throw new Error("The " + label + " file was empty.");
   return Buffer.concat(chunks.map(chunk => Buffer.from(chunk)), total);
+}
+
+export async function downloadArchiveUpload(
+  value: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<Buffer> {
+  return downloadDiscordAttachment(value, getArchiveUploadMaxBytes(), "Archive upload", fetcher);
+}
+
+export async function downloadTimeCapsuleUpload(
+  value: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<Buffer> {
+  return downloadDiscordAttachment(value, TIME_CAPSULE_ATTACHMENT_MAX_BYTES, "Time Capsule attachment", fetcher);
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -138,6 +154,144 @@ export interface ArchiveUpload {
   name: string;
   contentType: string;
   bytes: Buffer;
+}
+
+export const TIME_CAPSULE_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024;
+
+export interface TimeCapsuleAttachmentUpload {
+  name: string;
+  contentType: string;
+  bytes: Buffer;
+}
+
+export interface StoredTimeCapsuleAttachment {
+  objectKey: string;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+function safeTimeCapsuleFilename(value: string, extension: string): string {
+  const leaf = value.replace(/\\/g, "/").split("/").pop() ?? "";
+  const safe = leaf.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
+  return safe && safe.toLowerCase().endsWith(extension) ? safe : "attachment" + extension;
+}
+
+export async function storeTimeCapsuleAttachment(
+  guildId: string,
+  userId: string,
+  upload: TimeCapsuleAttachmentUpload,
+): Promise<StoredTimeCapsuleAttachment> {
+  if (!/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(userId)) {
+    throw new Error("A valid server and contributor are required for this attachment.");
+  }
+  if (!Buffer.isBuffer(upload.bytes) || upload.bytes.length < 1
+    || upload.bytes.length > TIME_CAPSULE_ATTACHMENT_MAX_BYTES) {
+    throw new Error("Time Capsule attachments must be between 1 byte and 8 MB.");
+  }
+
+  let classification: ReturnType<typeof classifyArchiveUpload>;
+  try {
+    classification = classifyArchiveUpload("fanworks", { ...upload, bytes: Buffer.from([0]) });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.replaceAll("Archive", "Time Capsule") : "Unsupported attachment.";
+    throw new Error(reason);
+  }
+
+  const name = safeTimeCapsuleFilename(upload.name, classification.extension);
+  const bytes = classification.kind === "image"
+    ? await stripArchiveImageMetadata(upload.bytes, classification.contentType, TIME_CAPSULE_ATTACHMENT_MAX_BYTES)
+    : upload.bytes;
+  if (!bytes.length || bytes.length > TIME_CAPSULE_ATTACHMENT_MAX_BYTES) {
+    throw new Error("The sanitized Time Capsule attachment exceeds the 8 MB limit.");
+  }
+
+  await ensureRocksDb();
+  const namespace = `time-capsules/${guildId}`;
+  const objectKey = `${namespace}/${randomUUID()}${classification.extension}`;
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  await putRocksObject(objectKey, bytes, {
+    contentType: classification.contentType,
+    sha256: digest,
+    guildId,
+    namespace,
+  });
+
+  try {
+    await transaction(async database => {
+      const inserted = await database.query<{ id: string }>(
+        `INSERT INTO media_assets
+         (provider,namespace,bucket_name,object_key,content_type,size_bytes,sha256,is_private,uploaded_by,guild_id)
+         VALUES ('rocksdb',$1,'local',$2,$3,$4,$5,TRUE,$6,$7) RETURNING id::text AS id`,
+        [namespace,objectKey,classification.contentType,bytes.byteLength,digest,userId,guildId],
+      );
+      const assetId = inserted.rows[0]?.id;
+      if (!assetId) throw new Error("The Time Capsule attachment registry could not be saved.");
+      await database.query(
+        "INSERT INTO media_asset_cleanup_queue (asset_id,next_attempt_at) VALUES ($1,NOW() + INTERVAL '1 hour') " +
+        "ON CONFLICT (asset_id) DO NOTHING",
+        [assetId],
+      );
+    });
+  } catch (error) {
+    await deleteRocksObject(objectKey).catch(() => undefined);
+    throw error;
+  }
+
+  return {
+    objectKey,
+    name,
+    contentType: classification.contentType,
+    sizeBytes: bytes.byteLength,
+  };
+}
+
+export async function readTimeCapsuleAttachment(objectKey: string, guildId: string): Promise<Buffer | null> {
+  const namespace = `time-capsules/${guildId}`;
+  if (!objectKey.startsWith(namespace + "/") || objectKey.split("/").some(part => !part || part === "." || part === "..")) {
+    return null;
+  }
+  const asset = await queryOne<{
+    size_bytes: string | number;
+    sha256: string;
+    is_private: boolean;
+  }>(
+    "SELECT size_bytes,sha256,is_private FROM media_assets " +
+    "WHERE provider='rocksdb' AND guild_id=$1 AND namespace=$2 AND object_key=$3",
+    [guildId,namespace,objectKey],
+  );
+  if (!asset || !asset.is_private) return null;
+  await ensureRocksDb();
+  const info = await getRocksObjectInfo(objectKey);
+  if (!info || info.metadata.guildId !== guildId || info.metadata.namespace !== namespace) return null;
+  const expectedDigest = asset.sha256;
+  if (!/^[a-f0-9]{64}$/.test(expectedDigest)
+    || info.metadata.sha256 !== expectedDigest
+    || info.sizeBytes !== Number(asset.size_bytes)) {
+    throw new Error("The stored Time Capsule attachment has invalid integrity metadata.");
+  }
+  const bytes = await getRocksObject(objectKey);
+  if (!bytes || bytes.byteLength !== Number(asset.size_bytes)
+    || createHash("sha256").update(bytes).digest("hex") !== expectedDigest) {
+    throw new Error("The stored Time Capsule attachment failed its integrity check.");
+  }
+  return bytes;
+}
+
+export async function queueTimeCapsuleAttachmentCleanup(guildId: string, objectKey: string): Promise<boolean> {
+  const namespace = `time-capsules/${guildId}`;
+  if (!objectKey.startsWith(namespace + "/")) return false;
+  const asset = await queryOne<{ id: string }>(
+    "SELECT id::text FROM media_assets WHERE provider='rocksdb' AND guild_id=$1 AND namespace=$2 AND object_key=$3",
+    [guildId,namespace,objectKey],
+  );
+  if (!asset) return false;
+  await query(
+    "INSERT INTO media_asset_cleanup_queue (asset_id) VALUES ($1) " +
+    "ON CONFLICT (asset_id) DO UPDATE SET next_attempt_at=NOW()",
+    [Number(asset.id)],
+  );
+  return true;
 }
 
 export function classifyArchiveUpload(category: string, upload: ArchiveUpload): { kind: string; contentType: string; extension: string } {
@@ -204,7 +358,11 @@ const ARCHIVE_IMAGE_FORMATS: Record<string, string> = {
   "image/avif": "heif",
 };
 
-export async function stripArchiveImageMetadata(input: Buffer, contentType: string): Promise<Buffer> {
+export async function stripArchiveImageMetadata(
+  input: Buffer,
+  contentType: string,
+  maximumBytes = getArchiveUploadMaxBytes(),
+): Promise<Buffer> {
   const expectedFormat = ARCHIVE_IMAGE_FORMATS[contentType];
   if (!expectedFormat) throw new Error("That Archive image format cannot be sanitized.");
 
@@ -244,7 +402,7 @@ export async function stripArchiveImageMetadata(input: Buffer, contentType: stri
         throw new Error("unsupported_image_format");
     }
 
-    if (!sanitized.length || sanitized.byteLength > getArchiveUploadMaxBytes()) {
+    if (!sanitized.length || sanitized.byteLength > maximumBytes) {
       throw new Error("sanitized_image_exceeds_upload_limit");
     }
     const verified = await sharp(sanitized, options).metadata();
@@ -454,8 +612,10 @@ export async function deleteArchiveAsset(assetId: number, client?: Client): Prom
       [assetId],
     );
     const references = await database.query<{ referenced: boolean }>(
-      "SELECT (EXISTS (SELECT 1 FROM community_archive_entry_assets WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM community_archive_entries WHERE media_asset_id = $1)) AS referenced",
-      [assetId],
+      "SELECT (EXISTS (SELECT 1 FROM community_archive_entry_assets WHERE asset_id = $1) " +
+      "OR EXISTS (SELECT 1 FROM community_archive_entries WHERE media_asset_id = $1) " +
+      "OR EXISTS (SELECT 1 FROM time_capsule_contributions WHERE object_key = $2 AND guild_id = $3)) AS referenced",
+      [assetId,asset.object_key,asset.guild_id],
     );
     if (references.rows[0]?.referenced) {
       await database.query("DELETE FROM media_asset_cleanup_queue WHERE asset_id = $1", [assetId]);

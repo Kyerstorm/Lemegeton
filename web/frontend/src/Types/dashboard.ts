@@ -37,12 +37,10 @@ export type ArchiveSettingsResponse = {
 export type DashboardServerSettings = {
   settings: {
     leave_action: "delete" | "retain" | null;
-    language_code: string;
   };
   setup_complete: boolean;
   can_choose_retention: boolean;
   can_manage_server: boolean;
-  languages: { code: string; label: string }[];
 };
 
 export type Command = {

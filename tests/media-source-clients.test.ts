@@ -71,7 +71,7 @@ test("BookBrainz parser follows the public search response and keeps work/publis
   assert.deepEqual(works.map(item => item.title), ["Example Work"]);
   assert.deepEqual(publishers.map(item => item.title), ["Example Press"]);
   assert.equal(publishers[0]?.organizationType, "Publisher");
-  assert.match(publishers[0]?.url ?? "", /bookbrainz\.org\/publisher\//);
+  assert.match(publishers[0]?.url ?? "", /^https:\/\/bookbrainz\.org\/publisher\/[0-9a-f-]{36}$/);
   assert.deepEqual(parseBookBrainzSearch({ results: [{ id: "fake", title: "Wrong shape" }] }), []);
 });
 

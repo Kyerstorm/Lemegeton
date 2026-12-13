@@ -89,9 +89,10 @@ export function parseMalResults(payload: unknown, category: "anime" | "manga"): 
   if (!Array.isArray(rows)) return [];
   return rows.flatMap(entry => {
     const item = object(object(entry)?.node);
-    const id = item?.id;
-    const title = text(item?.title, 240);
-    const ageRating = safeAgeRating(item?.rating);
+    if (!item) return [];
+    const id = item.id;
+    const title = text(item.title, 240);
+    const ageRating = safeAgeRating(item.rating);
     if (!Number.isSafeInteger(id) || !title || !ageRating) return [];
 
     const result = record(
@@ -139,9 +140,10 @@ export function parseShikimoriResults(payload: unknown, category: "anime" | "man
   if (!Array.isArray(payload)) return [];
   return payload.flatMap(value => {
     const item = object(value);
-    const id = item?.id;
-    const title = text(item?.name, 240) ?? text(item?.russian, 240);
-    const ageRating = safeAgeRating(item?.rating);
+    if (!item) return [];
+    const id = item.id;
+    const title = text(item.name, 240) ?? text(item.russian, 240);
+    const ageRating = safeAgeRating(item.rating);
     if (!Number.isSafeInteger(id) || !title || !ageRating) return [];
 
     const result = record(
@@ -173,9 +175,10 @@ export function parseTvMazeResults(payload: unknown): MediaSourceSearchRecord[] 
   if (!Array.isArray(payload)) return [];
   return payload.flatMap(value => {
     const show = object(object(value)?.show);
-    const id = show?.id;
-    const name = text(show?.name, 240);
-    const url = safeProviderUrl(show?.url, ["tvmaze.com"]);
+    if (!show) return [];
+    const id = show.id;
+    const name = text(show.name, 240);
+    const url = safeProviderUrl(show.url, ["tvmaze.com"]);
     if (!Number.isSafeInteger(id) || !name || !url) return [];
     const summary = text(show.summary, 600);
     const result = record("tvmaze", String(id), name, url, "screen", {

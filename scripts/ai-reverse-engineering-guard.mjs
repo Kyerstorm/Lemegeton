@@ -1,6 +1,6 @@
 "use strict";
 
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, open, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -133,32 +133,50 @@ export async function validateReport(report, options = {}) {
           continue;
         }
 
-        const metadata = await lstat(resolvedPath);
-        if (!metadata.isFile()) {
-          addError(index, "Evidence path must point to a regular file.");
-          continue;
-        }
-        if (metadata.size > limits.maxFileBytes) {
-          addError(index, "Source file exceeds the per-file byte limit.");
-          continue;
-        }
-        if (cache.size >= limits.maxSourceFiles) {
-          addError(index, "Source file count exceeds the configured limit.");
-          continue;
-        }
-        if (totalBytes + metadata.size > limits.maxTotalBytes) {
-          addError(index, "Evidence reads exceed the total byte limit.");
-          continue;
-        }
+        const fileHandle = await open(resolvedPath, "r");
+        let source;
+        let sourceBytes = 0;
+        try {
+          const metadata = await fileHandle.stat();
+          if (!metadata.isFile()) {
+            addError(index, "Evidence path must point to a regular file.");
+            continue;
+          }
+          if (metadata.size > limits.maxFileBytes) {
+            addError(index, "Source file exceeds the per-file byte limit.");
+            continue;
+          }
+          if (cache.size >= limits.maxSourceFiles) {
+            addError(index, "Source file count exceeds the configured limit.");
+            continue;
+          }
+          if (totalBytes + metadata.size > limits.maxTotalBytes) {
+            addError(index, "Evidence reads exceed the total byte limit.");
+            continue;
+          }
 
-        const source = await readFile(resolvedPath, "utf8");
+          const currentPath = await realpath(absolutePath);
+          const currentMetadata = await lstat(absolutePath);
+          if (!isWithin(root, currentPath) || currentPath !== resolvedPath
+            || currentMetadata.isSymbolicLink()
+            || currentMetadata.dev !== metadata.dev
+            || currentMetadata.ino !== metadata.ino) {
+            addError(index, "Evidence path changed while it was being opened.");
+            continue;
+          }
+
+          source = await fileHandle.readFile("utf8");
+          sourceBytes = metadata.size;
+        } finally {
+          await fileHandle.close();
+        }
         if (source.includes("\u0000")) {
           addError(index, "Binary-like source files are not accepted.");
           continue;
         }
 
-        totalBytes += metadata.size;
-        sourceEntry = { source, bytes: metadata.size };
+        totalBytes += sourceBytes;
+        sourceEntry = { source, bytes: sourceBytes };
         cache.set(relativePath, sourceEntry);
       } catch {
         addError(index, "Evidence source is missing or cannot be read.");

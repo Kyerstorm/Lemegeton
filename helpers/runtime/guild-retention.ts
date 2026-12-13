@@ -1,6 +1,5 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
 import { deleteArchiveAsset } from "../media/media-storage.js";
-import { getSupportedLanguage, isGuildLanguageConfigured } from "./languages.js";
 
 export type GuildLeaveAction = "delete" | "retain";
 
@@ -61,49 +60,12 @@ export async function isGuildRetentionConfigured(guildId: string): Promise<boole
   return isGuildLeaveAction(row?.leave_action);
 }
 
-export function isGuildSetupCompleteState(retentionConfigured: boolean, languageConfigured: boolean): boolean {
-  return retentionConfigured && languageConfigured;
+export function isGuildSetupCompleteState(retentionConfigured: boolean): boolean {
+  return retentionConfigured;
 }
 
 export async function isGuildSetupComplete(guildId: string): Promise<boolean> {
-  const [retentionConfigured, languageConfigured] = await Promise.all([
-    isGuildRetentionConfigured(guildId),
-    isGuildLanguageConfigured(guildId),
-  ]);
-  return isGuildSetupCompleteState(retentionConfigured, languageConfigured);
-}
-
-export async function saveGuildSetupSettings(
-  guildId: string,
-  actorId: string,
-  action: GuildLeaveAction,
-  languageCode: string,
-): Promise<void> {
-  if (!isGuildLeaveAction(action)) throw new Error("Choose whether to delete or retain this server's data.");
-  const language = getSupportedLanguage(languageCode);
-  if (!language) throw new Error("Choose a language from the supported language list.");
-
-  await transaction(async client => {
-    await client.query(
-      `INSERT INTO guild_retention_settings (guild_id, leave_action, updated_by)
-       VALUES ($1,$2,$3)
-       ON CONFLICT (guild_id) DO UPDATE
-         SET leave_action = EXCLUDED.leave_action,
-             updated_by = EXCLUDED.updated_by,
-             deleted_at = NULL,
-             updated_at = NOW()`,
-      [guildId, action, actorId],
-    );
-    await client.query(
-      `INSERT INTO guild_language_settings (guild_id, language_code, updated_by)
-       VALUES ($1,$2,$3)
-       ON CONFLICT (guild_id) DO UPDATE
-         SET language_code = EXCLUDED.language_code,
-             updated_by = EXCLUDED.updated_by,
-             updated_at = NOW()`,
-      [guildId, language.code, actorId],
-    );
-  });
+  return isGuildSetupCompleteState(await isGuildRetentionConfigured(guildId));
 }
 
 export async function setGuildLeaveAction(

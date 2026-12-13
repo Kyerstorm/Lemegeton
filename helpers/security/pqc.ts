@@ -10,13 +10,18 @@ import {
   type PqcWrappedSecret,
 } from "../../src/utility/database/libsql/libsql-client.js";
 
+export type { PqcKemKeyPair, PqcWrappedSecret };
+
 const PRIVATE_KEY_BYTES = 2400;
 const PUBLIC_KEY_BYTES = 1184;
 
 function decodeCanonicalBase64Url(value: string): Buffer {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("The PQC key contains invalid base64url characters.");
   const decoded = Buffer.from(value, "base64url");
-  if (decoded.toString("base64url") !== value) throw new Error("The PQC key is not canonical base64url.");
+  if (decoded.toString("base64url") !== value) {
+    decoded.fill(0);
+    throw new Error("The PQC key is not canonical base64url.");
+  }
   return decoded;
 }
 
@@ -37,11 +42,19 @@ export function validatePqcEncryptionConfig(env: NodeJS.ProcessEnv = process.env
     if (ids.has(id)) throw new Error("DATABASE_PQC_KEM_KEYS contains a duplicate key ID.");
     ids.add(id);
     const privateKey = decodeCanonicalBase64Url(fields[1]!);
-    const publicKey = decodeCanonicalBase64Url(fields[2]!);
-    if (privateKey.length !== PRIVATE_KEY_BYTES || publicKey.length !== PUBLIC_KEY_BYTES) {
-      throw new Error("ML-KEM-768 requires a 2400-byte private key and a 1184-byte public key.");
+    try {
+      const publicKey = decodeCanonicalBase64Url(fields[2]!);
+      try {
+        if (privateKey.length !== PRIVATE_KEY_BYTES || publicKey.length !== PUBLIC_KEY_BYTES) {
+          throw new Error("ML-KEM-768 requires a 2400-byte private key and a 1184-byte public key.");
+        }
+        if (ids.size > 8) throw new Error("At most eight ML-KEM-768 key pairs may be retained for rotation.");
+      } finally {
+        publicKey.fill(0);
+      }
+    } finally {
+      privateKey.fill(0);
     }
-    if (ids.size > 8) throw new Error("At most eight ML-KEM-768 key pairs may be retained for rotation.");
   }
   if (!ids.has(active)) throw new Error("DATABASE_PQC_ACTIVE_KEY_ID must identify a key in DATABASE_PQC_KEM_KEYS.");
   if (env === process.env && getNativeActiveKeyId() !== active) {

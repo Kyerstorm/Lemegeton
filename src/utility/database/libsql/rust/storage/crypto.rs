@@ -5,25 +5,17 @@ use aws_lc_rs::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chacha20poly1305::{
-    aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
+    aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305, Nonce,
 };
 use std::{collections::HashMap, sync::OnceLock};
-use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 #[derive(Clone)]
 pub struct StorageCipher {
     active_key_id: String,
-    keys: HashMap<String, [u8; 32]>,
+    keys: HashMap<String, Zeroizing<[u8; 32]>>,
     pqc: PqcKeyRing,
-}
-
-impl Drop for StorageCipher {
-    fn drop(&mut self) {
-        for key in self.keys.values_mut() {
-            key.zeroize();
-        }
-    }
 }
 
 struct OutputLength(usize);
@@ -36,8 +28,8 @@ impl KeyType for OutputLength {
 
 impl StorageCipher {
     pub fn from_env() -> Result<Self, String> {
-        let raw = std::env::var("DATABASE_ENCRYPTION_KEYS")
-            .map_err(|_| "DATABASE_ENCRYPTION_KEYS is required for legacy envelope recovery and ML-DSA signing.".to_string())?;
+        let raw = Zeroizing::new(std::env::var("DATABASE_ENCRYPTION_KEYS")
+            .map_err(|_| "DATABASE_ENCRYPTION_KEYS is required for legacy envelope recovery and ML-DSA signing.".to_string())?);
         let active = std::env::var("DATABASE_ENCRYPTION_ACTIVE_KEY_ID")
             .map_err(|_| "DATABASE_ENCRYPTION_ACTIVE_KEY_ID is required.".to_string())?;
         let mut keys = HashMap::new();
@@ -47,7 +39,7 @@ impl StorageCipher {
             if !valid_key_id(id) || encoded.len() != 64 || !encoded.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return Err("DATABASE_ENCRYPTION_KEYS must use key IDs and 64-character hexadecimal keys.".to_string());
             }
-            let mut key = [0_u8; 32];
+            let mut key = Zeroizing::new([0_u8; 32]);
             for (index, byte) in key.iter_mut().enumerate() {
                 *byte = u8::from_str_radix(&encoded[index * 2..index * 2 + 2], 16)
                     .map_err(|_| "DATABASE_ENCRYPTION_KEYS contains a non-hexadecimal key.".to_string())?;
@@ -62,7 +54,7 @@ impl StorageCipher {
 
     pub fn from_single_key(key_id: &str, key: [u8; 32]) -> Result<Self, String> {
         let mut keys = HashMap::new();
-        keys.insert(key_id.to_string(), key);
+        keys.insert(key_id.to_string(), Zeroizing::new(key));
         static TEST_PQC_KEY_RING: OnceLock<PqcKeyRing> = OnceLock::new();
         let pqc = TEST_PQC_KEY_RING.get_or_init(|| {
             PqcKeyRing::from_generated_key("test-only")
@@ -73,7 +65,7 @@ impl StorageCipher {
 
     fn new(
         active_key_id: String,
-        keys: HashMap<String, [u8; 32]>,
+        keys: HashMap<String, Zeroizing<[u8; 32]>>,
         pqc: PqcKeyRing,
     ) -> Result<Self, String> {
         if !valid_key_id(&active_key_id) || !keys.contains_key(&active_key_id) {
@@ -117,7 +109,7 @@ impl StorageCipher {
         }
         let key = self.keys.get(key_id)
             .ok_or_else(|| format!("Legacy database encryption key '{key_id}' is unavailable; restore it before migration."))?;
-        let cipher = ChaCha20Poly1305::new_from_slice(key)
+        let cipher = ChaCha20Poly1305::new_from_slice(&key[..])
             .map_err(|_| "The legacy database encryption key is invalid.".to_string())?;
         let plaintext = cipher.decrypt(
             Nonce::from_slice(&nonce),
@@ -135,10 +127,9 @@ impl StorageCipher {
         validate_signature_input(context, message)?;
         let key = self.keys.get(&self.active_key_id)
             .ok_or_else(|| "The active ML-DSA seed key is unavailable.".to_string())?;
-        let mut seed = derive_mldsa_seed(key, &self.active_key_id)?;
-        let key_pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed)
+        let seed = derive_mldsa_seed(&**key, &self.active_key_id)?;
+        let key_pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &*seed)
             .map_err(|_| "The ML-DSA-65 signing key could not be derived.".to_string())?;
-        seed.zeroize();
         let canonical = signature_message(context, message)?;
         let mut signature = vec![0_u8; ML_DSA_65_SIGNING.signature_len()];
         let length = key_pair.sign(&canonical, &mut signature)
@@ -161,10 +152,9 @@ impl StorageCipher {
         }
         let key = self.keys.get(key_id)
             .ok_or_else(|| format!("ML-DSA signing key '{key_id}' is unavailable."))?;
-        let mut seed = derive_mldsa_seed(key, key_id)?;
-        let key_pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed)
+        let seed = derive_mldsa_seed(&**key, key_id)?;
+        let key_pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &*seed)
             .map_err(|_| "The ML-DSA-65 verification key could not be derived.".to_string())?;
-        seed.zeroize();
         let canonical = signature_message(context, message)?;
         let verifier = UnparsedPublicKey::new(&ML_DSA_65, key_pair.public_key().as_ref());
         verifier.verify(&canonical, &signature)
@@ -174,10 +164,9 @@ impl StorageCipher {
     pub fn signing_public_key(&self, key_id: &str) -> Result<String, String> {
         let key = self.keys.get(key_id)
             .ok_or_else(|| format!("ML-DSA signing key '{key_id}' is unavailable."))?;
-        let mut seed = derive_mldsa_seed(key, key_id)?;
-        let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed)
+        let seed = derive_mldsa_seed(&**key, key_id)?;
+        let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &*seed)
             .map_err(|_| "The ML-DSA-65 public key could not be derived.".to_string())?;
-        seed.zeroize();
         Ok(URL_SAFE_NO_PAD.encode(pair.public_key().as_ref()))
     }
 
@@ -208,16 +197,17 @@ fn validate_signature_input(context: &str, message: &[u8]) -> Result<(), String>
     Ok(())
 }
 
-fn derive_mldsa_seed(key: &[u8; 32], key_id: &str) -> Result<[u8; 32], String> {
+fn derive_mldsa_seed(key: &[u8; 32], key_id: &str) -> Result<Zeroizing<[u8; 32]>, String> {
     let salt = Salt::new(hkdf::HKDF_SHA512, b"Lemegeton.ML-DSA-65.seed.v1");
     let prk = salt.extract(key);
     let mut info = b"Lemegeton.ML-DSA-65.keygen.v1\0".to_vec();
     info.extend_from_slice(&(key_id.len() as u16).to_be_bytes());
     info.extend_from_slice(key_id.as_bytes());
-    let okm = prk.expand(&[&info], OutputLength(32))
+    let info_parts: [&[u8]; 1] = [info.as_slice()];
+    let okm = prk.expand(&info_parts, OutputLength(32))
         .map_err(|_| "HKDF-SHA-512 could not derive the ML-DSA-65 seed.".to_string())?;
-    let mut seed = [0_u8; 32];
-    okm.fill(&mut seed)
+    let mut seed = Zeroizing::new([0_u8; 32]);
+    okm.fill(&mut *seed)
         .map_err(|_| "HKDF-SHA-512 could not derive the ML-DSA-65 seed.".to_string())?;
     Ok(seed)
 }

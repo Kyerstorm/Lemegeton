@@ -1,5 +1,4 @@
 import {
-  MessageFlags,
   ChannelType,
   PermissionFlagsBits,
   type Client,
@@ -10,12 +9,13 @@ import {
   deleteArchiveAsset,
   downloadArchiveUpload,
   archiveUploadChannelIsPrivate,
-  resolveLegacyArchiveAttachmentUrl,
+  archiveUploadAllowed,
+  getArchiveUploadMaxBytes,
+  storeArchiveUpload,
 } from "../media/media-storage.js";
-import { archiveUploadAllowed, getArchiveUploadMaxBytes, storeArchiveUpload } from "../media/media-storage.js";
 import { cleanText, isValidHttpsUrl, normalizeTags } from "../security/security.js";
 import { isFeatureEnabled } from "../runtime/settings.js";
-import { GLOBAL_MODERATOR_IDS, isGlobalArchiveModerator } from "./archive-access.js";
+import { isGlobalArchiveModerator } from "./archive-access.js";
 import { emoji } from "../emoji.js";
 export { isGlobalArchiveModerator } from "./archive-access.js";
 

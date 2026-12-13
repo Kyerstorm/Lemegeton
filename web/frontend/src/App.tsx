@@ -50,7 +50,6 @@ import { ReceiptThankYou } from "./Components/Feedback/ReceiptThankYou";
 import { PAGES, type Page } from "./Components/Layout/navigation";
 import { number } from "./Components/Features/Overview/format";
 import { Icon, type IconName } from "./Components/Icons";
-import { Button, Empty, Card, SectionHeading, StatusPill } from "./Components/UI";
 import { DashboardSkeleton } from "./Components/Feedback/LoadingState";
 import { OverviewPage } from "./Components/Features/Overview/OverviewPage";
 import { KnowledgeAtlasPage } from "./Components/Features/KnowledgeAtlas/KnowledgeAtlasPage";
@@ -1052,7 +1051,6 @@ export default function App() {
   const percent = commands.length ? Math.round(enabled * 100 / commands.length) : 0;
   const runtimeStatus = system.status === "unknown" ? "UNKNOWN" : String(system.status || (bot.ready ? "online" : "connecting")).toUpperCase();
   const runtimeOnline = Boolean(bot.ready) && system.status !== "unknown";
-  const lastKnown = system.last_known || null;
   const atlasRootId = atlasResult?.graph?.rootId ?? "root";
   const atlasGraphNodes: AtlasGraphNode[] = atlasResult
     ? atlasResult.graph?.nodes ?? [

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { emoji } from "../emoji.js";
 import {
   ChannelType,
   EmbedBuilder,

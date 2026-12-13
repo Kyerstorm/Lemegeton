@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import type { Client } from "discord.js";
 import type { BotConfig } from "../runtime/config.js";

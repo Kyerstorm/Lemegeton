@@ -4,6 +4,12 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use crate::state::{authorized_guild, bridge_json, write_session, protected_command, ApiError, ApiResult, AppState};
 
+const MAX_COMMAND_BATCH_SIZE: usize = 32;
+
+fn valid_command_update_count(count: usize) -> bool {
+    count <= MAX_COMMAND_BATCH_SIZE
+}
+
 pub async fn command_access(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/command-access"), None).await?))
@@ -57,7 +63,7 @@ pub async fn save_commands(
 ) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
-    if !protected_revision(&body.expected_revision) || body.updates.len() > 7 {
+    if !protected_revision(&body.expected_revision) || !valid_command_update_count(body.updates.len()) {
         return Err(ApiError::bad_request("The command revision or update list is invalid."));
     }
     let live = bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/commands"), None).await?;
@@ -170,7 +176,14 @@ pub async fn database(State(state): State<AppState>, headers: HeaderMap, Path(gu
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_audit_cursor, valid_audit_limit};
+    use super::{valid_audit_cursor, valid_audit_limit, valid_command_update_count};
+
+    #[test]
+    fn command_batch_accepts_the_expanded_feature_registry() {
+        assert!(valid_command_update_count(17));
+        assert!(valid_command_update_count(32));
+        assert!(!valid_command_update_count(33));
+    }
 
     #[test]
     fn audit_page_size_is_bounded() {

@@ -1,7 +1,7 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
 import { cleanText } from "../security/security.js";
 import { isGlobalArchiveModerator } from "./archive-access.js";
-import { canChangeArchiveVisibility, getArchiveEntry, parseTags, type ArchiveEntry, type ArchiveVisibility } from "./archive.js";
+import { canChangeArchiveVisibility, parseTags, type ArchiveEntry, type ArchiveVisibility } from "./archive.js";
 
 export function canCollectionShowEntry(
   collectionVisibility: ArchiveVisibility,

@@ -43,6 +43,8 @@ import {getReleaseDigestEntityEvents,previousReleaseDigestEventWindow} from "./h
 import {startMusicScheduler,stopMusicScheduler} from "./helpers/integration/music.js";
 import {startTimeCapsuleWorker,stopTimeCapsuleWorker} from "./helpers/community/time-capsules.js";
 import {startCouncilVotingWorker,stopCouncilVotingWorker} from "./helpers/community/council.js";
+import {startExpeditionWorker,stopExpeditionWorker} from "./helpers/community/expedition-announcements.js";
+import {updateCouncilAnnouncement} from "./src/commands/council.js";
 import {startGitHubTracker,stopGitHubTracker} from "./helpers/runtime/github-tracker.js";
 import {closeRocksDb} from "./src/utility/database/rocksdb/rocksdb.js";
 import {configureMediaStorage,processArchiveAssetCleanup} from "./helpers/media/media-storage.js";
@@ -183,6 +185,12 @@ function componentOpensModal(interaction:Interaction):boolean{
   case "council":
    return ["settings","create","rank","eligibility","amend","discussion","evidence","accept-amendment",
     "reject-amendment","merge","start-voting","close-voting","cancel","reopen","verify"].includes(action??"");
+  case "capsule":
+   return ["create","contribute","edit","move","withdraw","mark-delivered","retry"].includes(action??"");
+  case "expedition":
+   return ["create","dispute","add-stage","answer","invite","reorder","stage-edit","stage-correction","dispute-review"].includes(action??"");
+  case "casebook":
+   return ["create","theory","report","team-create","manage","evidence-edit","report-review"].includes(action??"");
   default:return false;
  }
 }
@@ -203,7 +211,9 @@ function interactionLoadingActivity(interaction:Interaction):string{
   play:"Loading game session data…",
   profile:"Fetching server profile data…",
   "custom-role":"Checking role permissions…",
+  capsule:"Loading time capsules…",
   council:"Loading Council proposals…",
+  expedition:"Loading server expeditions…",
   settings:"Fetching server settings…",
   music:"Fetching artist and release data…",
   help:"Preparing the command guide…",
@@ -269,7 +279,9 @@ function interactionLoadingActivity(interaction:Interaction):string{
    archive:"Saving your Archive contribution…",
    community:"Saving community changes…",
    "custom-role":"Updating your role settings…",
+   capsule:"Saving time capsule changes…",
    council:"Saving Council changes…",
+   expedition:"Saving expedition changes…",
    discover:"Searching media providers…",
    music:"Adding the artist tracker…",
    play:"Saving game content…",
@@ -294,6 +306,10 @@ function interactionLoadingActivity(interaction:Interaction):string{
   if(prefix==="moderators")return "Fetching moderator access…";
   if(prefix==="council")return action==="vote"?"Recording your ballot…"
    :action==="browse"||action==="view"?"Fetching Council proposals…":"Updating Council records…";
+  if(prefix==="capsule")return ["browse","view","list","contributions"].includes(action??"")
+   ?"Fetching time capsule details…":"Updating time capsule records…";
+  if(prefix==="expedition")return ["browse","invites","invitation-open","list","view"].includes(action??"")
+   ?"Fetching expedition details…":action==="answer-choice"?"Checking your expedition route…":"Updating expedition progress…";
   if(prefix==="admin-login")return "Refreshing dashboard access…";
   return "Processing your request…";
  }
@@ -854,6 +870,7 @@ async function shutdown(signal:NodeJS.Signals):Promise<void>{
  await stopMusicScheduler();
  await stopTimeCapsuleWorker();
  await stopCouncilVotingWorker();
+ await stopExpeditionWorker();
  await stopGitHubTracker();
  await stopBotasaurusWorker().catch(error=>logger.warn("Local Botasaurus worker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
  await stopFirecrawlWorker().catch(error=>logger.warn("Local Firecrawl worker shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
@@ -870,7 +887,7 @@ async function start():Promise<void>{
  await initDatabase(config.database);await openCache({redisUrl:config.cacheRedisUrl,l3Path:config.cacheL3Path,l1MaxBytes:config.cacheL1MaxBytes,l3MaxEntries:config.cacheL3MaxEntries,l3MaxBytes:config.cacheL3MaxBytes,maxEntryBytes:config.cacheMaxEntryBytes,defaultTtlSeconds:config.cacheDefaultTtlSeconds,redisConnectTimeoutMs:config.cacheRedisConnectTimeoutMs});
  databaseBackupScheduler ??= startDatabaseBackupScheduler(config);
  databaseBackupScheduler.start();
- await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker();
+ await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker(async(guildId,proposalId)=>{await updateCouncilAnnouncement(client,guildId,proposalId);});startExpeditionWorker(client);
  dailyWorkerTimer=setInterval(()=>scheduleDailyDrops(),30_000);dailyWorkerTimer.unref();
  scheduleDailyDrops();
 }

@@ -2,10 +2,26 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "disc
 import { emoji, providerEmoji } from "../emoji.js";
 import { EMBED_COLOURS } from "../embeds/core.js";
 import { albumReviewPage, type AlbumReviewsResult } from "../integration/album-reviews.js";
+import type { AlbumPlatformLink } from "../integration/album-links.js";
 
 function display(value: string, maximum = 220): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/([*_~|])/g, "\\$1").slice(0, maximum);
+    .replace(/([\\*_~|])/g, "\\$1").slice(0, maximum);
+}
+
+export function albumLinkRows(links: readonly AlbumPlatformLink[]): ActionRowBuilder<ButtonBuilder>[] {
+  const buttons = links.slice(0, 15).map(link => new ButtonBuilder()
+    .setLabel(display(link.platform, 80))
+    .setStyle(ButtonStyle.Link)
+    .setURL(link.url)
+    .setEmoji(providerEmoji(link.platform)));
+  const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+
+  for (let index = 0; index < buttons.length; index += 5) {
+    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons.slice(index, index + 5)));
+  }
+
+  return rows;
 }
 
 export function albumRatingsPayload(

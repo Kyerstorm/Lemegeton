@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder,
-  SlashCommandBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, TextInputBuilder, TextInputStyle,
-  PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, PermissionFlagsBits,
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
-  type StringSelectMenuInteraction, type RoleSelectMenuInteraction, type ChannelSelectMenuInteraction,
+  type StringSelectMenuInteraction, type RoleSelectMenuInteraction, type ChannelSelectMenuInteraction
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
@@ -23,21 +22,6 @@ import {
   setExchangeRequestExternalSharing,
 } from "../../helpers/community/exchange.js";
 
-function exchangeModal(customId: string, title: string, fields: Array<{
-  id: string; label: string; paragraph?: boolean; required?: boolean; max?: number; placeholder?: string;
-}>): ModalBuilder {
-  const builder = new ModalBuilder().setCustomId(customId).setTitle(title.slice(0, 45));
-  for (const field of fields.slice(0,5)) {
-    builder.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder().setCustomId(field.id).setLabel(field.label.slice(0,45))
-        .setStyle(field.paragraph ? TextInputStyle.Paragraph : TextInputStyle.Short)
-        .setMaxLength(field.max ?? 200)
-        .setRequired(field.required ?? false)
-        .setPlaceholder(field.placeholder ?? "Optional"),
-    ));
-  }
-  return builder;
-}
 
 function isManager(interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction | ChatInputCommandInteraction): boolean {
   return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
@@ -192,7 +176,7 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "That external request report is no longer pending.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(exchangeModal(
+      await interaction.showModal(buildTextInputModal(
         "exchange:external-report-review-submit:" + (action === "external-report-hide" ? "hide" : "dismiss") + ":" + report.id,
         "Review shared request report",
         [{ id: "review_note", label: "Moderator note (optional)", paragraph: true, max: 500 }],
@@ -217,7 +201,7 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "That recommendation report is no longer pending.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(exchangeModal(
+      await interaction.showModal(buildTextInputModal(
         "exchange:report-review-submit:" + (action === "report-remove" ? "remove" : "dismiss") + ":" + report.id,
         "Review recommendation report",
         [{ id: "review_note", label: "Moderator review note (optional)", paragraph: true, max: 500 }],
@@ -225,7 +209,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "create") {
-      await interaction.showModal(exchangeModal("exchange:create-submit", "Create recommendation request", [
+      await interaction.showModal(buildTextInputModal("exchange:create-submit", "Create recommendation request", [
         { id: "title", label: "Short request title", required: true, max: 180 },
         { id: "description", label: "What are you looking for?", required: true, paragraph: true, max: 1_000 },
         { id: "category", label: "Categories (comma-separated, max five)", max: 300 },
@@ -248,7 +232,7 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "That shared request is no longer available in this server.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(exchangeModal(
+      await interaction.showModal(buildTextInputModal(
         "exchange:external-report-submit:" + requestId,
         "Report shared request",
         [{ id: "reason", label: "Why should this request be reviewed?", required: true, paragraph: true, max: 500 }],
@@ -368,7 +352,7 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "Only the request owner can configure its closing time.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(exchangeModal("exchange:closing-submit:" + requestId, "Set request closing time", [
+      await interaction.showModal(buildTextInputModal("exchange:closing-submit:" + requestId, "Set request closing time", [
         { id: "closes_at", label: "ISO 8601 with Z or offset; blank removes deadline", max: 40 },
       ]));
       return true;
@@ -378,7 +362,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "candidate") {
-      await interaction.showModal(exchangeModal("exchange:candidate-submit:" + requestId, "Recommend a work", [
+      await interaction.showModal(buildTextInputModal("exchange:candidate-submit:" + requestId, "Recommend a work", [
         { id: "title", label: "Media title", required: true, max: 200 },
         { id: "source", label: "HTTPS source link (manual suggestions remain unverified)", required: true, max: 500 },
         { id: "explanation", label: "Why does it fit the request?", required: true, paragraph: true, max: 500 },
@@ -388,14 +372,14 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "provider-search") {
-      await interaction.showModal(exchangeModal("exchange:provider-search:" + requestId, "Search media providers", [
+      await interaction.showModal(buildTextInputModal("exchange:provider-search:" + requestId, "Search media providers", [
         { id: "query", label: "Title or remembered title fragment", required: true, max: 100 },
         { id: "category", label: "Category: anime, manga, light novel, book or music", max: 30 },
       ]));
       return true;
     }
     if (action === "clarify") {
-      await interaction.showModal(exchangeModal("exchange:clarify-submit:" + requestId, "Ask or provide clarification", [
+      await interaction.showModal(buildTextInputModal("exchange:clarify-submit:" + requestId, "Ask or provide clarification", [
         { id: "message", label: "Clarification or answer", required: true, paragraph: true, max: 800 },
         { id: "candidate_id", label: "Recommendation ID (optional)", max: 20 },
       ]));
@@ -562,7 +546,7 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "This provider search expired or the request is no longer available.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(exchangeModal(
+      await interaction.showModal(buildTextInputModal(
         "exchange:provider-explain:" + token + ":" + index,
         "Explain provider recommendation",
         [
@@ -577,6 +561,10 @@ export class ExchangeCommand implements FeatureCommand {
     if (interaction.customId.startsWith("exchange:recommendation-list:")) {
       const requestId = interaction.customId.slice("exchange:recommendation-list:".length);
       const candidateId = interaction.values[0];
+      if (!candidateId) {
+        await interaction.reply({ content: "Choose a recommendation first.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
       const item = await getExchangeRequest(interaction.guildId, requestId, interaction.user.id, exchangeRoleIds(interaction));
       const candidate = item?.candidates.find(entry => entry.id === candidateId);
       if (!item || !candidate) {
@@ -631,7 +619,7 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "That recommendation is no longer available.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(exchangeModal(
+      await interaction.showModal(buildTextInputModal(
         "exchange:report-submit:" + requestId + ":" + candidateId,
         "Report recommendation",
         [{ id: "reason", label: "Why should moderators review this?", required: true, paragraph: true, max: 500 }],
@@ -768,7 +756,7 @@ export class ExchangeCommand implements FeatureCommand {
           title: interaction.fields.getTextInputValue("title"),
           description: interaction.fields.getTextInputValue("description"),
           mediaCategory: interaction.fields.getTextInputValue("category"),
-          preferences: interaction.fields.getTextInputValue("preferences").split(/\bAvoid:/i)[0]?.trim(),
+          preferences: interaction.fields.getTextInputValue("preferences").split(/\bAvoid:/i)[0]?.trim() ?? "",
           exclusions: interaction.fields.getTextInputValue("preferences").match(/\bAvoid:(.*)$/is)?.[1]?.trim(),
           ...details,
           visibility,
@@ -782,7 +770,7 @@ export class ExchangeCommand implements FeatureCommand {
         });
         await interaction.reply({
           content: "Recommendation request **#" + requestId + "** is now open. Visibility: "
-            + (visibility === "restricted" ? "owner only" : "this server")
+            + "this server"
             + (similar.length ? "\n\n**Similar requests:** " + similar.map(item => "#" + item.id + " · " + item.title).join(" | ") : ""),
           components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId("exchange:view:" + requestId).setLabel("Open request").setStyle(ButtonStyle.Primary),

@@ -8,7 +8,6 @@ import {
   type SoundPlayback,
 } from "./engine";
 import {
-  defaultConfig,
   mergeConfig,
   resolveRole,
   type SensoryUIConfig,

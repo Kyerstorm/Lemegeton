@@ -25,9 +25,10 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `bot.ts` | Discord client, lifecycle, workers, and bridge startup |
 | `src/utility/database/libsql/` | Shared libSQL schema, queries, transactions, Rust native binding, and PQC engine |
 | `src/utility/database/rocksdb/` | RocksDB wrapper, native binding configuration, and C++ addon |
-| `src/utility/database/build-native.mjs` | Builds both native storage addons |
+| `src/utility/database/Redis/` | Optional Moka in-process cache, Redis tier, redb disk tier, and N-API bridge |
+| `src/utility/database/build-native.mjs` | Builds the libSQL and cache Rust N-API modules and the RocksDB C++ addon |
 | `src/registry.ts` | Command registration |
-| `src/commands/` | Discover, Archive, Community, Play, Profile, Custom Roles, Settings, and Music |
+| `src/commands/` | 17 guild-configurable feature commands plus protected `/settings` setup |
 | `src/standalone/` | Help, privacy, feedback, and restricted operator commands |
 | `src/utility/` | Link conversion, invite, timestamps, and planned-feature utility |
 | `src/integrations/` | Message-driven AniList and social embeds |

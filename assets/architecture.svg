@@ -1,50 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1510" viewBox="0 0 2200 1510" role="img" aria-labelledby="architecture-title architecture-description" color-interpolation="sRGB" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <title id="architecture-title">Lemegeton v3 system architecture</title>
-  <desc id="architecture-description">Current v3 architecture: Discord enters the TypeScript bot, command modules call shared helpers, provider adapters and the shared libSQL and private RocksDB stores. An optional Next.js and Rust dashboard uses a private bridge to the same bot and database.</desc>
+  <desc id="architecture-description">Discord interactions pass through the TypeScript bot and registered commands into guild-aware domain services. Services use provider adapters, a disposable Moka, Redis and redb cache, shared libSQL records, private RocksDB objects and lifecycle-managed workers. The optional Rust and Next.js dashboard shares libSQL and the Redis cache through server-controlled boundaries.</desc>
   <defs>
     <style>
-      .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#777;stroke-width:1.5}.inner{fill:#101010;stroke:#555;stroke-width:1.2}
-      .line{fill:none;stroke:#eee;stroke-width:2;marker-end:url(#architecture-arrow)}.dash{fill:none;stroke:#aaa;stroke-width:2;stroke-dasharray:8 8;marker-end:url(#architecture-arrow)}
-      .rule{stroke:#444;stroke-width:1}.eyebrow{fill:#a5a5a5;font:600 15px Inter,Arial,sans-serif;letter-spacing:3px}
-      .title{fill:#fff;font:600 43px Inter,Arial,sans-serif;letter-spacing:5px}.heading{fill:#f5f5f5;font:600 25px Inter,Arial,sans-serif}
-      .sub{fill:#eee;font:600 17px Inter,Arial,sans-serif;letter-spacing:1px}.body{fill:#c7c7c7;font:17px Inter,Arial,sans-serif}
-      .mono{fill:#fff;font:600 16px 'SFMono-Regular',Consolas,monospace}.small{fill:#999;font:14px Inter,Arial,sans-serif}
-      .tag{fill:#141414;stroke:#777;stroke-width:1}.tagtext{fill:#ddd;font:14px Inter,Arial,sans-serif}
-      .pulse{fill:#fff;opacity:.75;animation:pulse 2.8s ease-in-out infinite}@keyframes pulse{50%{opacity:.2}}
-      @media(prefers-reduced-motion:reduce){.pulse{animation:none}}
-    
-      /* Editorial diagram system: quiet surfaces, hairline structure, clear labels. */
-      text { font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-kerning: normal; }
+      text { font-family: system-ui, "Segoe UI", Arial, sans-serif; font-kerning: normal; }
       .bg { fill: #050505; }
       .panel { fill: #0b0b0b; stroke: #494949; stroke-width: 1.15; }
       .inner { fill: #101010; stroke: #363636; stroke-width: 0.9; }
       .rule { stroke: #343434; stroke-width: 0.8; }
       .line { fill: none; stroke: #d3d3d3; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-      .dash, .link, .connector { fill: none; stroke: #858585; stroke-width: 1.2; stroke-dasharray: 4 4; stroke-linecap: round; stroke-linejoin: round; }
-      .eyebrow { fill: #969696; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 13px; font-weight: 500; letter-spacing: 2px; }
-      .title { fill: #f3f3f3; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 42px; font-weight: 500; letter-spacing: -1.3px; }
-      .heading { fill: #ededed; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 23px; font-weight: 600; letter-spacing: -0.2px; }
-      .sub { fill: #dedede; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 16px; font-weight: 500; letter-spacing: 0; }
-      .body { fill: #bdbdbd; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 15px; font-weight: 400; }
-      .small { fill: #909090; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-size: 13px; font-weight: 400; }
-      .tiny { fill: #7d7d7d; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 11px; font-weight: 400; letter-spacing: 1px; }
-      .mono, .path, .index, .count, .value { fill: #e7e7e7; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
+      .dash { fill: none; stroke: #858585; stroke-width: 1.2; stroke-dasharray: 4 4; stroke-linecap: round; stroke-linejoin: round; }
+      .eyebrow { fill: #969696; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 13px; font-weight: 500; letter-spacing: 2px; }
+      .title { fill: #f3f3f3; font-family: Georgia, "Times New Roman", serif; font-size: 42px; font-weight: 400; letter-spacing: -0.7px; }
+      .heading { fill: #ededed; font-size: 23px; font-weight: 600; letter-spacing: -0.2px; }
+      .sub { fill: #dedede; font-size: 16px; font-weight: 500; }
+      .body { fill: #bdbdbd; font-size: 15px; font-weight: 400; }
+      .small { fill: #909090; font-size: 13px; font-weight: 400; }
+      .mono, .path, .index, .count, .value { fill: #e7e7e7; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
       .mono, .path { font-size: 14px; }
       .index { fill: #858585; font-size: 13px; }
       .count, .value { fill: #f0f0f0; font-size: 15px; }
-      .name, .label, .sample, .roottext { fill: #e7e7e7; font-family: "Geist", "DejaVu Sans", Arial, sans-serif; font-weight: 500; }
+      .name, .label, .sample, .roottext { fill: #e7e7e7; font-weight: 500; }
       .label { font-size: 16px; }
       .name { font-size: 14px; }
       .sample { font-size: 36px; font-weight: 600; }
       .tag, .pill, .pill-muted, .pillmuted { fill: #111111; stroke: #414141; stroke-width: 0.8; }
-      .tagtext, .pilltext { fill: #cbcbcb; font-family: "Geist Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.3px; }
+      .tagtext, .pilltext { fill: #cbcbcb; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.3px; }
       .root { fill: #141414; stroke: #757575; stroke-width: 1.15; }
       .roottext { font-size: 20px; letter-spacing: 1px; }
       .swatchline { stroke: #505050; stroke-width: 0.8; }
-      .pulse { animation: none; opacity: 0.55; }
       marker path, marker polygon { fill: #c8c8c8; stroke: none; }
-
     </style>
     <marker id="architecture-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#eee"/></marker>
   </defs>
@@ -55,7 +41,7 @@
   <path class="rule" d="M76 151H2124"/>
 
   <text x="76" y="203" class="eyebrow">01 — DISCORD EXECUTION</text>
-  <rect class="panel" x="76" y="226" width="390" height="300" rx="12"/>
+  <rect class="panel" x="76" y="226" width="390" height="300" rx="6"/>
   <text x="108" y="271" class="heading">Discord</text>
   <path class="rule" d="M108 290H434"/>
   <text x="108" y="331" class="sub">Guild surface</text>
@@ -80,12 +66,14 @@
   <rect class="panel" x="1039" y="226" width="490" height="300" rx="12"/>
   <text x="1071" y="271" class="heading">Command surface</text>
   <path class="rule" d="M1071 290H1497"/>
-  <text x="1071" y="331" class="mono">/discover · /archive · /community</text>
-  <text x="1071" y="365" class="mono">/play · /profile · /custom-role</text>
-  <text x="1071" y="399" class="mono">/settings · /language · /music</text>
-  <path class="rule" d="M1071 420H1497"/>
-  <text x="1071" y="455" class="body">Standalone: /help · /privacy · /feedback</text>
-  <text x="1071" y="490" class="small">Utilities and message-based integrations stay separate.</text>
+  <text x="1071" y="325" class="mono">/discover · /archive · /community · /play</text>
+  <text x="1071" y="355" class="mono">/profile · /custom-role · /music · /timeline</text>
+  <text x="1071" y="385" class="mono">/industry · /identify · /exchange · /relay</text>
+  <text x="1071" y="415" class="mono">/workshop · /capsule · /council</text>
+  <text x="1071" y="445" class="mono">/expedition · /casebook · /settings</text>
+  <path class="rule" d="M1071 465H1497"/>
+  <text x="1071" y="493" class="body">Standalone: /help · /privacy · /feedback</text>
+  <text x="1071" y="514" class="small">Protected /settings · utilities and message integrations stay separate.</text>
 
   <path class="line" d="M1529 376H1583"/>
   <rect class="panel" x="1583" y="226" width="541" height="300" rx="12"/>
@@ -102,50 +90,59 @@
   <text x="1615" y="505" class="small">Implemented as shared services under helpers/.</text>
 
   <text x="76" y="584" class="eyebrow">02 — PROVIDERS AND PERSISTENCE</text>
-  <rect class="panel" x="76" y="608" width="600" height="280" rx="12"/>
+  <rect class="panel" x="76" y="608" width="400" height="280" rx="8"/>
   <text x="108" y="653" class="heading">Provider adapters</text>
-  <path class="rule" d="M108 674H644"/>
+  <path class="rule" d="M108 674H444"/>
   <text x="108" y="715" class="sub">MEDIA METADATA</text>
-  <text x="108" y="751" class="body">AniList · Kitsu · MangaDex · TMDB · IGDB</text>
-  <text x="108" y="783" class="body">Steam · Google Books · Open Library · Crossref</text>
-  <text x="108" y="815" class="body">Royal Road and supported webnovel sources</text>
-  <path class="rule" d="M108 837H644"/>
-  <text x="108" y="865" class="small">Music, translation and other optional providers vary by setup.</text>
+  <text x="108" y="751" class="body">AniList · Kitsu · MangaDex</text>
+  <text x="108" y="783" class="body">TMDB · IGDB · Steam</text>
+  <text x="108" y="815" class="body">Google Books · Open Library · Crossref</text>
+  <text x="108" y="847" class="body">Royal Road · approved webnovel sources</text>
+  <text x="108" y="873" class="small">Other providers depend on deployment setup.</text>
 
-  <rect class="panel" x="724" y="608" width="650" height="280" rx="12"/>
-  <text x="756" y="653" class="heading">Shared libSQL database</text>
-  <path class="rule" d="M756 674H1342"/>
-  <text x="756" y="715" class="mono">src/utility/database/libsql/</text>
-  <text x="756" y="753" class="body">Guild settings · command access · consent</text>
-  <text x="756" y="785" class="body">Profiles · archives · community records · sessions</text>
-  <text x="756" y="817" class="body">OAuth state · rate limits · audit and metadata</text>
-  <path class="rule" d="M756 837H1342"/>
-  <text x="756" y="865" class="small">One authoritative database shared by the bot and dashboard.</text>
+  <rect class="panel" x="508" y="608" width="320" height="280" rx="8"/>
+  <text x="540" y="653" class="heading">Cache tiers</text>
+  <path class="rule" d="M540 674H796"/>
+  <text x="540" y="715" class="mono">database/Redis/</text>
+  <text x="540" y="751" class="body">L1 · Moka memory</text>
+  <text x="540" y="783" class="body">L2 · Redis RESP3</text>
+  <text x="540" y="815" class="body">L3 · redb disk</text>
+  <text x="540" y="847" class="body">Shared Redis · optional</text>
+  <text x="540" y="873" class="small">TTL · namespaces · rate limits</text>
 
-  <rect class="panel" x="1422" y="608" width="350" height="280" rx="12"/>
-  <text x="1454" y="653" class="heading">Private RocksDB</text>
-  <path class="rule" d="M1454 674H1740"/>
-  <text x="1454" y="715" class="mono">rocksdb/</text>
-  <text x="1454" y="753" class="body">Media objects</text>
-  <text x="1454" y="785" class="body">Custom Role images</text>
-  <text x="1454" y="817" class="body">Private binary data</text>
-  <text x="1454" y="865" class="small">Metadata and ownership remain in libSQL.</text>
+  <rect class="panel" x="860" y="608" width="480" height="280" rx="8"/>
+  <text x="892" y="653" class="heading">Shared libSQL database</text>
+  <path class="rule" d="M892 674H1308"/>
+  <text x="892" y="715" class="mono">src/utility/database/libsql/</text>
+  <text x="892" y="753" class="body">Guild settings · access · consent</text>
+  <text x="892" y="785" class="body">Profiles · archives · community records</text>
+  <text x="892" y="817" class="body">OAuth · rate limits · audit · metadata</text>
+  <path class="rule" d="M892 837H1308"/>
+  <text x="892" y="865" class="small">One authoritative database shared by bot and dashboard.</text>
 
-  <rect class="panel" x="1820" y="608" width="304" height="280" rx="12"/>
-  <text x="1852" y="653" class="heading">Workers</text>
-  <path class="rule" d="M1852 674H2092"/>
-  <text x="1852" y="715" class="body">Daily tasks</text>
-  <text x="1852" y="747" class="body">Release checks</text>
-  <text x="1852" y="779" class="body">Scheduled delivery</text>
-  <text x="1852" y="811" class="body">Firecrawl Local scrape engine</text>
-  <text x="1852" y="865" class="small">Optional Firecrawl worker starts on demand.</text>
+  <rect class="panel" x="1372" y="608" width="320" height="280" rx="8"/>
+  <text x="1404" y="653" class="heading">Private RocksDB</text>
+  <path class="rule" d="M1404 674H1660"/>
+  <text x="1404" y="715" class="mono">rocksdb/</text>
+  <text x="1404" y="753" class="body">Private binary objects</text>
+  <text x="1404" y="785" class="body">Media files</text>
+  <text x="1404" y="817" class="body">Custom Role images</text>
+  <text x="1404" y="865" class="small">Ownership and metadata stay in libSQL.</text>
 
-  <path class="dash" d="M1840 526V570H376V608"/>
-  <path class="line" d="M1200 526V608"/>
-  <path class="line" d="M1692 526V608"/>
-  <path class="dash" d="M2018 526V608"/>
-  <circle class="pulse" cx="376" cy="570" r="5"/>
-  <circle class="pulse" cx="1200" cy="570" r="5"/>
+  <rect class="panel" x="1724" y="608" width="400" height="280" rx="8"/>
+  <text x="1756" y="653" class="heading">Workers</text>
+  <path class="rule" d="M1756 674H2092"/>
+  <text x="1756" y="715" class="body">Daily and scheduled tasks</text>
+  <text x="1756" y="747" class="body">Release notifications</text>
+  <text x="1756" y="779" class="body">Media discovery and ingestion</text>
+  <text x="1756" y="811" class="body">Firecrawl scrape worker</text>
+  <text x="1756" y="865" class="small">Workers follow the bot lifecycle.</text>
+
+  <path class="dash" d="M1840 526V570H276V608"/>
+  <path class="dash" d="M668 570V608"/>
+  <path class="line" d="M1100 526V608"/>
+  <path class="line" d="M1532 526V608"/>
+  <path class="dash" d="M1924 526V608"/>
 
   <text x="76" y="949" class="eyebrow">03 — OPTIONAL WEB CONTROL PLANE</text>
   <rect class="panel" x="76" y="972" width="2048" height="252" rx="12"/>

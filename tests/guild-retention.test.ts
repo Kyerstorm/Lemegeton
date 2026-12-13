@@ -49,11 +49,9 @@ test("Manage Server remains a valid fallback when the bot inviter cannot be reso
   );
 });
 
-test("a server stays locked until both data retention and language are configured", () => {
-  assert.equal(isGuildSetupCompleteState(false, false), false);
-  assert.equal(isGuildSetupCompleteState(true, false), false);
-  assert.equal(isGuildSetupCompleteState(false, true), false);
-  assert.equal(isGuildSetupCompleteState(true, true), true);
+test("a server stays locked until its data-retention policy is configured", () => {
+  assert.equal(isGuildSetupCompleteState(false), false);
+  assert.equal(isGuildSetupCompleteState(true), true);
 });
 
 test("guild deletion removes destination-owned Exchange records without deleting source-owned records", async () => {

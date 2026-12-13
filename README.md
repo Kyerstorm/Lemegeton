@@ -97,12 +97,22 @@ Lemegeton's feature commands are grouped by purpose rather than exposing every o
 | Command | What it covers |
 |:--|:--|
 | **/discover** | Search and browse supported media; compare records, find similar works, inspect franchises and explore the Knowledge Atlas. |
-| **/archive** | Access community archives, submit and organise entries, manage collections and support server curation. |
-| **/community** | Daily activities, rankings, sessions, reading/community events, tournaments and community delivery. |
-| **/play** | Start and take part in group quizzes and media games. |
-| **/profile** | View profile information, manage supported provider links and access profile-related privacy controls. |
-| **/custom-role** | Create, customise and manage eligible member roles through the bot's role tools and picker. |
-| **/music** | Discover artists, discographies, releases, charts and setlists; supported deployments can configure music notifications. |
+| **/archive** | Build and curate shared media archives, collections, entries and submissions. |
+| **/community** | Coordinate recurring activities, rankings, sessions, discussions, tournaments and community events. |
+| **/play** | Create and play source-backed quizzes and media games. |
+| **/profile** | View profile information, link supported providers and manage profile-related privacy controls. |
+| **/custom-role** | Create, customise and manage eligible member roles and role-picker settings. |
+| **/music** | Discover artists, discographies, releases, charts and setlists; configure supported music notifications. |
+| **/timeline** | Build source-backed media timelines and inspect release, publication, adaptation and continuity order. |
+| **/industry** | Browse media organisations and industry records with provider identity and source evidence. |
+| **/identify** | Open community media-identification cases, add evidence and candidates, and review solutions. |
+| **/exchange** | Request media recommendations, submit candidate works, discuss matches and manage shortlists. |
+| **/relay** | Create branching collaborative works with invitations, contributions, review and Archive publication. |
+| **/workshop** | Manage collaborative projects, invited roles, reviewed sections, revisions and milestones. |
+| **/capsule** | Create time capsules, collect member contributions and manage scheduled reveals. |
+| **/council** | Run proposals, amendments, discussions and structured server voting. |
+| **/expedition** | Create collaborative expeditions with stages, team participation, answers and review. |
+| **/casebook** | Run fictional investigation cases with evidence, hints, theories and solution review. |
 | **/settings** | Configure server-level options and the required data-retention choice. |
 
 A few commands deliberately remain separate:

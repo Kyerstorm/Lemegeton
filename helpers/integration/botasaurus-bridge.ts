@@ -390,7 +390,7 @@ async function waitForBotasaurusJob(
         5000,
       );
       const job = await readJson(response) as unknown as WorkerJobResponse;
-      if (!response.ok) throw workerError(job as Record<string, unknown>, "The Botasaurus job could not be retrieved.");
+      if (!response.ok) throw workerError({ error: job.error }, "The Botasaurus job could not be retrieved.");
       if (job.status === "succeeded") return validateWorkerResult(job.result, url);
       if (job.status === "failed") {
         if (job.blocked) throw new BotasaurusBlockedError(job.error || "The target site presented an access challenge.");

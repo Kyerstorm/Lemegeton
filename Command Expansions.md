@@ -31,7 +31,7 @@ Relevant current boundaries:
 - `src/utility/database/rocksdb/`: private binary/object storage where an actual attachment must be retained.
 - `web/backend/` and `web/frontend/`: existing optional dashboard boundary. Do not make a dashboard necessary for these Discord commands to work.
 
-The current v3 guidance names seven dashboard-configurable feature commands plus the protected settings command. Adding these ten systems will therefore require a deliberate update to the command registry, command-access metadata and dashboard command inventory when implementation begins. Do not assume that creating a command class automatically makes it deployable or configurable.
+The current v3 runtime has 17 guild-configurable feature commands, including the ten systems listed above, plus the protected `/settings` command. `/help`, `/privacy`, `/feedback` and restricted operator commands remain separate. The registry in `src/registry.ts` supplies the dashboard command inventory; `helpers/runtime/settings.ts` defines the per-guild feature gates. Any future feature must be added to both. A command class alone does not make a command deployable or configurable.
 
 ### Existing command responsibilities to preserve
 
@@ -149,389 +149,17 @@ Resolve media relationships using provider IDs and verified relation edges. Do n
 - No false adaptation or franchise links are generated from title similarity.
 - Provider outages do not prevent cached or independent provider results from displaying.
 
-### Current v3 implementation (2026-11-27)
-
-- `/timeline` is registered and provides category search, paginated selections, sequence controls, provider links and a source-correction modal.
-- Current Timeline search adapters are AniList (anime/manga/light novels), TMDB (film/TV), IGDB (games), Google Books and Open Library (books), and MusicBrainz (artists).
-- Release/publication metadata is normalized without inventing missing month or day precision. The timeline store validates real calendar dates, matching precision and sequence type before persistence, and rejects source URLs containing embedded credentials. Retrieved sequence events are saved through `helpers/media/timeline-store.ts`; correction requests are stored separately and remain reviewable.
-- AniList related-work edges are shown for adaptation, continuity and in-universe views. **The in-universe view is still not a true event-by-event fictional-world chronology**: provider relationship edges do not establish an in-world date and are never presented as canon chronology.
-- Timeline's Franchise Wiki search combines individually enabled MediaWiki sources, operator-allowlisted chronology references and Wikidata entity search. In Continuity mode, Wikidata P155/P156/P179 edges appear as undated relative work-order records, with a source link and an explicit warning that they do not establish an in-world date.
-- Guild members can submit date corrections with HTTPS evidence. Manage Server moderators can inspect a guild-scoped review queue, approve/reject pending suggestions and see approved annotations on the relevant provider record. Approval does not overwrite the provider's original date.
-- Cached provider-event fallback is used when live providers return no events or fail, and the embed labels cached data.
-
-Remaining gaps: verified event-by-event fictional-world dates and relative scene/event records; source-specific MediaWiki/Cargo adapters for dated episode/chapter/game events; automated cross-provider franchise/continuity identity resolution; automatic conflict detection between provider dates; and broader source-attributed event coverage. The current correction queue is manual moderation, not an automatic conflict detector.
-
----
-
-## 2. `/industry` — Media Industry Directory
-
-**Purpose:** an interconnected directory of the organizations that create, publish, distribute and release media. It focuses on companies and their documented relationships, not individual creator biographies and not a generic web search.
-
-A member should be able to open a studio or publisher, understand what it does, inspect its known works, and follow verified relationships to parent companies, subsidiaries, networks, labels or partner organizations.
-
-### Organization categories
-
-- Animation studios and production committees where provider data supports them.
-- Game developers and game publishers.
-- Film and television production companies.
-- Television networks and distributors.
-- Book, manga and light-novel publishers.
-- Music labels and release organizations.
-- Media distributors and documented parent organizations.
-
-Do not create a category when providers do not supply meaningful records for it. It is better to return a smaller verified directory than a large collection of unsupported guesses.
-
-### Main experience
-
-The command opens a searchable Industry home panel:
-
-1. Search for an organization or select a category.
-2. Resolve possible matches and show country, aliases, official website and provider identifiers.
-3. Open an organization profile.
-4. Browse its works, roles and related organizations.
-5. Open a work to continue into Discover or Timeline.
-6. Inspect source records and the confidence/provenance of each relationship.
-
-Organization profiles should include, when available:
-
-- Canonical name and known aliases.
-- Organization type and country.
-- Founded/active dates, with date precision.
-- Official website and provider profile links.
-- Parent/subsidiary or successor relationships where explicitly supported.
-- Works grouped by media category and relationship type.
-- Recent and historical works.
-- Source records, last retrieval time and known data gaps.
-
-### Provider strategy
-
-| Source | Useful records | Notes |
-|:--|:--|:--|
-| IGDB | Game companies, developer/publisher roles, developed/published games, parent company, company status and change IDs | Strong starting point because the v3 project already has IGDB integration. Preserve company IDs and distinguish developer from publisher. |
-| TMDB | Film/TV production companies and television networks, with company-linked title catalogues | Reuse the current TMDB client. Follow its attribution requirements. |
-| AniList | Animation studios and anime associated with each studio | Reuse AniList studio queries; do not infer ownership of a production from a studio credit. |
-| MusicBrainz | Record labels and release relationships | Reuse the existing MusicBrainz client and global throttle. A label credit is not automatically proof of corporate ownership. |
-| Wikidata | Parent organizations, mergers, historical names and cross-domain references | Enrichment and discovery only. Require a traceable source and review questionable relationships. |
-| Google Books | Publisher names on book editions | Useful for edition metadata, but publisher-name strings need identity resolution before becoming company records. |
-
-An organization may have multiple provider identities. Preserve each identity separately and link them only after a strong match based on official links, known identifiers or reviewed evidence. Do not merge two companies because their names are similar.
-
-### Relationship model
-
-Support explicit, typed relationships rather than a free-form graph:
-
-- Parent company / subsidiary.
-- Developer / publisher.
-- Production company / production credit.
-- Network / television title.
-- Record label / release.
-- Publisher / edition.
-- Successor or renamed organization, when documented.
-
-Every edge needs a source and relationship type. Avoid implying that an organization owns, controls or employs another organization unless the source explicitly states that relationship.
-
-### Guild features
-
-The provider directory is global and read-only. Guilds may create private curated lists, request an organization correction, or nominate an organization for moderator review. These guild-created records must remain guild-scoped and must not alter provider-owned facts.
-
-### Completion criteria
-
-- Search resolves organizations without name-only merging.
-- Profiles distinguish developer, publisher, production company, network, label and publisher roles.
-- Works are linked through stable provider IDs.
-- Every displayed relationship has provenance.
-- Unknown parent-company or ownership information remains unknown.
-- The system works with existing provider credentials and clearly degrades when an optional provider is unavailable.
-
-### Current v3 implementation (2026-11-27)
-
-- `/industry` is registered and supports category search, organization profiles, source links and relationship browsing.
-- Current categories are anime studios (AniList), game companies (IGDB), screen production companies and TV networks (TMDB), music labels (MusicBrainz), and Wikidata knowledge-graph records.
-- The provider clients preserve provider identifiers and use typed relationship records where the source exposes them. Wikidata parent/subsidiary and related-organization edges are displayed as sourced knowledge-graph relationships, not proof of legal ownership beyond the source record.
-- The `publisher` category searches source-backed Google Books publisher records and BookBrainz publisher identities. Same-name records remain distinct; provider identities are not merged automatically.
-- Guild members can pin source-backed organizations to a server directory and remove pins with Manage Server permission.
-- Guild-scoped correction suggestions and proposed cross-provider identity links have a Manage Server review queue. Self-review is blocked. Approved corrections and identity links appear on organization profiles with evidence URLs; approved identity links remain associations and do not rewrite or merge provider records.
-
-Remaining gaps: global provider identity reconciliation; label search coverage beyond existing MusicBrainz records; organization founding/renaming/successor history timelines; reviewable primary-source evidence for parent/subsidiary changes; and verified ownership/merger event history.
-
----
-
-## Source inventory and integration strategy
-
-The following sources were explicitly requested as part of the research coverage for `/timeline` and `/industry`. Treat every unique entry below as a source target to evaluate and integrate through the best available permitted method. They are not all interchangeable, and not every source applies to every title or media category. The repeated entries in the original list (Comic Book Herald, MyAnimeList, Anime-Planet, MangaUpdates, Novel Updates and MangaDex) are listed once here.
-
-**Important distinction:** "integrate" means the source must be considered and represented in the source registry. Depending on its capabilities and usage rights, an integration may use an API, licensed API, MediaWiki API, feed, public dataset, permitted public-page extraction, manual source verification or a citation/link-only fallback. Do not pretend a source has an API or scrape permission that it does not have. An unavailable or restricted source must remain recorded with its limitation rather than being silently dropped.
-
-### A. Dedicated chronology, reading-order and franchise-sequence sources
-
-| Source | Intended contribution | Source treatment |
-|:--|:--|:--|
-| The Canonicle | In-story anime/manga timelines, watch orders, cross-timeline comparisons and cited event ordering | Direct chronology reference. Preserve its distinction between in-story events and original release order. |
-| ChronoCanon | User-identified chronology/reference source | Validate the canonical site, ownership, coverage and access method before building an adapter; do not guess its URL or API. |
-| Chronelines | In-world chronology compared with release order across series, games, anime and films | Direct chronology reference. Preserve its separate order types and source explanations. |
-| Chronologeek | User-identified chronology/reference source | Validate the canonical site, coverage and access method before building an adapter; do not guess its URL or API. |
-| Order of Book Series | Book-series publication order, in-story order where a source records one, author and recurring-character series | Book-series order reference. Preserve source-specific ordering and edition identity; its own About/FAQ pages explain where its sequence data comes from. |
-| Comic Book Herald | Comic reading guides, event order, character reading sequences and publisher-specific guides | Curated editorial reading order. Record that it is editorial guidance, not automatically official canon. |
-| Official Franchise Timelines | Primary in-universe chronology and continuity references published by rights holders or franchise owners | Highest-priority primary source when authentic and current. Record edition/date and named continuity. |
-| Official Episode Guides | Official episode sequence, titles, air dates and episode-specific chronology where explicitly provided | Primary episode/broadcast source. Preserve region and original broadcast context. |
-| Official Novel Series Guides | Official book/volume order, publication sequence and author/publisher-recommended reading sequences | Primary publication/order source. Separate official numbering from in-world chronology. |
-
-### B. Franchise encyclopedias and community-maintained wikis
-
-Use these for detailed franchise-specific event evidence, character relationships, issue/episode references, continuity notes, cross-media appearances and source trails. These sites are evidence sources, not automatically authoritative primary canon.
-
-| Source | Main coverage |
-|:--|:--|
-| Wookieepedia | Star Wars films, television, novels, comics, games, timelines and continuity distinctions |
-| Memory Alpha | Star Trek episodes, films, characters, production/release data and in-universe chronology |
-| Tardis Wiki | Doctor Who television, audio, novels, comics, spin-offs and continuity references |
-| Marvel Database | Marvel characters, comics, events, alternate realities and media appearances |
-| DC Database | DC characters, comics, events, continuities and adaptations |
-| Tolkien Gateway | Tolkien works, peoples, places, events, texts and internal chronology |
-| Harry Potter Wiki | Wizarding World books, films, characters, events and dates |
-| A Song of Ice and Fire Wiki | Book/TV franchise records, characters, events, houses and chronology |
-| The Witcher Wiki | Witcher books, games, television adaptations, characters and continuity |
-| Narutopedia | Naruto/Boruto manga, anime, films, characters and story events |
-| Dragon Ball Wiki | Dragon Ball manga, anime, films, games and continuity/era distinctions |
-| One Piece Wiki | One Piece manga, anime, films, specials and arc/episode relationships |
-| JoJo's Bizarre Encyclopedia | JoJo manga, anime, parts, characters and continuity |
-| Pokémon Wiki | Pokémon games, anime, films, characters and release/continuity references |
-| Transformers Wiki | Transformers series, comics, films, games and separate continuities |
-| Fandom Wikis | A source family, not one database. Resolve each relevant wiki to its canonical host and wiki identity before collecting data. |
-
-Use the **MediaWiki API** where a listed wiki exposes a compatible MediaWiki installation and its terms/policies permit automated access. Discover each wiki's actual API endpoint instead of assuming every Fandom or independent wiki has identical configuration. Prefer structured page metadata, revision information, categories, links and concise factual fields over copying full article prose. Preserve page revision/source links for attribution and later review.
-
-### C. Anime, manga and light-novel reference databases
-
-| Source | Main coverage | Access/reuse direction |
-|:--|:--|:--|
-| MyAnimeList | Anime/manga catalogue, relationships, staff, publication and airing data | Evaluate the official MAL API and its current application approval/usage rules first. |
-| Anime-Planet | Anime/manga catalogue, recommendations, staff and user-maintained lists | Evaluate official access and permitted public-page references; do not assume an unrestricted API. |
-| MangaUpdates | Manga/manhwa/manhua series, authors, artists, publishers, serialization and scanlation/community metadata | Useful specialist cross-check. Verify available access methods and terms before automated extraction. |
-| Novel Updates | Webnovel/light-novel series, authors, translators, publishers, genres and release/community references | Specialist webnovel source. Verify access method and terms; distinguish site/community metadata from publisher-confirmed facts. |
-| MangaDex | Manga/manhwa/manhua titles, relationships, chapters, groups, authors/artists, languages and publication metadata | Prefer its documented API and current API rules. Do not download or redistribute chapter content. |
-| AniList | Anime/manga catalogue, studios, staff, relations, airing and publication dates | Reuse the current v3 AniList GraphQL client; preserve AniList IDs and relation types. |
-| AniDB | Anime catalogue, episodes, titles, relations, staff and release metadata | Evaluate the official AniDB API and its request/usage conditions before adding an adapter. |
-| Jikan | MyAnimeList-derived anime/manga data and mappings | The public hosted Jikan REST service was discontinued on 1 October 2026. Treat Jikan as a self-hosted/maintained deployment or dataset target only if a current supported instance is available; do not build against the discontinued public host. |
-| Kitsu | Anime/manga catalogue, canonical IDs, relationships and metadata | Verify that the documentation being used is for the media catalogue API, not an unrelated Kitsu production-management API with the same name. |
-| Shikimori | Anime/manga catalogue, related works, genres, people and release information | Verify the current official API contract, authentication and rate limits before use. |
-| Anime News Network Encyclopedia | Anime/manga encyclopedia records, staff, companies and related works | Evaluate its documented encyclopedia API and usage conditions; retain ANN entity links and source attribution. |
-
-Where two anime/manga providers describe the same work, keep both provider IDs and their individual fields. Resolve equivalence using stable identifiers, aliases, format, staff and source evidence; do not merge on title text alone.
-
-### D. Film, television and screen-media databases
-
-| Source | Main coverage | Access/reuse direction |
-|:--|:--|:--|
-| TMDB | Films, TV, seasons, episodes, people, production companies, release dates and regional data | Reuse the existing v3 client. Follow current API terms and attribution requirements. |
-| TheTVDB | Series, seasons, episodes, artwork and extended television metadata | API access uses its current licensed or user-supported model; obtain the appropriate project key and comply with its data licence. |
-| TVmaze | TV shows, episodes, air dates, networks, people and schedules | Prefer its documented API, send an identifying User-Agent and comply with its CC BY-SA attribution/share-alike requirements. |
-| Trakt | Movies, shows, episodes, release metadata, calendars and lists | Use its documented API and approved OAuth/client access; do not collect private user histories without authorization. |
-| IMDb | Film/TV titles, episodes, cast/crew, release facts and identifiers | Evaluate official datasets or licensed access and their current usage restrictions. Do not assume a general free commercial metadata API. |
-
-### E. Books, novels, comics and publication records
-
-| Source | Main coverage | Access/reuse direction |
-|:--|:--|:--|
-| Goodreads | Books, editions, series, authors, publication and community catalogue references | Verify current developer/API availability and terms. If no approved data access exists, use a permitted reference/link or user-supplied record rather than assuming scraping is allowed. |
-| StoryGraph | Book catalogue, editions, genres, content/reading metadata and community references | Verify API/export availability and terms. Do not collect private account activity. |
-| Hardcover | Book catalogue, editions, series, authors and publisher metadata | Evaluate its documented API and current access requirements; keep its IDs and attribution. |
-| Comic Vine | Comic characters, issues, volumes, people, publishers and series | Its documented API requires a key and currently states non-commercial use only. Confirm deployment eligibility before enabling it. |
-| Publisher Websites | Official catalogues, series pages, volume/edition numbering, ISBNs, publication dates and author/publisher announcements | Treat as primary sources. Use official feeds/APIs or permitted public-page extraction; preserve the publisher's canonical page and edition identifiers. |
-| Google Books | Books, volumes, ISBNs, publishers, authors, page counts and publication dates | Reuse the existing v3 Google Books helper and documented API; preserve volume IDs and date precision. |
-| Open Library | Works, editions, authors, identifiers and publication records | Use its API/datasets under current guidance, with caching and sensible request rates. Not a high-volume substitute for a licensed catalogue. |
-| BookBrainz | Book, edition, author, publisher and series entities | Evaluate its documented API/dumps and data licensing; keep entity IDs and source provenance. |
-| ISFDB | Speculative fiction bibliographies, editions, publishers, series and publication history | Specialist bibliography source. Check available access/dump options and licensing before automated use. |
-| WorldCat | Library catalogue records, editions, ISBN/OCLC identifiers and holding information | OCLC access is subscription/licensing dependent. WorldCat Search API 1.0 support ended on 31 December 2024; confirm the current product/API and project eligibility rather than using legacy endpoints. |
-
-### F. Cross-domain structured knowledge
-
-| Source | Main coverage | Access/reuse direction |
-|:--|:--|:--|
-| Wikidata | Cross-domain entities, aliases, dates, relationships, organizations, works and identifiers | Use the current Wikidata Query Service endpoint/version and observe query costs and rate limits. WDQS v2 is available while v1 migration support is scheduled through 30 June 2027; do not hard-code the legacy endpoint indefinitely. |
-
-### G. Community and contextual sources
-
-| Source | Main contribution | Evidence treatment |
-|:--|:--|:--|
-| TV Tropes | Narrative structure, trope references, recurring motifs and contextual cross-links | Discovery/context only. Do not treat trope classification as a canonical chronology or factual production credit. |
-| Reddit | Community corrections, discussion leads, fan timelines, reading-order recommendations and disputed interpretations | Community evidence only. Attribute it, preserve thread links and distinguish opinion from verified fact. Use approved API/access methods and current platform rules. |
-
-### Source access, scraping and evidence policy
-
-- Build a source registry so every target above has an explicit status: not assessed, API available, licensed API required, feed/dataset available, public-page extraction under review, permitted scraper implemented, manual/citation-only, unavailable or retired.
-- Do not silently drop a requested source because it lacks an API. Investigate documented APIs, licensed access, feeds, public datasets, MediaWiki APIs, permitted page extraction and manual source verification.
-- Scraping is an approved engineering option when the individual source permits it. Prefer a documented API or licensed feed when it provides better coverage, provenance or stability, but do not prohibit page extraction categorically.
-- A detected Cloudflare challenge is handled by default through the isolated Botasaurus worker for eligible public metadata scrapes. Set `cfBypass: false` on an individual request to disable it. Optional Cloudflare Turnstile solving requires `CAPTCHA_SOLVER_PROVIDER=twocaptcha` or `capsolver` plus `CAPTCHA_SOLVER_API_KEY`; keep challenge and solver timeouts bounded by the worker configuration.
-- This narrowly scoped challenge flow does not permit bypassing login/authentication, paywalls, private or paid content, user/age/entitlement checks, explicit denials or bans, IP/network blocks, rate limits, or other source restrictions. Unsupported CAPTCHA types and unresolved challenges remain blocked. Never persist solver tokens or log solver credentials.
-- Review the current API documentation, licence, attribution requirements and published access terms for each source before enabling its adapter. Record the date, evidence and conclusion in the source registry.
-
-### API and scraping implementation status (2026-11-27)
-
-The implementation is deliberately provider-specific. The source inventory records 64 targets in `helpers/media/media-source-registry.ts`; `tests/media-source-registry.test.ts` checks unique coverage, normalized lookup, and restricted or unavailable access states. A registry entry is not proof that the provider is already connected to a command.
-
-| Layer | Current implementation | Boundary |
-|:--|:--|:--|
-| Shared HTTP/JSON transport | `helpers/integration/web-scraper.ts`: `fetchPublicPage`, `fetchJson`, `fetchMany`, `fetchSitemapUrls`, `crawlPublicSiteDetailed` and the bounded compatibility wrapper | Validates public HTTP(S) destinations, resolves and pins public addresses, validates every redirect target, bounds redirects, timeouts, retries, response bytes, text extraction, links, concurrency and crawl page counts. |
-| Franchise MediaWiki API | `helpers/integration/mediawiki.ts`: 15 explicit wiki endpoints; Action API search and page lookup | Read-only page metadata and source links with same-host canonical URL checks, 10-second requests, 512 KiB response limits and a 15-minute/100-entry cache. This helper is not yet a Timeline event-date provider; a wiki page or revision is evidence, not proof of an in-world date. |
-| Web-novel discovery | `helpers/integration/webnovel-discovery.ts`: Novel Updates is always included; NovelFire, Novel Archive, Wuxia Click and Noveli.to remain gated by `MEDIA_SOURCE_SCRAPE_ALLOWLIST` | Novel Updates retains registry status `needs-review` for source review, but no environment allowlist is required at runtime. Detected Cloudflare challenges use the isolated Botasaurus worker with `cfBypass: true`; unrelated CAPTCHA/access challenges remain blocked. Return factual catalogue fields and canonical links only; omit synopsis, reviews, artwork and chapter content. Mature-labelled records remain filtered. ScribbleHub is not active. |
-| Timeline metadata APIs | Existing AniList, TMDB, IGDB, Google Books, Open Library and MusicDiscovery clients | Continue reusing the existing provider clients and stable provider identifiers. Provider relationships must not be promoted to confirmed in-world chronology without direct evidence. |
-
-The shared scraper does **not** fetch or parse `robots.txt`. Removing that crawler gate does not grant permission to access or redistribute a source: authentication, API terms, licensing, attribution, rate limits and site-specific restrictions remain separate provider requirements. The narrowly scoped Cloudflare/Turnstile challenge path described above may be used only when source-specific review approves it; it does not override those requirements. Do not treat a successful HTTP response as permission to republish source material.
-
-Current access decisions that must remain visible in code and command behaviour:
-
-- The 15 MediaWiki endpoint definitions are an explicit adapter list, not a blanket grant for every wiki. Keep them conditional until each site's API availability, terms and attribution requirements have been reviewed.
-- ChronoCanon and Chronologeek have no verified canonical homepage in the current inventory. Do not guess their domains or create adapters until the source identity is confirmed.
-- Comic Book Herald is a manual/citation reference. Do not scrape or automate site extraction; only use its RSS feed as permitted by its current terms.
-- Jikan's hosted REST API is retired; WorldCat access is licensed; TVmaze requires attribution/share-alike review; Comic Vine is restricted to non-commercial API use.
-- The source registry distinguishes implemented, credential-required, licensed, terms-review, review-required, manual-reference and retired providers. The four webnovel metadata adapters are explicitly `terms-review`; production discovery passes the operator allowlist and makes no requests to disabled providers. Do not expose a source as ready merely because a parser or endpoint constant exists.
-
-Focused tests live in `tests/web-scraper.test.ts`, `tests/mediawiki.test.ts`, `tests/webnovel-discovery.test.ts` and `tests/media-source-registry.test.ts`. Preserve the SSRF/redirect tests when changing extraction behaviour.
-
-### Research notes requiring special attention
-
-- [The Canonicle](https://thecanonicle.com/) and [Chronelines](https://chronelines.com/) explicitly distinguish in-story event order from release order; retain that distinction in the Timeline data model.
-- [Order of Book Series](https://orderofbookseries.com/about/) says publication order is its default and shows a separate chronological view only where a source records an in-story sequence. Preserve missing chronology as unknown rather than inventing an order.
-- [Jikan's public API discontinuation notice](https://github.com/jikan-me/jikan-rest/issues/613) states that its hosted public REST API was discontinued on 1 October 2026. A self-hosted/currently supported deployment is a separate integration decision.
-- [Wikidata Query Service migration notes](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/Wikidata_Query_Help) describe the v2 migration. Use the current endpoint and keep the query adapter configurable.
-- [WorldCat Search API information](https://www.oclc.org/developer/api/oclc-apis/worldcat-search-api.en.html) identifies the end of v1 support and subscription requirements. Reconfirm current OCLC products before implementation.
-- [TheTVDB API information](https://thetvdb.com/api-information) describes its licensed and user-supported API access models.
-- [TVmaze API terms](https://www.tvmaze.com/api) describe its API licensing and attribution/share-alike terms.
-- [Comic Vine API](https://comicvine.gamespot.com/api/) currently describes the API as non-commercial. Check the actual deployment and licence before enabling it.
-
-## 3. `/identify` — Community Media Identification Network
-
-**Purpose:** help members identify a media work when they remember only fragments. This is a community-assisted identification system, not another catalogue search command.
-
-Example: a member remembers a scene, character design, line, game mechanic, soundtrack or cover but cannot remember the title. They open an identification case and let other members submit evidence-backed candidates.
-
-### Case creation
-
-A member opens `/identify` and selects **Create case**. The modal collects:
-
-- What they remember, in their own words.
-- Media type, if known.
-- Approximate year or era, if known.
-- Language, region or platform, when relevant.
-- Distinctive clues such as a character, setting, visual detail, lyric-free music description or gameplay mechanic.
-- Optional Discord attachment(s) or source link(s).
-- Whether the case should be visible to the whole server or only to a selected channel/thread.
-
-All fields except a short description should be optional. People often do not know enough to fill out a form accurately.
-
-### Candidate workflow
-
-- Members submit candidate titles using provider-backed search or a manual candidate with a source link.
-- Every candidate includes a short explanation of which clues it matches.
-- Other members can support a candidate, challenge it with evidence, or suggest another candidate.
-- The case owner can mark a candidate as correct, keep searching or close the case as unresolved.
-- A moderator can merge duplicate cases, remove abusive content or close spam.
-- Solved cases become searchable by their clues and verified result.
-- The original requester can optionally allow the solved case to be discoverable outside the server; default visibility remains guild-only.
-
-### Evidence and matching
-
-Keep evidence separate from conclusions. A clue is user-supplied; a candidate is a suggestion; the final identification is confirmed only by the requester or an authorized moderator under the case rules. Do not invent an automatic confidence score that looks authoritative without a tested matching model.
-
-Search should reuse Discover and existing media providers. If the title is unknown, the system should not silently turn every clue into a broad provider query and claim that the first result is correct.
-
-### Discord experience
-
-Use a case embed with buttons for **Candidates**, **Add candidate**, **Add evidence**, **Mark solved**, **Reopen** and **Report**. Use selects for candidate navigation and modals for descriptions. Large cases can use a dedicated Discord thread when the bot has permission; the persistent case record remains in libSQL even if the thread is deleted.
-
-### Privacy and safety
-
-- Do not support investigations into real people, doxxing, private identities or personal whereabouts.
-- Keep cases about identifying media and creative works.
-- Validate attachment types and sizes. Never fetch arbitrary user URLs without the project's existing safe-URL and SSRF protections.
-- Do not permanently copy third-party media unnecessarily. Preserve links and limited case evidence according to retention rules.
-- A case owner may close or request deletion of their case, subject to the server's moderation and retention policy.
-
-### Completion criteria
-
-- A case survives bot restarts and thread deletion.
-- Candidate submissions are attributable and deduplicated.
-- A solved answer is explicitly confirmed and searchable.
-- Guild-only cases cannot leak into another guild.
-- Unauthorized users cannot close, edit or delete another member's case.
-- Upload and URL handling use existing security boundaries.
-
-### Current v3 implementation (2026-11-27)
-
-- `/identify` is a guild-only, button/modal-driven case system. A case can be visible server-wide or restricted to its creating channel; restricted reads and browse results are filtered by owner, channel or moderator permission.
-- Members can submit manual candidates with HTTPS sources or search the connected, category-specific media providers. Provider results retain their source ID, provider ID and canonical URL; a member must still explain the clue match before a candidate is saved.
-- Members can add source-linked evidence and support/challenge candidates. Feedback is not treated as an automatic identification.
-- The case owner or an authorized moderator can mark a candidate as the answer, close a case as unresolved, or reopen a resolved/closed case. Members can report cases; Manage Messages/Manage Server moderators have a guild-scoped queue to review or dismiss reports.
-- Solved cases can be searched by title or description. Case creation also surfaces same-title case suggestions without auto-merging records. Case, candidate, evidence, feedback and report records remain guild-scoped; focused tests cover restricted visibility, report review and cross-guild isolation.
-
-Not implemented yet: Discord attachment upload/storage, duplicate-case merging and content-removal controls, configurable multi-channel/thread access rules, review audit notes, and public cross-guild sharing with explicit consent and moderation.
-
----
-
-## 4. `/expedition` — Multiplayer Interactive Expeditions
-
-**Purpose:** a persistent, team-based exploration and puzzle campaign system that runs through Discord interactions. It should feel like a coordinated expedition with stages and discoveries, not a set of unrelated minigames.
-
-### Expedition structure
-
-An expedition contains:
-
-- A title, description, theme, creator and visibility.
-- A participant limit and optional team structure.
-- A sequence of stages or a branching route.
-- Stage objectives and permitted puzzle types.
-- Clues, optional hints and completion conditions.
-- A start state, pause/resume state and completion state.
-- A published results summary.
-
-Possible stage formats include multiple-choice reasoning, ordering clues, matching related records, decoding a fictional in-game clue, finding a provider-backed media answer, or submitting a short written solution. Keep puzzles safe and fictional; do not create real-world dares, dangerous challenges or tasks that ask members to visit unsafe places.
-
-### Member workflow
-
-1. Browse open expeditions.
-2. Join an available expedition or accept an invitation.
-3. Join or create a team if the edition allows teams.
-4. Open the current stage and review its clues.
-5. Submit an answer through a modal or select.
-6. Receive a correct/incorrect response or a hint according to the stage's rules.
-7. Unlock the next stage when the required condition is met.
-8. Review the final route, discoveries and team result.
-
-The system should support both shared-progress expeditions and team-versus-team expeditions. Do not allow participants to bypass prerequisites by guessing a later stage's custom ID.
-
-### Creator and moderator tools
-
-- Draft, preview and publish an expedition.
-- Add, edit and reorder stages before participants enter.
-- Set participant limits and joining rules.
-- Pause, resume, cancel or archive the expedition.
-- Review submissions and handle a disputed answer.
-- Replace a broken clue while preserving a revision record.
-- View participation and stage completion statistics.
-
-### Integration boundaries
-
-Reuse Play only for existing simple game mechanics if a stage genuinely needs them; do not make Expedition a wrapper around Play. Reuse Community sessions where a live group event already fits. Use the shared background scheduling facility for timed stage transitions if required; do not implement a second scheduler or one timer per expedition.
-
-### Completion criteria
-
-- Every stage transition is persistent and atomic.
-- Team/member access is checked on every action.
-- A single guild's expedition state cannot be read or changed from another guild.
-- Creators can preview and correct content before publication.
-- Restarting the bot does not reset progress or duplicate stage announcements.
-- A failed announcement does not corrupt the expedition's state.
-
-### Current v3 implementation (2026-11-27)
-
-- `/expedition` is registered and available through the normal command-access and guild feature-toggle gates.
-- Creators can create a private draft, add sequential stages, publish it, and pause, resume or cancel it. Only the owner can browse or open the draft; members can browse published/paused expeditions, join, submit an answer in a modal, see their own progress and reveal the optional hint for the currently unlocked stage.
-- Stage answers are verified with a keyed hash; the original answer is not returned to participants. `getExpedition` now returns only stages visible to the requesting participant. Owners can inspect their own full draft.
-- Each guild and participant has separate persisted state. Publishing and joining lock the expedition row so the stage count and participant limit cannot be bypassed by concurrent actions. A participant is limited to five answer submissions per stage per minute, and an expedition becomes completed when its last active participant finishes. `EXPEDITION_ANSWER_SECRET` is a stable 32+ byte secret; creation is disabled until it is configured.
-
-Not implemented yet: teams/team-vs-team, invitations, branching routes, editing/reordering stages, stage revision history, disputed-answer review, timed transitions, result announcements and richer stage types. Progress is sequential and individual in this implementation.
-
+### Current v3 implementation (2026-12-12)
+
+- \`/expedition\` is registered in the shared command registry and uses the existing per-guild feature toggle and role/channel access controls. The dashboard Commands page includes it in the registry-backed feature set, and the Rust batch-save API accepts the expanded registry without the former seven-command limit.
+- Creators can create private drafts, set participant limits, add/edit/reorder up to 25 stages, preview the complete draft and publish. Draft edits and ordering changes preserve prior revisions. Published or paused expeditions also allow owners to correct stage titles, clues and hints without changing the answer hash, routes or release schedule; the previous content and choice options are retained in revision history.
+- Expeditions support individual progress, one shared team, or team-versus-team with up to eight named teams. Team membership and invitations are validated against the current guild, team progress is shared consistently, and members can accept or decline pending invitations from the in-server \`/expedition\` invitation panel. Direct messages only notify invitees; the guild-scoped interaction still passes the normal feature, consent, role and channel checks.
+- Stages support text answers and keyed choices. Choice routes can advance to a later stage or finish the expedition; publication rejects invalid or backward routes. Stage IDs remain stable when their display order changes, and joining users or teams begin at the first stage in the configured order.
+- Answers are verified with a keyed hash and compared in constant time; raw answers are never stored or shown to participants. Participants can only see their own currently unlocked stage, scheduled clues and choices remain hidden until their opening time, and attempts are limited per participant and stage. Owners and authorized server moderators can review disputes; accepting a dispute advances the affected participant or shared team along the originally selected choice route.
+- A shared 60-second worker releases due stages and synchronizes the saved public status post in place, including participant totals, team progress, newly unlocked stage titles and completion state. The worker starts and stops with the bot, checks the guild setup and feature toggle, and uses versioned synchronization so a restart updates the existing post instead of creating another one. A failed post update does not roll back expedition progress.
+- All expedition reads, writes, invitations, disputes, stage revisions and worker synchronization are scoped by \`guild_id\`. State transitions that affect membership or progress run in database transactions with row locks. \`EXPEDITION_ANSWER_SECRET\` must be a stable secret of at least 32 bytes; creation and answer checking stay unavailable until it is configured.
+
+Current supported stage formats are text and keyed choice. Branches only move forward to prevent loops. External media-provider puzzles, file attachments, participant withdrawal, expedition archiving and cross-guild sharing are not part of this implementation.
 ---
 
 ## 5. `/casebook` — Fictional Mystery Investigation System
@@ -583,15 +211,19 @@ This is strictly for fictional mysteries and invented characters. It must not be
 - The answer key cannot be retrieved by ordinary participants before the reveal.
 - Unsafe or real-person investigation content can be reported and removed.
 
-### Current v3 implementation (2026-11-27)
+### Current v3 implementation (2026-12-12)
 
-- `/casebook` is registered and available through the normal command-access and guild feature-toggle gates.
-- Authors can create a private draft with a premise, encrypted answer key and initial evidence, add more evidence, then publish. Only the author can open the draft; members can browse published/paused/closed cases. Authors can unlock evidence in order, pause/resume/cancel or close the case.
-- Members can submit theories and cite evidence IDs. Before closure, a member sees only their own theory; the author can review all theories. Once closed, theories and red-herring classifications become visible, and the author can reveal the solution.
-- The answer key is encrypted with AES-256-GCM using `CASEBOOK_SOLUTION_SECRET`. Case creation is disabled until this separate, stable 32+ byte secret is configured. The command states that cases must be fictional and must not target real people or private information.
+- /casebook is registered in the shared command registry and uses the existing per-guild feature toggle and command-access policy. The existing dashboard Commands page discovers registered features dynamically, so /casebook is available there for the same enable/disable and role/channel controls without a separate frontend implementation.
+- Authors create private drafts and must explicitly confirm that the case uses invented characters and events only. The solution key is encrypted with AES-256-GCM using the stable 32+ byte CASEBOOK_SOLUTION_SECRET. Drafts support a private structural preview that validates evidence prerequisites, graph cycles/reachability, entity relationships, timeline references and alternate-solution references before publication.
+- A case supports up to 25 evidence items with manual, all-prerequisite and any-prerequisite unlock conditions. Authors can release eligible clues; members can discover conditional branches only when their required evidence is unlocked. Future clues, red-herring classifications and the encrypted answer key remain hidden from ordinary participants until the case state permits their reveal.
+- Authors can create fictional suspects, locations, objects and organizations, connect them with evidence-backed relationships, and build a chronology of events that appears only after its cited evidence is discovered. Up to five staged hints and five encrypted alternate solution paths can be authored for each case. Members can request hints one at a time; each request releases the next staged hint for the case.
+- Members can form or join up to 12 investigation teams (12 members per team). Each person can belong to one team per case. Theory submissions cite only unlocked evidence and are stored on a private member board or a shared team board; other teams cannot read that board before the case closes. The author can review all boards, and case closure reveals theories and red-herring classifications.
+- Evidence edits preserve immutable revision snapshots. Authors can inspect the revision history and roll back to an earlier version while retaining the intervening edit history. This remains available for draft, published and paused cases.
+- Members can report the case itself or individual evidence, theories, entities, relationships and timeline events. Manage Messages/Manage Server moderators can dismiss a report or hide the reported content with a required note. Hiding a case removes it from the server browser and normal member views; its author and moderators retain a review view. Hidden cases cannot publish or expose their solutions through stale controls.
+- Closing a case does not automatically disclose its answer. The author explicitly publishes the primary and alternate solutions after closure; members then receive a spoiler-hidden solution control. The solution stays encrypted at rest and is not returned before that release.
+- All case, team, evidence, theory, timeline, revision, report and solution operations are guild-scoped. The feature remains a fictional mystery builder and investigation game, never a tool for identifying or investigating real people, real crimes, private individuals or real-world whereabouts.
 
-Not implemented yet: teams/shared team theory boards, suspects and relationship graphs, event boards, conditional/branching evidence unlocks, multiple solution paths, author preview/testing, evidence editing/rollback, user reporting and moderator content review. The current theory scope is per-member, not team-based.
-
+Current implementation limits: evidence, entities and timeline entries are bounded to 25 each; each case allows up to 12 teams with 12 members per team, five hints and five alternate solutions. Contributions are text-only; binary attachments, external evidence collection and cross-guild investigations are not supported.
 ---
 
 ## 6. `/relay` — Turn-Based Collaborative Creation Chains
@@ -644,16 +276,17 @@ Edits should create revisions rather than silently overwrite accepted work. The 
 - Concurrent submissions cannot both claim the same turn.
 - The final compilation can be opened as an Archive submission without duplicating the underlying content record.
 
-### Current v3 implementation (2026-11-27)
+### Current v3 implementation (2026-12-10)
 
-- `/relay` creates guild-scoped text chains with owner or automatic acceptance, a contribution limit, join/browse/view controls and owner pause/resume/cancel actions.
-- Turn ownership is enforced inside the write transaction using persisted member join order. The owner takes the first turn; subsequent turns rotate through joined members. A contribution cannot be submitted by another member while awaiting revision.
-- Owner review can accept, reject or request a revision. Rejected turns advance; revision requests keep the same turn open for the original author. Resubmission stores the prior requested version, review note and author in `relay_contribution_revisions`, and the author/owner can inspect that history.
-- The chain panel shows the next contributor. Chains, memberships, contributions and revision records are guild-scoped. Manage Messages/Manage Server moderators can hide accepted, pending or revision-requested contributions with a required reason; actor and timestamp are stored, and hidden text plus its revision history are excluded from chain views and Markdown compilation. Component and modal handlers recheck moderator permissions. Focused tests cover rotation, rejection advancement, guild isolation, revision ownership/history and moderation visibility.
+- `/relay` creates guild-scoped text chains with owner, automatic or community review, a configurable turn limit, open or invitation-only participation, and owner pause/resume/cancel controls. Every chain starts with a `Main` branch; existing linear chains are migrated into that branch without losing their contributions or turn order.
+- Turn ownership is enforced inside a transaction that locks the chain and active branch. Each branch has its own sequential turns and accepted-contribution history. Members can create up to 24 alternate branches; the fork-point picker presents the 25 most recent visible accepted contributions to fit Discord's select-menu limit. The fork point and its attribution remain visible in branch views and exports.
+- The owner can invite existing guild members by Discord DM. Invitations expire after seven days, are bound to their target user and guild, and only add membership when the invitee accepts. Open joining is separately controlled by the owner.
+- Review can be automatic, owner-approved or community-reviewed. Community votes are restricted to chain members other than the author; a quorum of up to three eligible reviewers decides acceptance or requests a revision. Revision requests keep that branch turn open for the original contributor, and resubmission preserves the previous version and review note.
+- Manage Messages/Manage Server moderators can hide accepted, pending or revision-requested contributions with a required reason. The actor and timestamp are recorded; hidden text and its revisions are excluded from branch views, voting and compilation. Hiding a pending turn also closes that turn so moderation cannot deadlock the branch.
+- Completed chains remain available in the server browser so members can reopen branches after the original interaction expires. Completed branches can be exported as a private Markdown attachment containing the accepted fork context and branch turns in order. Owners can also submit a completed branch to an enabled Archive Scenes, Theories or Recommendations category. This creates one compiled Archive submission in the normal pending moderation queue; it does not bypass Archive review or create individual Archive records for each turn. Compilations above the Archive's 3,000-character description limit remain available through Markdown export.
+- Focused database tests cover branch isolation and turn order, invitation ownership and guild scope, community review and revision, Archive publication reservation/idempotency, and the existing rotation, moderation and revision paths.
 
-- Completed chains can be exported on demand as a private Markdown attachment containing accepted contributions in turn order. Rejected, pending and revision-requested contributions are excluded. The export is generated from the guild-scoped chain record and does not create a duplicate Archive record.
-
-Remaining gaps: alternate branches, member invitations, community review and direct Archive publication. Contributions remain text-only; the current model does not provide the full branching/version graph described in the proposal.
+Remaining limits: contributions are text-only; image/file contributions are not implemented. Archive publication is limited to enabled Scenes, Theories and Recommendations categories and must fit the existing 3,000-character submission limit; longer work can still be exported as Markdown.
 
 ---
 
@@ -662,6 +295,8 @@ Remaining gaps: alternate branches, member invitations, community review and dir
 **Purpose:** preserve messages and permitted attachments from a person or group, then reveal them at a date chosen by the capsule creator. A capsule can be personal, collaborative or guild-wide.
 
 The value is the shared reveal: members contribute now, the capsule stays sealed, and its contents become visible when the configured release condition is met.
+
+<sub>System integration: [Time Capsule architecture map](docs/architecture/time-capsule-system.svg)</sub>
 
 ### Capsule types
 
@@ -687,7 +322,7 @@ After sealing, normal members must not be able to retrieve hidden contents throu
 - Display the title and contributor list before showing contents.
 - Reveal the contents only after the configured release time has passed.
 - Publish to the selected channel only if the bot still has the required permissions and the destination is still in the owning guild.
-- If the channel is gone or unavailable, keep the capsule eligible for a safe retry and notify an authorized manager.
+- If the channel is gone or unavailable, move the capsule to owner-only failed status and notify the capsule owner; do not retry an ambiguous delivery automatically.
 - Prevent duplicate reveal posts after retries or restarts.
 - Let the owner cancel an unrevealed capsule when policy allows; record the cancellation.
 
@@ -696,31 +331,36 @@ After sealing, normal members must not be able to retrieve hidden contents throu
 - Keep metadata, ownership, guild scope and reveal state in libSQL.
 - Keep binary attachments in the existing RocksDB object store with size and digest checks.
 - Do not expose attachment URLs or object identifiers before release.
-- Support user deletion and the v3 guild retention policy. A sealed capsule must not become an exception to delete/retain rules.
+- Support operator-mediated privacy requests and the v3 guild delete/retain policy. Contributors can withdraw while a capsule is collecting; post-reveal erasure follows the documented privacy-request procedure and includes checking Discord-delivered copies. A sealed capsule must not become an exception to delete/retain rules.
 - Avoid a promise of cryptographic secrecy unless the actual implementation has a reviewed encryption and key-management design. "Sealed" means application access is blocked until reveal, not that the data is mathematically inaccessible to database operators.
 
 ### Completion criteria
 
-- Capsules reveal exactly once, including after process restarts.
-- No user-facing path can read content before release.
+- Normal reveals are sent once; ambiguous send/acknowledgement outcomes are moved to manual reconciliation rather than blindly resent. Exactly-once delivery cannot be guaranteed across the Discord API/database boundary.
+- Before release, the owner can inspect all contributions while collecting and each contributor can inspect only their own entry; sealed content stays hidden until the selected audience receives the reveal.
 - Time zones and daylight-saving transitions are handled correctly.
 - A deleted destination channel does not lose the capsule.
 - Delete/retain semantics cover both metadata and attached objects.
 - User-facing confirmation clearly explains who can see the capsule and when.
 
-### Current v3 implementation (2026-11-30)
+### Current v3 implementation (2026-12-10)
 
-- `/capsule` creates a guild-scoped capsule from a text channel, with title, optional reveal message, local date/time plus a selected IANA time zone, and an audience of owner, contributors or the guild. The resolved UTC instant and normalized time-zone identifier are stored together; nonexistent or ambiguous daylight-saving wall times are rejected.
-- Contributors can create or update one text contribution while the capsule is collecting. They can withdraw only their own contribution before sealing. Only the owner can edit the capsule title, reveal text and future schedule while collecting, seal or cancel it.
-- Owners can move an undelivered guild-audience capsule between text or announcement channels while it is collecting or sealed. The interaction validates that the target belongs to the same guild and that the bot has View Channel and Send Messages permission; the persistence helper independently rechecks owner, guild, audience and state.
-- A persistent worker claims due sealed capsules from libSQL, publishes guild-audience reveals to the stored guild channel and DMs owner/contributor audiences to their configured recipients. Successful delivery and message IDs are persisted; failed deliveries are marked for review.
-- The data helper redacts reveal messages and contribution text until the capsule is revealed, then returns contents only to the configured audience. Owner-audience capsules are excluded from other members' browse/read results and accept contributions only from their owner. Focused tests cover sealed/revealed guild access, contributor-only access, owner-only boundaries, sealing, contribution updates, cancellation and guild isolation.
-- Delivery is not exactly-once across a process crash after Discord accepts a send but before libSQL records success. Claims older than five minutes are marked failed with an explicit unknown-delivery warning; the worker does not automatically resend them. Owners can reconcile a failed delivery as delivered; for guild posts, the supplied message ID must resolve to a message authored by the bot in the configured channel.
-- A failed capsule can be retried only after the owner explicitly confirms that no guild message was posted or no DM recipient received the reveal. Reconciliation and retry are guild-, owner- and status-scoped; retry is refused when a reveal message ID is already recorded. This remains a manual assertion for DM delivery, where the bot cannot inspect recipients' inboxes.
-- The finalization query is guild- and claim-token-scoped, so stale workers cannot overwrite a newer claim. Regression tests cover successful finalization, stale-claim recovery, owner edits, contributor withdrawal, destination changes, delivery reconciliation and confirmation-gated retry.
+- `/capsule` creates guild-scoped capsules with a title, optional reveal message, local release time and IANA time zone, plus an audience of owner, contributors or the guild. The UTC instant and normalized time-zone identifier are stored together; nonexistent and ambiguous daylight-saving wall times are rejected. The detail view shows the contributor roster before reveal only to the guild audience, the owner, or a member who contributes to a contributors-only capsule.
+- A capsule accepts up to 50 contributors. Each person has one editable contribution containing optional text (up to 2,500 characters), one supported image/audio/video attachment (up to 8 MB), and/or one HTTPS source link (up to 500 characters). A capsule can contain up to 9 uploaded files (18 MB combined); the tenth Discord file slot is reserved for a generated, complete `.txt` transcript. Attachments must originate from Discord's CDN and match a supported filename extension and MIME type; images are re-encoded to strip embedded metadata.
+- Contributors can update their own text and HTTPS link, replace or explicitly remove their own attachment, or withdraw their contribution while the capsule is collecting. A contributor can see only their own entry and identity before reveal; the owner can inspect all contributions while collecting. After reveal, contributors in a contributors-only capsule can see the complete collection. Non-participants do not receive contributor IDs, entry IDs, timestamps, text, links, attachment metadata, owner IDs or destination channel IDs from the service, and direct detail lookups are rejected for revealed contributor-only capsules. Failed and cancelled capsule details are owner-only. Contribution detail pages are paginated to stay within Discord's embed limits. Owner-only capsules remain absent from other members' browse/read results.
+- Binary files are stored under the guild-scoped `time-capsules/{guild_id}` namespace in the existing authenticated-encryption RocksDB object store. The existing `media_assets` registry records guild, uploader, MIME type, size and SHA-256 digest; reads verify the asset registry, namespace, size and digest. Object keys and raw bytes are never exposed by the capsule detail query. The existing media cleanup queue protects referenced assets and retries failed deletion.
+- Withdrawing a contribution removes its record and queues its file for cleanup. Cancelling an unrevealed capsule clears its reveal text, contribution text and source links, unlinks all files, and queues those files for deletion. Guild deletion includes the capsule records and linked media assets through the existing guild-retention cleanup path. Revealed capsule records have no automatic time-based expiry; their retention follows the guild policy and operator schedule.
+- The contribution modal uses Discord's File Upload component. File downloads are restricted to HTTPS Discord CDN URLs, streamed with a hard 8 MB bound and a timeout; arbitrary external URLs are stored only as validated HTTPS links and are not fetched by the bot. Per-capsule uploads are capped at 9 files and 18 MB combined so the generated transcript and all user files fit one Discord message.
+- Owners can move an undelivered guild-audience capsule between text or announcement channels while it is collecting or sealed. If a scheduled post fails, the owner can move it to a new channel only after confirming that no reveal was posted. The interaction and worker re-check guild membership, retention setup, destination type, and View Channel, Send Messages, Attach Files, Embed Links and Read Message History permissions; history access is needed to verify a bot-authored reveal during recovery.
+- A persistent worker claims due sealed capsules from libSQL, publishes a summary embed, a complete transcript attachment and all uploaded files to the configured guild channel or DM audience. The transcript preserves every contribution, source link and attachment detail; the individual uploaded files remain separate. The summary embed contains a capsule-specific footer marker for reconciliation. Successful guild delivery records the message ID. Owners can mark a guild reveal as delivered only after the bot verifies that the supplied message is the matching bot-authored reveal in the configured channel. Revealed capsules remain in `/capsule` browsing only for the configured audience, so members can reopen their eligible detail view after the original interaction expires.
+- Delivery is not exactly-once across the Discord send/database-acknowledgement boundary. Claims older than five minutes become failed with an explicit unknown-delivery warning; the worker does not blindly resend them. Owners can reconcile a guild post only after providing a bot-authored message ID whose capsule footer marker matches. DM reconciliation relies on the owner's manual confirmation because the bot cannot inspect recipients' inboxes. Contributor DMs are sent sequentially; if a send fails partway through, some recipients may already have the reveal. A retry therefore requires an explicit warning confirmation that it may duplicate DMs.
+- Focused tests cover audience-scoped owner, channel and contributor identities/metadata, pre/post-reveal visibility, audience-filtered revealed-capsule browsing and direct-detail access, owner-only failed/cancelled detail access, attachment storage and integrity, Discord CDN and size limits, the 9-file/18 MB envelope, guild isolation, linked-file protection, immediate cleanup after removal, cancellation cleanup, local-time/DST handling, stale-claim owner notification data, failed-destination recovery, message-bound reconciliation and partial-DM retry safeguards.
 
-Remaining gap: binary attachment upload/storage through the existing RocksDB object store. The current feature does not claim cryptographic secrecy.
+### Remaining operational limitations
 
+- The bot and authorised operators can process capsule text and metadata; this is not end-to-end encryption. The RocksDB media store uses authenticated encryption, but that does not make the feature E2EE.
+- Discord does not provide an idempotency key spanning a message send and the subsequent database commit. Ambiguous delivery outcomes therefore require manual reconciliation and cannot be promised as exactly-once.
+- Only the supported image, audio and video file extensions are accepted. There is no automatic expiry for revealed capsules; operators must apply the documented guild and backup retention schedule.
 ---
 
 ## 8. `/council` — Structured Community Decisions
@@ -772,18 +412,19 @@ The public message should summarize the proposal, status, deadlines and current 
 - Public output never reveals identities for a secret ballot.
 - The system is a decision tool, not a financial, wagering or prediction service.
 
-### Current v3 implementation (2026-12-01)
+### Current v3 implementation (2026-12-11)
 
 - `/council` creates guild-scoped proposals with two to ten distinct ballot options, single-choice, multiple-choice or ranked-choice voting, configurable quorum, optional evidence and an owner-controlled review → deliberation → frozen → voting lifecycle.
 - Council guild settings support separate proposer, deliberator, amender and default voter roles. Role IDs are validated against the current Discord server; role membership is supplied by the interaction and checked again by the service at the point of submission. Proposal-specific voter eligibility can be configured during review and is fixed after that phase.
 - Evidence accepts HTTPS links and up to five PNG, JPEG, WebP, PDF or plain-text attachments (10 MB per file, 25 MB per submission). Uploaded evidence is deliberately published to the current server text/announcement channel and stored as Discord attachment URLs; it is not presented as private material.
+- Every proposal publishes a persistent public status message in its originating server channel. The post summarizes the proposal, phase, eligibility, ballot method, options, deadline and discussion link; a private button opens the full proposal controls. It is updated when the proposal advances, eligibility changes, an amendment changes the final text, voting starts or closes, a moderator cancels/reopens the proposal, and the deadline worker publishes an automatic result. Missing posts can be recreated by the owner or a server moderator. Public posts never include voter IDs or intermediate option tallies; finalized posts contain aggregate results only.
 - Beginning deliberation can create a public Discord thread linked from the proposal. Formal discussion notes are stored in the guild-scoped database and mirrored into the thread when available. The thread itself follows its parent channel's Discord permissions; the configured deliberator role gates bot-recorded discussion notes, not direct messages written natively in Discord.
 - Members can submit amendments during deliberation. The proposal owner or a server moderator can accept or reject an amendment with a required reason, or merge two to ten pending amendments into a complete revised proposal text with a required reason. The proposal description, amendment status, merge record and audit history are updated together.
 - Ranked-choice ballots preserve ordered preferences and use instant-runoff tabulation. Each round assigns a ballot to its highest-ranked remaining option, eliminates a unique lowest option and publishes counts, active ballots and exhausted ballots. Tied lowest options stop without arbitrary elimination; a winner requires a strict majority of active ballots. Quorum is measured against all submitted ballots. Incomplete rankings may exhaust when all ranked options are eliminated.
 - Public ballots store the voter ID alongside the clear ballot to enforce one vote per server account. Optional secret ballots store a separate voter/receipt ledger and AES-256-GCM-encrypted ballot choices. The encrypted rows contain no voter ID, use unique nonces and bind ciphertext to the guild and proposal. This hides the direct identity-to-choice relation in the database, but the bot operator holding `COUNCIL_BALLOT_ENCRYPTION_KEY` can decrypt the choices; it is not end-to-end encryption or a guarantee of anonymity.
 - Voting submissions are serialized against closure, validated for role eligibility, allowed options, maximum choice count, duplicate ballots and deadline. Receipt verification checks the member's one-time receipt without exposing their choices. Early manual closure requires a reason; the deadline worker checks expired ballots every minute and finalizes them through the same locked tally path.
 - Server moderators can cancel active proposals or reopen cancelled/finalized ones only with a reason. Reopening preserves the previous outcome and audit reason, removes the old ballots, and invalidates their receipts before returning the proposal to review.
-- Proposal creation, phase changes, evidence additions, discussion notes, eligibility changes, amendment decisions/merges, voting closure, cancellation and reopening write guild-scoped audit events. Proposal, role, evidence, discussion, amendment, ballot and audit reads are filtered by guild and proposal.
+- Proposal creation, phase changes, evidence additions, discussion notes, eligibility changes, amendment decisions/merges, announcement publication, voting closure, cancellation and reopening write guild-scoped audit events. Proposal, role, evidence, discussion, amendment, announcement, ballot and audit reads are filtered by guild and proposal. Council is included in the shared per-guild feature-toggle registry and database constraint alongside the other expansion commands.
 - Focused tests cover the complete phase lifecycle, role enforcement, evidence validation, discussion/thread metadata, amendments and merges, public and secret ballots, AES-GCM persistence, receipts, early/automatic closure, reopening, cancellation, ranked transfers/exhaustion/ties and cross-guild isolation.
 
 ### Secret-ballot deployment requirements

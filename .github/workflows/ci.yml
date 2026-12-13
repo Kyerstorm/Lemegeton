@@ -52,29 +52,48 @@ jobs:
       ci_failed: ${{ steps.ci_result.outputs.failed }}
     steps:
       - name: Check out v3 source
+        id: checkout
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Set up Node.js 22
+        id: node
         continue-on-error: true
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
         with:
           node-version: "22"
       - name: Install root dependencies
+        id: install
         continue-on-error: true
         run: npm install --no-audit --no-fund
       - name: Test repository scripts tooling
+        id: scripts
         run: npm run test:scripts
         continue-on-error: true
       - name: Type-check bot and tests
+        id: typecheck
         continue-on-error: true
         run: npm run typecheck
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        env:
+          CHECKOUT_RESULT: ${{ steps.checkout.outcome }}
+          NODE_RESULT: ${{ steps.node.outcome }}
+          INSTALL_RESULT: ${{ steps.install.outcome }}
+          SCRIPTS_RESULT: ${{ steps.scripts.outcome }}
+          TYPECHECK_RESULT: ${{ steps.typecheck.outcome }}
+        run: |
+          failed=false
+          for result in "$CHECKOUT_RESULT" "$NODE_RESULT" "$INSTALL_RESULT" "$SCRIPTS_RESULT" "$TYPECHECK_RESULT"; do
+            if [[ "$result" != "success" ]]; then
+              failed=true
+              break
+            fi
+          done
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
 
 
   tests:
@@ -149,7 +168,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   bot-report:
@@ -177,7 +196,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend:
@@ -269,7 +288,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend-report:
@@ -300,7 +319,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   rust:
@@ -348,7 +367,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   rust-report:
@@ -374,7 +393,7 @@ jobs:
         id: ci_result
         if: always()
         continue-on-error: true
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   container:
@@ -579,7 +598,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   container-report:
@@ -612,7 +631,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   hygiene:
@@ -684,7 +703,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   hygiene-report:
@@ -714,7 +733,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   regression:
@@ -753,7 +772,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   adversarial-fixtures:
@@ -783,7 +802,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   source-audit:
@@ -860,7 +879,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   analyze:
@@ -922,7 +941,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   bot-npm:
@@ -967,7 +986,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend-npm:
@@ -1012,7 +1031,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   rust-cargo:
@@ -1052,7 +1071,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   dependency-report:
@@ -1090,7 +1109,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   secrets:
@@ -1121,7 +1140,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   filesystem:
@@ -1194,7 +1213,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   actionlint:
@@ -1222,7 +1241,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   zizmor:
@@ -1261,7 +1280,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   semgrep:
@@ -1288,7 +1307,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   oauth:
@@ -1388,7 +1407,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   discord:
@@ -1436,7 +1455,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   providers:
@@ -1489,7 +1508,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(steps.*.outcome, 'failure') || contains(steps.*.outcome, 'cancelled') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
 
   ci-result:

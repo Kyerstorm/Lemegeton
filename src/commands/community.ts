@@ -6,20 +6,19 @@ import {
   GuildScheduledEventEntityType,
   GuildScheduledEventPrivacyLevel,
   MessageFlags,
-  ModalBuilder,
+  type ModalBuilder,
   SlashCommandBuilder,
   StringSelectMenuBuilder,
-  TextInputBuilder,
-  TextInputStyle,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
-  type TextChannel,
+  type TextChannel
 } from "discord.js";
 import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { homeEmbed } from "../../helpers/runtime/discord.js";
@@ -115,20 +114,16 @@ const ACTIVITIES = [
   { name: "Discuss", value: "discuss" },
 ] as const;
 
-function modal(customId: string, title: string, inputs: Array<{ id: string; label: string; max?: number; required?: boolean; value?: string; paragraph?: boolean; placeholder?: string }>): ModalBuilder {
-  const result = new ModalBuilder().setCustomId(customId).setTitle(title);
-  for (const input of inputs.slice(0, 5)) {
-    const field = new TextInputBuilder()
-      .setCustomId(input.id)
-      .setLabel(input.label)
-      .setMaxLength(input.max ?? 200)
-      .setRequired(input.required ?? true)
-      .setStyle(input.paragraph ? TextInputStyle.Paragraph : TextInputStyle.Short)
-      .setPlaceholder(input.placeholder || "Enter a value");
-    if (input.value) field.setValue(input.value);
-    result.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(field));
-  }
-  return result;
+function modal(
+  customId: string,
+  title: string,
+  inputs: readonly TextInputModalField[],
+): ModalBuilder {
+  return buildTextInputModal(customId, title, inputs.map(input => ({
+    ...input,
+    required: input.required ?? true,
+    placeholder: input.placeholder || "Enter a value",
+  })));
 }
 
 function communityHome(): { embeds: EmbedBuilder[]; components: ActionRowBuilder<ButtonBuilder>[] } {

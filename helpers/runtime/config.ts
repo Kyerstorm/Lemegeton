@@ -39,7 +39,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const discordToken=required(env,"DISCORD_TOKEN");const applicationId=env.DISCORD_CLIENT_ID?.trim()||env.CLIENT_ID?.trim()||required(env,"BOT_ID");
  const expeditionAnswerSecret=optionalSecret(env,"EXPEDITION_ANSWER_SECRET");
  const casebookSolutionSecret=optionalSecret(env,"CASEBOOK_SOLUTION_SECRET");
-  const councilBallotEncryptionKey=optionalSecret(env,"COUNCIL_BALLOT_ENCRYPTION_KEY");
+  void optionalSecret(env,"COUNCIL_BALLOT_ENCRYPTION_KEY");
  if(!/^\d{17,20}$/.test(applicationId))throw new Error("BOT_ID / CLIENT_ID / DISCORD_CLIENT_ID must be a valid Discord application ID.");
  const botModeratorGuildId=env.BOT_MODERATOR_GUILD_ID?.trim()||null;
  if(botModeratorGuildId&&!/^\d{17,20}$/.test(botModeratorGuildId))throw new Error("BOT_MODERATOR_GUILD_ID must be a valid 17–20 digit Discord server ID.");

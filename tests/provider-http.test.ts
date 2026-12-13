@@ -191,11 +191,12 @@ test("provider responses larger than the cache limit remain usable but are not s
 
 
 test("provider responses with Vary or cookie headers are not shared through the cache", async () => {
-  for (const headers of [
+  const headerCases: Record<string, string>[] = [
     { vary: "Authorization" },
     { "set-cookie": "session=private" },
     { "cache-control": "private=\"set-cookie\"" },
-  ]) {
+  ];
+  for (const headers of headerCases) {
     let calls = 0;
     const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
     const fetcher = async () => new Response(String(++calls), { status: 200, headers });

@@ -167,10 +167,14 @@ async function searchLastFm(album: string, apiKey: string, fetcher: typeof fetch
 function unwrapSearchResult(value: string): string | null {
   const url = normalizedUrl(value);
   if (!url) return null;
-  if (url.hostname.endsWith("bing.com") || url.hostname.endsWith("duckduckgo.com") || url.hostname.endsWith("google.com")) {
+  const host = url.hostname.toLowerCase();
+  const isSearchHost = ["bing.com", "duckduckgo.com", "google.com"].some(domain =>
+    host === domain || host.endsWith("." + domain),
+  );
+  if (isSearchHost) {
     const redirect = url.searchParams.get("url") ?? url.searchParams.get("uddg") ?? url.searchParams.get("q");
     if (redirect) {
-      try { return new URL(decodeURIComponent(redirect)).toString(); } catch { return null; }
+      try { return new URL(redirect).toString(); } catch { return null; }
     }
   }
   return url.toString();

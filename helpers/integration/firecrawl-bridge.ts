@@ -175,7 +175,7 @@ function boundedInteger(value: number | undefined, fallback: number, min: number
 }
 
 function validateFormats(formats: FirecrawlFormat[] | undefined, includeRawHtml = false): FirecrawlFormat[] {
-  const values = formats?.length ? [...new Set(formats)] : ["markdown", "html"];
+  const values: FirecrawlFormat[] = formats?.length ? [...new Set(formats)] : ["markdown", "html"];
   if (includeRawHtml && !values.includes("rawHtml")) values.push("rawHtml");
   if (values.length > 6 || values.some(value => !["markdown", "html", "rawHtml", "links", "screenshot", "screenshot@fullPage"].includes(value))) {
     throw new TypeError("Unsupported Firecrawl Local output format.");

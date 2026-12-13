@@ -10,7 +10,7 @@
 import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "../../config/engine";
 import type { BaseTune } from "./tunes";
 import type { InstrumentConfig } from "./instruments";
-import { createNoiseBuffer, applyDecayToBuffer } from "./instruments";
+import { applyDecayToBuffer } from "./instruments";
 import { buildEffectsChain, type EffectNodes } from "./effects";
 
 // ---------------------------------------------------------------------------

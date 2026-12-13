@@ -7,19 +7,6 @@ import { api, errorMessage } from "../../../Lib/api";
 import type { DatabaseSearchResult, Resource, SectionLoadState } from "../../../Types/dashboard";
 import type { PageMetadata } from "../../Layout/navigation";
 
-function formatBytes(value: number | undefined): string {
-  if (!Number.isFinite(value) || value === undefined || value < 0) return "Unavailable";
-  if (value < 1024) return value + " B";
-  const units = ["KB", "MB", "GB", "TB"];
-  let amount = value / 1024;
-  let unit = 0;
-  while (amount >= 1024 && unit < units.length - 1) {
-    amount /= 1024;
-    unit += 1;
-  }
-  return amount.toFixed(1) + " " + units[unit];
-}
-
 export function DatabaseStatus({ selectedPage, resources, state, onLoad, guildId, csrf }: {
   selectedPage: PageMetadata;
   resources: Resource[];

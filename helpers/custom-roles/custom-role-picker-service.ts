@@ -5,7 +5,6 @@ import {
   type Role,
 } from "discord.js";
 import type { BotConfig } from "../runtime/config.js";
-import { logger } from "../runtime/logger.js";
 import {
   customRoleCooldownMessage,
   customRoleEligibility,

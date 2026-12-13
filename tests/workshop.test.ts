@@ -10,7 +10,7 @@ import {
   inviteWorkshopMember,listWorkshopInvitations,listWorkshopRevisionReports,reportWorkshopRevision,
   reserveWorkshopArchiveExport,reviewWorkshopRevision,reviewWorkshopRevisionReport,
   setWorkshopMilestoneStatus,setWorkshopProjectStatus,setWorkshopSectionDependencies,
-  setWorkshopSectionReviewer,submitWorkshopRevision,finishWorkshopArchiveExport,
+  submitWorkshopRevision,finishWorkshopArchiveExport,
 } from "../helpers/community/workshop.js";
 
 const GUILD="111111111111111111";

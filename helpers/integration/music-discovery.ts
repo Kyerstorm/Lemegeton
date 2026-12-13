@@ -1,5 +1,5 @@
 import type { BotConfig } from "../runtime/config.js";
-import { fetchProviderResponse } from "./provider-http.js";
+import { fetchProviderResponse, providerCacheOptions } from "./provider-http.js";
 
 const MUSICBRAINZ_API = "https://musicbrainz.org/ws/2";
 const LASTFM_API = "https://ws.audioscrobbler.com/2.0/";
@@ -548,11 +548,12 @@ export class MusicDiscovery {
   }
 
   async charts(kind: "artists" | "tracks"): Promise<MusicChartEntry[]> {
-    if (!this.providerStatus().lastfm) throw new Error("Last.fm requires an API key and LASTFM_NONCOMMERCIAL_CONFIRMED=true.");
+    const apiKey = this.config.lastFmApiKey;
+    if (!apiKey || !this.providerStatus().lastfm) throw new Error("Last.fm requires an API key and LASTFM_NONCOMMERCIAL_CONFIRMED=true.");
     const url = new URL(LASTFM_API);
     url.search = new URLSearchParams({
       method: kind === "artists" ? "chart.gettopartists" : "chart.gettoptracks",
-      api_key: this.config.lastFmApiKey,
+      api_key: apiKey,
       format: "json",
       limit: "10",
       page: "1",
@@ -561,25 +562,27 @@ export class MusicDiscovery {
   }
 
   async setlists(artistMbid: string, page = 1): Promise<MusicSetlist[]> {
-    if (!this.providerStatus().setlistfm) throw new Error("setlist.fm requires an API key and SETLISTFM_NONCOMMERCIAL_CONFIRMED=true.");
+    const apiKey = this.config.setlistFmApiKey;
+    if (!apiKey || !this.providerStatus().setlistfm) throw new Error("setlist.fm requires an API key and SETLISTFM_NONCOMMERCIAL_CONFIRMED=true.");
     if (!/^[0-9a-f-]{36}$/i.test(artistMbid)) return [];
     const url = new URL(SETLISTFM_API + "/artist/" + encodeURIComponent(artistMbid) + "/setlists");
     url.searchParams.set("p", String(Math.max(1, Math.min(20, Math.floor(page)))));
-    return parseSetlistFmSetlists(await cachedJson(url, { "x-api-key": this.config.setlistFmApiKey }, this.fetcher));
+    return parseSetlistFmSetlists(await cachedJson(url, { "x-api-key": apiKey }, this.fetcher));
   }
 
   async similarMusic(artist: string, album: string): Promise<MusicSimilarResult> {
     const artistName = artist.trim().slice(0, 150);
     const albumName = album.trim().slice(0, 180);
     if (!artistName || !albumName) throw new Error("Provide an album title and artist.");
-    if (!this.providerStatus().lastfm) throw new Error("Last.fm requires an API key and LASTFM_NONCOMMERCIAL_CONFIRMED=true.");
+    const apiKey = this.config.lastFmApiKey;
+    if (!apiKey || !this.providerStatus().lastfm) throw new Error("Last.fm requires an API key and LASTFM_NONCOMMERCIAL_CONFIRMED=true.");
 
     const infoUrl = new URL(LASTFM_API);
     infoUrl.search = new URLSearchParams({
       method: "album.getInfo",
       artist: artistName,
       album: albumName,
-      api_key: this.config.lastFmApiKey,
+      api_key: apiKey,
       format: "json",
       autocorrect: "1",
     }).toString();
@@ -591,7 +594,7 @@ export class MusicDiscovery {
         method: "track.getSimilar",
         artist: track.artist,
         track: track.title,
-        api_key: this.config.lastFmApiKey,
+        api_key: apiKey,
         format: "json",
         autocorrect: "1",
         limit: "10",
@@ -603,7 +606,7 @@ export class MusicDiscovery {
       url.search = new URLSearchParams({
         method: "tag.getTopAlbums",
         tag,
-        api_key: this.config.lastFmApiKey,
+        api_key: apiKey,
         format: "json",
         limit: "15",
       }).toString();

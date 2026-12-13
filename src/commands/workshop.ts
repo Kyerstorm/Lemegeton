@@ -1,10 +1,9 @@
 import {
-  ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,ModalBuilder,
-  PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,TextInputBuilder,TextInputStyle,
-  type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
-  type StringSelectMenuInteraction,
+  ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
+  type StringSelectMenuInteraction
 } from "discord.js";
 import type {FeatureCommand} from "../../helpers/commands/command.js";
+import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
 import {submitArchiveEntry} from "../../helpers/archive/archive.js";
 import {
@@ -19,20 +18,6 @@ import {
 
 type WorkshopDetails=NonNullable<Awaited<ReturnType<typeof getWorkshopProject>>>;
 
-function workshopModal(customId:string,title:string,fields:Array<{
-  id:string;label:string;paragraph?:boolean;required?:boolean;max?:number;placeholder?:string;
-}>):ModalBuilder{
-  const result=new ModalBuilder().setCustomId(customId).setTitle(title.slice(0,45));
-  for(const field of fields.slice(0,5)){
-    result.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder().setCustomId(field.id).setLabel(field.label.slice(0,45))
-        .setStyle(field.paragraph?TextInputStyle.Paragraph:TextInputStyle.Short)
-        .setMaxLength(field.max??200).setRequired(field.required??false)
-        .setPlaceholder(field.placeholder??"Optional"),
-    ));
-  }
-  return result;
-}
 
 function isManager(interaction:ButtonInteraction|StringSelectMenuInteraction|ModalSubmitInteraction|ChatInputCommandInteraction):boolean{
   return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
@@ -77,7 +62,7 @@ export class WorkshopCommand implements FeatureCommand{
     }
     if(action==="home"){await interaction.update(this.homePayload(isManager(interaction)));return true;}
     if(action==="create"){
-      await interaction.showModal(workshopModal("workshop:create-submit","Create a Workshop",[
+      await interaction.showModal(buildTextInputModal("workshop:create-submit","Create a Workshop",[
         {id:"title",label:"Project title",required:true,max:180},
         {id:"description",label:"Project description",required:true,paragraph:true,max:1_000},
       ]));
@@ -110,7 +95,7 @@ export class WorkshopCommand implements FeatureCommand{
         await interaction.reply({content:"That Workshop report is no longer pending.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.showModal(workshopModal(
+      await interaction.showModal(buildTextInputModal(
         "workshop:report-review-submit:"+(action==="report-hide"?"hide":"dismiss")+":"+report.id,
         "Review Workshop report",
         [{id:"note",label:"Moderator review note (optional)",paragraph:true,max:500}],
@@ -140,7 +125,7 @@ export class WorkshopCommand implements FeatureCommand{
         await interaction.reply({content:"The project owner or an invited editor can add sections.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.showModal(workshopModal("workshop:section-submit:"+projectId,"Add project section",[
+      await interaction.showModal(buildTextInputModal("workshop:section-submit:"+projectId,"Add project section",[
         {id:"title",label:"Section title",required:true,max:180},
         {id:"description",label:"Section scope",paragraph:true,max:500},
         {id:"assigned",label:"Contributor Discord user ID",max:20},
@@ -154,7 +139,7 @@ export class WorkshopCommand implements FeatureCommand{
         await interaction.reply({content:"The project owner or an invited editor can invite collaborators.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.showModal(workshopModal("workshop:invite-submit:"+projectId,"Invite a collaborator",[
+      await interaction.showModal(buildTextInputModal("workshop:invite-submit:"+projectId,"Invite a collaborator",[
         {id:"user_id",label:"Discord user ID",required:true,max:20},
         {id:"role",label:"Role: editor, contributor or reviewer",required:true,max:20},
       ]));
@@ -165,7 +150,7 @@ export class WorkshopCommand implements FeatureCommand{
         await interaction.reply({content:"The project owner or an invited editor can add milestones.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.showModal(workshopModal("workshop:milestone-submit:"+projectId,"Add a milestone",[
+      await interaction.showModal(buildTextInputModal("workshop:milestone-submit:"+projectId,"Add a milestone",[
         {id:"title",label:"Milestone title",required:true,max:160},
         {id:"description",label:"Milestone details",paragraph:true,max:500},
         {id:"due_at",label:"Optional ISO date or date-time with timezone",max:40},
@@ -177,7 +162,7 @@ export class WorkshopCommand implements FeatureCommand{
         await interaction.reply({content:"The project owner or an invited editor can assign reviewers.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.showModal(workshopModal("workshop:reviewer-submit:"+projectId+":"+sectionId,"Assign section reviewer",[
+      await interaction.showModal(buildTextInputModal("workshop:reviewer-submit:"+projectId+":"+sectionId,"Assign section reviewer",[
         {id:"reviewer_id",label:"Reviewer Discord user ID (blank clears)",max:20},
       ]));
       return true;
@@ -188,7 +173,7 @@ export class WorkshopCommand implements FeatureCommand{
         return true;
       }
       const current=item.dependencies.filter(entry=>entry.section_id===sectionId).map(entry=>entry.depends_on_section_id).join(", ");
-      await interaction.showModal(workshopModal("workshop:dependencies-submit:"+projectId+":"+sectionId,"Set section prerequisites",[
+      await interaction.showModal(buildTextInputModal("workshop:dependencies-submit:"+projectId+":"+sectionId,"Set section prerequisites",[
         {id:"dependencies",label:"Prerequisite section IDs, comma-separated",max:150,placeholder:current||"No prerequisites"},
       ]));
       return true;
@@ -200,7 +185,7 @@ export class WorkshopCommand implements FeatureCommand{
       }
       const section=item.sections.find(entry=>entry.id===sectionId);
       if(!section){await interaction.reply({content:"That section was not found.",flags:MessageFlags.Ephemeral});return true;}
-      await interaction.showModal(workshopModal("workshop:revision-submit:"+projectId+":"+sectionId,"Submit section revision",[
+      await interaction.showModal(buildTextInputModal("workshop:revision-submit:"+projectId+":"+sectionId,"Submit section revision",[
         {id:"content",label:"Revision content",required:true,paragraph:true,max:4_000},
       ]));
       return true;
@@ -213,14 +198,14 @@ export class WorkshopCommand implements FeatureCommand{
     }
     if(action==="report"){
       if(!sectionId||!revisionId)return false;
-      await interaction.showModal(workshopModal("workshop:report-submit:"+projectId+":"+sectionId+":"+revisionId,"Report a Workshop revision",[
+      await interaction.showModal(buildTextInputModal("workshop:report-submit:"+projectId+":"+sectionId+":"+revisionId,"Report a Workshop revision",[
         {id:"reason",label:"Why should moderators review this revision?",required:true,paragraph:true,max:500},
       ]));
       return true;
     }
     if(action==="reject"){
       if(!sectionId||!revisionId){await interaction.reply({content:"That revision is not available.",flags:MessageFlags.Ephemeral});return true;}
-      await interaction.showModal(workshopModal(
+      await interaction.showModal(buildTextInputModal(
         "workshop:review-submit:reject:"+projectId+":"+sectionId+":"+revisionId,
         "Reject section revision",
         [{id:"note",label:"Why is this revision rejected?",required:true,paragraph:true,max:500}],
@@ -229,7 +214,7 @@ export class WorkshopCommand implements FeatureCommand{
     }
     if(action==="changes"){
       if(!sectionId||!revisionId){await interaction.reply({content:"That revision is not available.",flags:MessageFlags.Ephemeral});return true;}
-      await interaction.showModal(workshopModal(
+      await interaction.showModal(buildTextInputModal(
         "workshop:review-submit:changes:"+projectId+":"+sectionId+":"+revisionId,
         "Request revision changes",
         [{id:"note",label:"What should the contributor change?",required:true,paragraph:true,max:500}],

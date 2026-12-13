@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder,
-  SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
-  PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, PermissionFlagsBits, TextInputStyle,
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
-  type StringSelectMenuInteraction,
+  type StringSelectMenuInteraction
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
@@ -17,21 +16,6 @@ import {
   searchSolvedIdentifyCases, solveIdentifyCase, voteIdentifyCandidate,
 } from "../../helpers/community/identify.js";
 
-function modal(customId: string, title: string, fields: Array<{
-  id: string; label: string; style?: TextInputStyle; required?: boolean; max?: number; placeholder?: string;
-}>): ModalBuilder {
-  const result = new ModalBuilder().setCustomId(customId).setTitle(title.slice(0, 45));
-  for (const field of fields.slice(0, 5)) {
-    result.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder().setCustomId(field.id).setLabel(field.label.slice(0, 45))
-        .setStyle(field.style ?? TextInputStyle.Short)
-        .setMaxLength(field.max ?? 200)
-        .setRequired(field.required ?? false)
-        .setPlaceholder(field.placeholder ?? "Optional"),
-    ));
-  }
-  return result;
-}
 
 function isManager(interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction): boolean {
   return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
@@ -116,13 +100,13 @@ export class IdentifyCommand implements FeatureCommand {
       return true;
     }
     if (action === "solved-search") {
-      await interaction.showModal(modal("identify:solved-search", "Search solved cases", [
+      await interaction.showModal(buildTextInputModal("identify:solved-search", "Search solved cases", [
         { id: "query", label: "Title, clue or remembered detail", required: true, max: 100 },
       ]));
       return true;
     }
     if (action === "create") {
-      await interaction.showModal(modal("identify:create-submit", "Create identification case", [
+      await interaction.showModal(buildTextInputModal("identify:create-submit", "Create identification case", [
         { id: "title", label: "Short title or question", required: true, max: 180 },
         { id: "description", label: "What do you remember?", required: true, style: TextInputStyle.Paragraph, max: 1_000 },
         { id: "category", label: "Media type (optional)", max: 50 },
@@ -151,7 +135,7 @@ export class IdentifyCommand implements FeatureCommand {
       return true;
     }
     if (action === "candidate") {
-      await interaction.showModal(modal("identify:candidate-submit:" + caseId, "Add a candidate", [
+      await interaction.showModal(buildTextInputModal("identify:candidate-submit:" + caseId, "Add a candidate", [
         { id: "title", label: "Candidate title", required: true, max: 200 },
         { id: "source", label: "HTTPS source link (required for manual candidates)", max: 500 },
         { id: "provider", label: "Provider name (optional)", max: 80 },
@@ -161,21 +145,21 @@ export class IdentifyCommand implements FeatureCommand {
       return true;
     }
     if (action === "provider-search") {
-      await interaction.showModal(modal("identify:provider-search:" + caseId, "Search media providers", [
+      await interaction.showModal(buildTextInputModal("identify:provider-search:" + caseId, "Search media providers", [
         { id: "query", label: "Title or remembered title fragment", required: true, max: 100 },
         { id: "category", label: "Category: anime, manga, book or music", max: 20 },
       ]));
       return true;
     }
     if (action === "evidence") {
-      await interaction.showModal(modal("identify:evidence-submit:" + caseId, "Add evidence", [
+      await interaction.showModal(buildTextInputModal("identify:evidence-submit:" + caseId, "Add evidence", [
         { id: "description", label: "Evidence and what it supports", required: true, style: TextInputStyle.Paragraph, max: 500 },
         { id: "source", label: "HTTPS evidence link (optional)", max: 500 },
       ]));
       return true;
     }
     if (action === "report") {
-      await interaction.showModal(modal("identify:report-submit:" + caseId, "Report case", [
+      await interaction.showModal(buildTextInputModal("identify:report-submit:" + caseId, "Report case", [
         { id: "reason", label: "Reason for report", required: true, style: TextInputStyle.Paragraph, max: 500 },
       ]));
       return true;
@@ -251,7 +235,7 @@ export class IdentifyCommand implements FeatureCommand {
         await interaction.reply({ content: "This provider search expired or the case is no longer available.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      await interaction.showModal(modal("identify:provider-explain:" + token + ":" + index,"Explain provider match",[
+      await interaction.showModal(buildTextInputModal("identify:provider-explain:" + token + ":" + index,"Explain provider match",[
         { id: "explanation", label: "Which clues does this match?", required: true, style: TextInputStyle.Paragraph, max: 500 },
       ]));
       return true;

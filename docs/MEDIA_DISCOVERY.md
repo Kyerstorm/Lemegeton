@@ -8,7 +8,7 @@ This guide documents the provider-backed media discovery features. Providers rem
 
 Title results are relevance-ranked across the selected providers using their returned primary, alternate, synonym, and subtitle titles. A provider failure does not discard other providers’ results; the response names the sources that could not be reached. A missing result is not treated as proof that a title does not exist.
 
-The current v3 webnovel search provider array contains NovelFire, Noveli.to, Novel Archive and Wuxia Click. All four are registry-marked `terms-review` and disabled unless the deployment operator confirms current terms and adds the source ID to `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. Novel Updates has parser code but remains `needs-review` and is not an active provider; ScribbleHub parser helpers exist but it is not in the 64-source registry or active provider list. Royal Road is a separate story-specific RSS integration. Same-title records remain attributed to their own provider IDs and are not merged automatically.
+The current webnovel search provider array contains Novel Updates, NovelFire, Noveli.to, Novel Archive and Wuxia Click. Novel Updates is a metadata-only exception that remains enabled despite its `needs-review` registry status; mature/adult-labelled entries are filtered, and synopsis, reviews, artwork and chapter bodies are not extracted. The other four providers are marked `terms-review` and remain disabled unless the deployment operator confirms current terms and adds their source IDs to `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. ScribbleHub parser helpers exist but it is not in the 64-source registry or active provider list. Royal Road is a separate story-specific RSS integration. Same-title records remain attributed to their own provider IDs and are not merged automatically.
 
 Use **/browse** with a media category and a title for a detailed record. For TMDB movie/TV discovery, leave the title blank to receive a filtered list instead.
 
@@ -54,7 +54,7 @@ The local ranking is a transparent metadata heuristic, not an AI-generated recom
 
 ## Release calendar
 
-Run **/release-calendar** to open one interactive menu for the seven-day preview and this server's digest settings. Use **Preview next 7 days** to inspect provider-backed dates, **Configure digests** to open a modal for channel, frequency, categories, and region, or **Disable digests** to stop delivery for the current server. Configuration and disable actions require Manage Server permission.
+Run **/community action:calendar** to open the Media & Community Calendar. The filter can show 7, 14 or 30 days of provider releases and community sessions. The calendar includes controls for timezone/digest configuration and disabling delivery. Use **/community action:calendar-configure** to view the required channel, timezone, local time and cadence fields, with optional categories, region and weekday. Configuration and disable actions require Manage Server permission.
 
 Currently supported sources are AniList airing schedules for anime, TMDB upcoming movie dates (using the configured region), and TMDB TV next-episode dates. The feed has a short in-memory cache and bounded request timeouts, and each entry names its source. Adult-flagged anime is excluded. The calendar does not claim to contain manga chapter or novel volume announcements because the configured providers do not expose a dependable, unified release schedule for those categories.
 

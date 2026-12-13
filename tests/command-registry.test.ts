@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCommandRegistry } from "../src/registry.js";
 import { loadConfig } from "../helpers/runtime/config.js";
-import { isFeatureName } from "../helpers/runtime/settings.js";
+import { FEATURE_NAMES, isFeatureName } from "../helpers/runtime/settings.js";
 
 test("registers the expanded community command entry points", () => {
   const config = loadConfig({
@@ -18,6 +18,7 @@ test("registers the expanded community command entry points", () => {
   assert.ok(names.includes("expedition"));
   assert.ok(names.includes("casebook"));
   assert.equal(new Set(names).size, names.length);
+  assert.deepEqual([...new Set(names.filter(isFeatureName))].sort(), [...FEATURE_NAMES].sort());
   assert.equal(isFeatureName("expedition"), true);
   assert.equal(isFeatureName("casebook"), true);
 });

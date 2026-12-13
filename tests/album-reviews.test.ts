@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { albumRatingsPayload } from "../helpers/media/album-presenter.js";
 import {
   albumReviewPage,
   parseAllMusicAlbumPage,
@@ -95,4 +96,14 @@ test("AllMusic parser rejects credentials in the URL authority but allows @ outs
     "Astrig Siranossian",
     "https://www.allmusic.com/album/sir-mw0004830990?ref=artist@example.test",
   ));
+});
+
+test("album presentation escapes literal backslashes before Markdown characters", () => {
+  const payload = albumRatingsPayload({
+    album: "North\\\\lane *Anemoia*",
+    artist: "Northlane",
+    sources: [],
+  }, "session", 0, "music");
+  const title = payload.embeds[0]?.data.title ?? "";
+  assert.ok(title.endsWith("North\\\\\\\\lane \\*Anemoia\\*"));
 });

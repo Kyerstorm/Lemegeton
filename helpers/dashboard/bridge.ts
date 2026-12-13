@@ -15,7 +15,7 @@ import { searchDatabaseContent } from "../runtime/database-search.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 
 
-import { logger, readRecentLogs } from "../runtime/logger.js";
+import { logger } from "../runtime/logger.js";
 import { createIssueLog } from "../runtime/issue-logs.js";
 import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "../runtime/command-access.js";
 import { isBotModerator } from "../commands/moderation.js";
@@ -38,12 +38,20 @@ import { getDashboardArchiveSettings, saveDashboardArchiveSettings } from "./arc
 
 
 const MAX_BODY_BYTES = 64 * 1024;
-const PROTECTED_COMMANDS = new Set(["settings", "language"]);
+const PROTECTED_COMMANDS = new Set(["settings"]);
 const MODERATOR_COMMANDS = new Set(["log", "moderators", "planned", "adminlogin", "convertlinks"]);
 const SECTIONS: Record<string, string> = {
   discover: "Discovery",
+  timeline: "Discovery",
+  industry: "Discovery",
+  identify: "Community",
   archive: "Archive",
   community: "Community",
+  exchange: "Community",
+  relay: "Community",
+  workshop: "Community",
+  capsule: "Community",
+  council: "Community",
   expedition: "Community",
   casebook: "Community",
   play: "Games",
@@ -322,17 +330,6 @@ export async function collectRuntimeHealth(
     node_version: process.versions.node,
     checked_at: Math.floor(Date.now() / 1000),
   };
-}
-
-async function guilds(client: Client): Promise<Record<string, unknown>[]> {
-  return [...client.guilds.cache.values()]
-    .map(guild => ({
-      id: guild.id,
-      name: guild.name,
-      icon: guild.iconURL({ extension: "png", size: 64 }),
-      member_count: guild.memberCount ?? null,
-    }))
-    .sort((left, right) => String(left.name).localeCompare(String(right.name)));
 }
 
 async function overview(
@@ -734,19 +731,6 @@ async function databaseResources(guildId: string): Promise<Record<string, unknow
   ];
 }
 
-function integrations(config: BotConfig): Record<string, unknown>[] {
-  return [
-    { name: "AniList", configured: Boolean(config.anilistApiUrl), detail: "Anime, manga and light-novel metadata" },
-    { name: "Steam", configured: Boolean(config.steamApiKey), detail: "Game and player metadata" },
-    { name: "IGDB", configured: Boolean(config.igdbClientId && config.igdbClientSecret), detail: "Video-game metadata and artwork" },
-    { name: "TMDB", configured: Boolean(config.tmdbBearerToken), detail: "Film and television metadata" },
-    { name: "Google Books", configured: Boolean(config.googleBooksApiKey), detail: "Book and edition metadata" },
-    { name: "Private RocksDB storage", configured: Boolean(config.rocksDbPath), detail: "Private archive and role-icon assets" },
-    { name: "Shared Redis cache", configured: Boolean(config.cacheRedisUrl), detail: config.cacheRedisUrl ? "RESP3 cross-process cache tier is configured." : "Redis is not configured; local cache tiers remain available." },
-    { name: "Local redb cache", configured: Boolean(config.cacheL3Path), detail: config.cacheL3Path ? "Optional bounded on-disk cache tier is configured." : "The optional local disk cache tier is disabled." },
-  ];
-}
-
 async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -1134,7 +1118,7 @@ async function handleRequest(
     jsonResponse(response, 200, page);
     return;
   }
-  match = /^\\/guilds\\/(\\d{17,20})\\/search$/.exec(url.pathname);
+  match = /^\/guilds\/(\d{17,20})\/search$/.exec(url.pathname);
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }
@@ -1160,7 +1144,7 @@ async function handleRequest(
     return;
   }
 
-  match = /^\\/guilds\\/(\\d{17,20})\\/database$/.exec(url.pathname);
+  match = /^\/guilds\/(\d{17,20})\/database$/.exec(url.pathname);
   if (request.method === "GET" && match) {
     const guild = guildFor(client, match[1]!);
     if (!guild) { errorResponse(response, 404, "The bot is no longer in this server."); return; }

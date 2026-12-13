@@ -1,10 +1,13 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   EmbedBuilder,
+  FileUploadBuilder,
+  LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
@@ -29,6 +32,19 @@ import { setProviderFooter } from "../../helpers/runtime/discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { MusicDiscovery, type MusicReleaseType } from "../../helpers/integration/music-discovery.js";
+import { findAlbumLinks } from "../../helpers/integration/album-links.js";
+import { findAlbumReviews } from "../../helpers/integration/album-reviews.js";
+import { albumLinkRows, albumRatingsPayload } from "../../helpers/media/album-presenter.js";
+import {
+  createAlbumLookupSession,
+  getAlbumLookupSession,
+  saveAlbumLookupReviews,
+} from "../../helpers/media/album-sessions.js";
+import {
+  classifyArchiveUpload,
+  downloadArchiveUpload,
+  stripArchiveImageMetadata,
+} from "../../helpers/media/media-storage.js";
 import {
   addMusicTracker,
   cleanMusicText,
@@ -154,6 +170,30 @@ function exploreArtistModal(): ModalBuilder {
     );
 }
 
+function albumLinksModal(): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId("music:album-links")
+    .setTitle("Find album destinations")
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Album name")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("album_name")
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(200)
+            .setRequired(true)
+            .setPlaceholder("Album title"),
+        ),
+      new LabelBuilder()
+        .setLabel("Album cover")
+        .setDescription("Upload one image. The image is re-encoded before it is attached.")
+        .setFileUploadComponent(
+          new FileUploadBuilder().setCustomId("album_cover").setRequired(true).setMinValues(1).setMaxValues(1),
+        ),
+    );
+}
+
 function removeConfirmation(tracker: MusicTracker): MusicPayload {
   const embed = new EmbedBuilder()
     .setColor(EMBED_COLOURS.danger)
@@ -180,10 +220,12 @@ export class MusicCommand implements FeatureCommand {
     .setName("music")
     .setDescription("Explore artists, releases, ratings and live music, and track new releases.");
 
+  private readonly config: BotConfig;
   private readonly runtime;
   private readonly discovery: MusicDiscovery;
 
   constructor(config: BotConfig) {
+    this.config = config;
     this.runtime = getMusicRuntime(config);
     this.discovery = new MusicDiscovery(config);
   }
@@ -263,7 +305,8 @@ export class MusicCommand implements FeatureCommand {
     }
     if (action === "radar" && trackerId) {
       const parts = interaction.customId.split(":");
-      const filter = isReleaseRadarFilter(parts[3] ?? "") ? parts[3]! : "all";
+      const requestedFilter = parts[3] ?? "";
+      const filter: ReleaseRadarFilter = isReleaseRadarFilter(requestedFilter) ? requestedFilter : "all";
       const offset = Number(parts[4] ?? "0");
       await interaction.deferUpdate();
       try {

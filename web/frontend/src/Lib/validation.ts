@@ -39,16 +39,12 @@ export function validateArchiveSettings(settings: ArchiveSettings, guildId: stri
 
 export function validateServerSettingsUpdate(update: {
   leave_action?: unknown;
-  language_code?: unknown;
 }): string | null {
-  const hasRetention = Object.prototype.hasOwnProperty.call(update, "leave_action");
-  const hasLanguage = Object.prototype.hasOwnProperty.call(update, "language_code");
-  if (!hasRetention && !hasLanguage) return "Choose a server setting to update.";
-  if (hasRetention && update.leave_action !== "delete" && update.leave_action !== "retain") {
-    return "Choose whether to delete or retain this server's data.";
+  if (!Object.prototype.hasOwnProperty.call(update, "leave_action")) {
+    return "Choose a server setting to update.";
   }
-  if (hasLanguage && (typeof update.language_code !== "string" || !/^[a-z]{2,3}$/.test(update.language_code))) {
-    return "Choose a supported server language.";
+  if (update.leave_action !== "delete" && update.leave_action !== "retain") {
+    return "Choose whether to delete or retain this server's data.";
   }
   return null;
 }

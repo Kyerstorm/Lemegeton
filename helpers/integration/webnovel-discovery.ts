@@ -433,22 +433,6 @@ latestChapters,
 });
 }
 
-async function searchScribbleHub(query: string): Promise<WebNovelMedia[]> {
-const url = new URL("https://www.scribblehub.com/series-finder/");
-url.searchParams.set("sf", "1");
-url.searchParams.set("sh", query);
-url.searchParams.set("pg", "1");
-const page = await fetchPublicPage(url.toString(), { includeHtml: true, includeText: false, timeoutMs: 10_000, retries: 1 });
-const items = parseScribbleHubSearch(page.html ?? "", page.url);
-const details = await Promise.allSettled(items.slice(0, 4).map(enrichScribbleHub));
-return items.slice(0, 4).flatMap((item, index) => {
-const result = details[index];
-if (result?.status === "fulfilled" && result.value) return [result.value];
-const fallback = makeRecord("ScribbleHub", { title: item.title, sourceUrl: item.sourceUrl, image: item.image });
-return fallback ? [fallback] : [];
-});
-}
-
 type NovelArchiveNovel = {
 id?: string | number;
 title?: string;

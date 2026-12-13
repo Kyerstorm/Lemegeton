@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CookieJar } from "tough-cookie";
-import { fetchPublicPage, fetchJson, fetchXml, fetchSitemapUrls, fetchMany, extractStructuredData, crawlPublicSite, ScrapeBlockedError, validatePublicHttpUrl, resolvePublicAddresses } from "../helpers/integration/web-scraper.js";
+import { fetchPublicPage, fetchJson, fetchXml, fetchSitemapUrls, fetchMany, extractStructuredData, ScrapeBlockedError, validatePublicHttpUrl, resolvePublicAddresses } from "../helpers/integration/web-scraper.js";
 import { parseNovelFireSearch, buildNovelFireSearchUrl, parseNovelFireChapterData, parseNoveliToSearch, parseNoveliToDetail, parseNovelArchiveSearch, parseWuxiaClickPageData, parseNovelUpdatesSearch } from "../helpers/integration/webnovel-discovery.js";
 
 test("URL validation rejects local hosts, non-public IPv4 ranges and unsupported schemes", () => {

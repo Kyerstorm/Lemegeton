@@ -22,7 +22,6 @@ import {
 } from "./custom-roles.js";
 
 const EVENT_BATCH_MS = 10_000;
-const SNOOZE_HOURS = 24;
 const RECENT_WINDOW_MS = 10 * 60_000;
 type ArchiveReason = { userId: string; reason: string };
 
@@ -401,7 +400,7 @@ export async function onCustomRoleRoleDelete(role: Role, massArchiveThreshold = 
     await audit(guild, "The Custom Roles anchor **" + role.name + "** was deleted. Member role actions are paused until an administrator selects a new anchor.");
   }
   if (settings.allowed_role_ids.includes(role.id)) {
-    settings = await updateCustomRoleSettings(guild.id, {
+    await updateCustomRoleSettings(guild.id, {
       allowed_role_ids: settings.allowed_role_ids.filter(id => id !== role.id),
     });
     await audit(guild, "Allowed role **" + role.name + "** was deleted. Rechecking members who depended on it.");

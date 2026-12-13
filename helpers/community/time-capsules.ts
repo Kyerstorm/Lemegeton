@@ -1,9 +1,15 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
 import { randomUUID } from "node:crypto";
 import { logger } from "../runtime/logger.js";
-import { cleanText } from "../security/security.js";
+import { cleanText, isValidHttpsUrl, safeDisplay } from "../security/security.js";
+import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 import type { Client } from "discord.js";
-import { EmbedBuilder as DiscordEmbedBuilder } from "discord.js";
+import { AttachmentBuilder, ChannelType, EmbedBuilder as DiscordEmbedBuilder, PermissionFlagsBits } from "discord.js";
+import {
+  queueTimeCapsuleAttachmentCleanup,
+  readTimeCapsuleAttachment,
+  type StoredTimeCapsuleAttachment,
+} from "../media/media-storage.js";
 
 export type CapsuleAudience = "owner" | "contributors" | "guild";
 export type CapsuleStatus = "collecting" | "sealed" | "revealing" | "revealed" | "cancelled" | "failed";
@@ -20,6 +26,7 @@ export interface TimeCapsule {
   audience: CapsuleAudience;
   status: CapsuleStatus;
   delivery_error: string | null;
+  revealed_message_id: string | null;
   created_at: string;
   contribution_count: number;
 }
@@ -28,6 +35,10 @@ export interface TimeCapsuleContribution {
   id: string;
   contributor_id: string;
   content: string;
+  attachment_name: string | null;
+  attachment_content_type: string | null;
+  attachment_size_bytes: number | null;
+  source_url: string | null;
   created_at: string;
 }
 
@@ -39,10 +50,18 @@ interface DueCapsule {
   title: string;
   description: string;
   audience: CapsuleAudience;
+  release_at: string;
+  time_zone: string;
   claim_token: string;
 }
 
+interface DeliverableTimeCapsuleContribution extends TimeCapsuleContribution {
+  object_key: string | null;
+}
+
 const USER_ID_PATTERN = /^\d{17,20}$/;
+const MAX_CAPSULE_FILE_ATTACHMENTS = 9;
+const MAX_CAPSULE_TOTAL_FILE_BYTES = 18 * 1024 * 1024;
 let workerTimer: NodeJS.Timeout | undefined;
 let workerPromise: Promise<void> | undefined;
 let workerRunning = false;
@@ -172,13 +191,28 @@ export async function listTimeCapsules(guildId: string, limit = 15, viewerId?: s
   id: string; owner_id: string; title: string; release_at: string; time_zone: string; audience: CapsuleAudience; status: CapsuleStatus; contribution_count: number;
 }>> {
   return query(
-    `SELECT c.id::text,c.owner_id::text,c.title,c.release_at,
+    `SELECT c.id::text,
+      CASE WHEN c.audience='guild' OR c.owner_id=$3 THEN c.owner_id::text ELSE '' END AS owner_id,
+      c.title,c.release_at,
       COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=c.id AND z.guild_id=c.guild_id),'UTC') AS time_zone,
       c.audience,c.status,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
-     FROM time_capsules c WHERE c.guild_id=$1 AND c.status IN ('collecting','sealed')
+     FROM time_capsules c WHERE c.guild_id=$1
+       AND (
+         c.status IN ('collecting','sealed')
+         OR (c.status='failed' AND c.owner_id=$3)
+         OR (c.status='revealed' AND (
+           c.audience='guild' OR c.owner_id=$3
+           OR (c.audience='contributors' AND EXISTS (
+             SELECT 1 FROM time_capsule_contributions v
+             WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+           ))
+         ))
+       )
        AND (c.audience<>'owner' OR c.owner_id=$3)
-     ORDER BY c.release_at ASC LIMIT $2`,
+     ORDER BY CASE WHEN c.status='failed' THEN 0 WHEN c.status='revealed' THEN 2 ELSE 1 END,
+       CASE WHEN c.status IN ('collecting','sealed') THEN c.release_at END ASC,
+       CASE WHEN c.status='revealed' THEN c.release_at END DESC LIMIT $2`,
     [guildId,Math.max(1,Math.min(25,Math.floor(limit))),viewerId??""],
   );
 }
@@ -189,7 +223,10 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
 } | null> {
   const viewer = viewerId ?? "";
   const capsule = await queryOne<TimeCapsule>(
-    `SELECT c.id::text,c.guild_id::text,c.owner_id::text,c.channel_id::text,c.title,
+    `SELECT c.id::text,c.guild_id::text,
+      CASE WHEN c.audience='guild' OR c.owner_id=$3 THEN c.owner_id::text ELSE '' END AS owner_id,
+      CASE WHEN c.audience='guild' OR c.owner_id=$3 THEN c.channel_id::text ELSE '' END AS channel_id,
+      c.title,
       CASE
         WHEN c.status='collecting' AND c.owner_id=$3 THEN c.description
         WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
@@ -200,20 +237,75 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
       COALESCE((SELECT z.time_zone FROM time_capsule_time_zones z WHERE z.capsule_id=c.id AND z.guild_id=c.guild_id),'UTC') AS time_zone,
       c.audience,c.status,
       CASE WHEN c.owner_id=$3 THEN c.delivery_error ELSE NULL END AS delivery_error,
+      CASE WHEN c.owner_id=$3 THEN c.revealed_message_id::text ELSE NULL END AS revealed_message_id,
       c.created_at,
       (SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.guild_id=c.guild_id)::INT AS contribution_count
-     FROM time_capsules c WHERE c.id=$1 AND c.guild_id=$2 AND (c.audience<>'owner' OR c.owner_id=$3)`,
+     FROM time_capsules c WHERE c.id=$1 AND c.guild_id=$2
+       AND (c.audience<>'owner' OR c.owner_id=$3)
+       AND (c.status NOT IN ('failed','cancelled') OR c.owner_id=$3)
+       AND (c.status<>'revealed' OR c.audience<>'contributors' OR c.owner_id=$3 OR EXISTS (
+         SELECT 1 FROM time_capsule_contributions v
+         WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+       ))`,
     [capsuleId,guildId,viewer],
   );
   if (!capsule) return null;
   const contributions = await query<TimeCapsuleContribution>(
-    `SELECT x.id::text,x.contributor_id::text,
+    `SELECT
       CASE
-        WHEN c.status='collecting' AND c.owner_id=$3 THEN x.content
+        WHEN c.audience='guild' OR c.owner_id=$3 OR x.contributor_id=$3
+          OR (c.status='revealed' AND c.audience='contributors' AND EXISTS (
+            SELECT 1 FROM time_capsule_contributions v
+            WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+          )) THEN x.id::text
+        ELSE ''
+      END AS id,
+      CASE
+        WHEN c.audience='guild' OR c.owner_id=$3 OR x.contributor_id=$3
+          OR (c.status='revealed' AND c.audience='contributors' AND EXISTS (
+            SELECT 1 FROM time_capsule_contributions v
+            WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+          )) THEN x.contributor_id::text
+        ELSE ''
+      END AS contributor_id,
+      CASE
+        WHEN c.status='collecting' AND (c.owner_id=$3 OR x.contributor_id=$3) THEN x.content
         WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
           (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN x.content
         ELSE ''
-      END AS content,x.created_at
+      END AS content,
+      CASE
+        WHEN c.status='collecting' AND (c.owner_id=$3 OR x.contributor_id=$3) THEN x.attachment_name
+        WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
+          (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN x.attachment_name
+        ELSE NULL
+      END AS attachment_name,
+      CASE
+        WHEN c.status='collecting' AND (c.owner_id=$3 OR x.contributor_id=$3) THEN x.attachment_content_type
+        WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
+          (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN x.attachment_content_type
+        ELSE NULL
+      END AS attachment_content_type,
+      CASE
+        WHEN c.status='collecting' AND (c.owner_id=$3 OR x.contributor_id=$3) THEN x.attachment_size_bytes
+        WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
+          (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN x.attachment_size_bytes
+        ELSE NULL
+      END AS attachment_size_bytes,
+      CASE
+        WHEN c.status='collecting' AND (c.owner_id=$3 OR x.contributor_id=$3) THEN x.source_url
+        WHEN c.status='revealed' AND (c.audience='guild' OR c.owner_id=$3 OR
+          (c.audience='contributors' AND EXISTS (SELECT 1 FROM time_capsule_contributions v WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3))) THEN x.source_url
+        ELSE NULL
+      END AS source_url,
+      CASE
+        WHEN c.audience='guild' OR c.owner_id=$3 OR x.contributor_id=$3
+          OR (c.status='revealed' AND c.audience='contributors' AND EXISTS (
+            SELECT 1 FROM time_capsule_contributions v
+            WHERE v.capsule_id=c.id AND v.guild_id=c.guild_id AND v.contributor_id=$3
+          )) THEN x.created_at
+        ELSE ''
+      END AS created_at
      FROM time_capsule_contributions x JOIN time_capsules c ON c.id=x.capsule_id AND c.guild_id=x.guild_id
      WHERE x.capsule_id=$1 AND x.guild_id=$2 ORDER BY x.created_at ASC LIMIT 100`,
     [capsuleId,guildId,viewer],
@@ -223,21 +315,115 @@ export async function getTimeCapsule(guildId: string, capsuleId: string, viewerI
 
 export async function contributeToTimeCapsule(input: {
   guildId: string; capsuleId: string; contributorId: string; content: string;
+  attachment?: StoredTimeCapsuleAttachment; sourceUrl?: string; removeAttachment?: boolean;
 }): Promise<boolean> {
-  if (!USER_ID_PATTERN.test(input.contributorId)) throw new Error("A valid Discord contributor ID is required.");
-  const content = requiredText(input.content, 2_500, "Contribution");
-  const row = await queryOne<{ id: string }>(
-    `INSERT INTO time_capsule_contributions (capsule_id,guild_id,contributor_id,content)
-     SELECT c.id,c.guild_id,$3,$4 FROM time_capsules c
-     WHERE c.id=$1 AND c.guild_id=$2 AND c.status='collecting'
-       AND (c.audience<>'owner' OR c.owner_id=$3)
-       AND ((SELECT COUNT(*) FROM time_capsule_contributions x WHERE x.capsule_id=c.id)<50
-         OR EXISTS (SELECT 1 FROM time_capsule_contributions x WHERE x.capsule_id=c.id AND x.contributor_id=$3))
-     ON CONFLICT (capsule_id,contributor_id) DO UPDATE SET content=excluded.content,created_at=CURRENT_TIMESTAMP
-     RETURNING id::text AS id`,
-    [input.capsuleId,input.guildId,input.contributorId,content],
-  );
-  if (!row) throw new Error("That capsule is not accepting contributions.");
+  if (!USER_ID_PATTERN.test(input.guildId) || !USER_ID_PATTERN.test(input.contributorId)) {
+    throw new Error("A valid server and Discord contributor ID are required.");
+  }
+  const content = cleanText(input.content, 2_500);
+  const sourceValue = input.sourceUrl?.trim() ?? "";
+  if (sourceValue.length > 500) throw new Error("Capsule source links are limited to 500 characters.");
+  const sourceUrl = isValidHttpsUrl(sourceValue);
+
+  const attachment = input.attachment ?? null;
+  if (attachment && input.removeAttachment) {
+    throw new Error("Upload a replacement file or remove the current file, not both.");
+  }
+  if (attachment) {
+    const prefix = `time-capsules/${input.guildId}/`;
+    if (!attachment.objectKey.startsWith(prefix)
+      || attachment.objectKey.slice(prefix.length).includes("/")
+      || attachment.objectKey.includes("..")
+      || !attachment.name || attachment.name.length > 120
+      || attachment.sizeBytes < 1 || attachment.sizeBytes > 8 * 1024 * 1024
+      || !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(attachment.contentType)) {
+      throw new Error("The capsule attachment metadata is invalid.");
+    }
+  }
+
+  const previousObjectKey = await transaction(async client => {
+    const selected = await client.query(
+      "SELECT owner_id::text,status,audience FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    const capsule = selected.rows[0] as { owner_id: string; status: string; audience: string } | undefined;
+    if (!capsule || capsule.status !== "collecting" || (capsule.audience === "owner" && capsule.owner_id !== input.contributorId)) {
+      throw new Error("That capsule is not accepting contributions.");
+    }
+
+    const existing = await client.query(
+      "SELECT object_key,attachment_name,attachment_size_bytes FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2 AND contributor_id=$3",
+      [input.capsuleId,input.guildId,input.contributorId],
+    );
+    const previousKey = (existing.rows[0] as { object_key: string | null } | undefined)?.object_key ?? null;
+    if (!content && !attachment && !sourceUrl && (!previousKey || input.removeAttachment)) {
+      throw new Error("Add a message, one supported file or an HTTPS source link.");
+    }
+    if (input.removeAttachment && !previousKey) {
+      throw new Error("Your contribution does not have an attachment to remove.");
+    }
+
+    const countResult = await client.query(
+      "SELECT COUNT(*) AS count FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2",
+      [input.capsuleId,input.guildId],
+    );
+    if (Number((countResult.rows[0] as { count: number | string } | undefined)?.count ?? 0) >= 50 && !existing.rowCount) {
+      throw new Error("This capsule has reached its 50-contributor limit.");
+    }
+
+    if (attachment) {
+      const mediaAsset = await client.query(
+        "SELECT content_type,size_bytes FROM media_assets " +
+        "WHERE provider='rocksdb' AND is_private=TRUE AND guild_id=$1 AND namespace=$2 AND object_key=$3 AND uploaded_by=$4 FOR SHARE",
+        [input.guildId,`time-capsules/${input.guildId}`,attachment.objectKey,input.contributorId],
+      );
+      const registeredAsset = mediaAsset.rows[0] as { content_type: string; size_bytes: string | number } | undefined;
+      if (!registeredAsset) throw new Error("That attachment is not registered to this contributor and server.");
+      if (registeredAsset.content_type !== attachment.contentType || Number(registeredAsset.size_bytes) !== attachment.sizeBytes) {
+        throw new Error("The capsule attachment metadata does not match its stored file.");
+      }
+      const attachmentCount = await client.query(
+        "SELECT COUNT(*) AS count,COALESCE(SUM(attachment_size_bytes),0) AS size_bytes " +
+        "FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2 AND object_key IS NOT NULL AND contributor_id<>$3",
+        [input.capsuleId,input.guildId,input.contributorId],
+      );
+      const stored = attachmentCount.rows[0] as { count: number | string; size_bytes: number | string } | undefined;
+      if (Number(stored?.count ?? 0) >= MAX_CAPSULE_FILE_ATTACHMENTS) {
+        throw new Error("A capsule can contain at most 9 uploaded files; one of Discord's 10 attachment slots is reserved for its complete transcript.");
+      }
+      if (Number(stored?.size_bytes ?? 0) + attachment.sizeBytes > MAX_CAPSULE_TOTAL_FILE_BYTES) {
+        throw new Error("A capsule's uploaded files must total 18 MB or less so the reveal fits Discord's message-size limit.");
+      }
+    }
+
+    const result = await client.query(
+      `INSERT INTO time_capsule_contributions
+       (capsule_id,guild_id,contributor_id,content,object_key,source_url,attachment_name,attachment_content_type,attachment_size_bytes)
+       SELECT c.id,c.guild_id,$3,$4,$5,$6,$7,$8,$9 FROM time_capsules c
+       WHERE c.id=$1 AND c.guild_id=$2 AND c.status='collecting'
+         AND (c.audience<>'owner' OR c.owner_id=$3)
+       ON CONFLICT (capsule_id,contributor_id) DO UPDATE SET
+         content=excluded.content,
+         object_key=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.object_key,time_capsule_contributions.object_key) END,
+         source_url=excluded.source_url,
+         attachment_name=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.attachment_name,time_capsule_contributions.attachment_name) END,
+         attachment_content_type=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.attachment_content_type,time_capsule_contributions.attachment_content_type) END,
+         attachment_size_bytes=CASE WHEN $10 THEN NULL ELSE COALESCE(excluded.attachment_size_bytes,time_capsule_contributions.attachment_size_bytes) END,
+         created_at=CURRENT_TIMESTAMP
+       RETURNING id::text AS id`,
+      [
+        input.capsuleId,input.guildId,input.contributorId,content,attachment?.objectKey??null,sourceUrl,
+        attachment?.name??null,attachment?.contentType??null,attachment?.sizeBytes??null,input.removeAttachment===true,
+      ],
+    );
+    if (!result.rowCount) throw new Error("That capsule is not accepting contributions.");
+    return previousKey;
+  });
+
+  if (previousObjectKey && (input.removeAttachment === true
+    || (attachment !== null && previousObjectKey !== attachment.objectKey))) {
+    await queueTimeCapsuleAttachmentCleanup(input.guildId,previousObjectKey);
+  }
   return true;
 }
 
@@ -272,31 +458,51 @@ export async function updateTimeCapsuleDetails(input: {
 export async function withdrawTimeCapsuleContribution(input: {
   guildId: string; capsuleId: string; contributorId: string;
 }): Promise<boolean> {
-  const rows = await query(
-    `DELETE FROM time_capsule_contributions
-     WHERE capsule_id=$1 AND guild_id=$2 AND contributor_id=$3
-       AND EXISTS (
-         SELECT 1 FROM time_capsules c
-         WHERE c.id=$1 AND c.guild_id=$2 AND c.status='collecting'
-       )
-     RETURNING id`,
-    [input.capsuleId,input.guildId,input.contributorId],
-  );
-  return rows.length > 0;
+  const result = await transaction(async client => {
+    const capsule = await client.query<{ status: string }>(
+      "SELECT status FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    if (capsule.rows[0]?.status !== "collecting") return { removed: false, objectKey: null };
+    const rows = await client.query<{ object_key: string | null }>(
+      "DELETE FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2 AND contributor_id=$3 RETURNING object_key",
+      [input.capsuleId,input.guildId,input.contributorId],
+    );
+    return {
+      removed: rows.rowCount > 0,
+      objectKey: rows.rows[0]?.object_key ?? null,
+    };
+  });
+  if (result.objectKey) await queueTimeCapsuleAttachmentCleanup(input.guildId,result.objectKey);
+  return result.removed;
 }
 
 export async function moveTimeCapsuleDestination(input: {
-  guildId: string; capsuleId: string; ownerId: string; channelId: string;
+  guildId: string; capsuleId: string; ownerId: string; channelId: string; confirmation?: string;
 }): Promise<void> {
   if (!USER_ID_PATTERN.test(input.channelId)) throw new Error("Enter a valid Discord channel ID.");
   await transaction(async client => {
     const result = await client.query(
-      "SELECT owner_id::text,status,audience FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      "SELECT owner_id::text,status,audience,revealed_message_id::text FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
       [input.capsuleId,input.guildId],
     );
-    const capsule = result.rows[0] as { owner_id: string; status: string; audience: string } | undefined;
+    const capsule = result.rows[0] as {
+      owner_id: string; status: string; audience: string; revealed_message_id: string | null;
+    } | undefined;
     if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can change its destination.");
     if (capsule.audience !== "guild") throw new Error("Only guild-audience capsules have a destination channel.");
+    if (capsule.status === "failed") {
+      if (capsule.revealed_message_id) throw new Error("A recorded reveal already exists; reconcile it instead of moving the capsule.");
+      if (input.confirmation?.trim() !== "NO MESSAGE WAS POSTED") {
+        throw new Error("Check the original channel and type NO MESSAGE WAS POSTED before moving this failed reveal.");
+      }
+      await client.query(
+        "UPDATE time_capsules SET channel_id=$1,status='sealed',delivery_error=NULL,claim_token=NULL,claimed_at=NULL " +
+        "WHERE id=$2 AND guild_id=$3 AND owner_id=$4 AND status='failed' AND revealed_message_id IS NULL",
+        [input.channelId,input.capsuleId,input.guildId,input.ownerId],
+      );
+      return;
+    }
     if (!["collecting","sealed"].includes(capsule.status)) throw new Error("The destination can only change before delivery begins.");
     await client.query(
       "UPDATE time_capsules SET channel_id=$1 WHERE id=$2 AND guild_id=$3 AND status IN ('collecting','sealed')",
@@ -316,7 +522,10 @@ export async function markFailedTimeCapsuleDelivered(input: {
     const capsule = result.rows[0] as { owner_id: string; status: string; audience: string } | undefined;
     if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can reconcile delivery.");
     if (capsule.status !== "failed") throw new Error("Only a failed delivery can be reconciled.");
-    if (input.confirmation.trim() !== "DELIVERED") throw new Error("Type DELIVERED to confirm that the reveal was sent.");
+    const expected = capsule.audience === "contributors" ? "ALL RECIPIENTS RECEIVED IT" : "DELIVERED";
+    if (input.confirmation.trim() !== expected) {
+      throw new Error("Confirm the actual delivery outcome by typing: " + expected);
+    }
     if (capsule.audience === "guild" && !USER_ID_PATTERN.test(input.messageId ?? "")) {
       throw new Error("Provide the Discord message ID of the reveal in the configured channel.");
     }
@@ -343,7 +552,8 @@ export async function retryFailedTimeCapsule(input: {
     if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can retry delivery.");
     if (capsule.status !== "failed") throw new Error("Only a failed delivery can be retried.");
     if (capsule.revealed_message_id) throw new Error("A recorded reveal message already exists; do not retry it.");
-    const expected = capsule.audience === "guild" ? "NO MESSAGE WAS POSTED" : "NO RECIPIENT RECEIVED IT";
+    const expected = capsule.audience === "guild" ? "NO MESSAGE WAS POSTED"
+      : capsule.audience === "owner" ? "NO DM WAS RECEIVED" : "RETRY MAY DUPLICATE RECEIVED DMS";
     if (input.confirmation.trim() !== expected) {
       throw new Error("Delivery is never retried automatically. Confirm the destination was checked by typing: " + expected);
     }
@@ -383,15 +593,51 @@ export async function sealTimeCapsule(input: {
 export async function cancelTimeCapsule(input: {
   guildId: string; capsuleId: string; ownerId: string;
 }): Promise<void> {
-  const row = await queryOne<{ owner_id: string; status: string }>(
-    "SELECT owner_id::text,status FROM time_capsules WHERE id=$1 AND guild_id=$2",
-    [input.capsuleId,input.guildId],
-  );
-  if (!row || row.owner_id !== input.ownerId) throw new Error("Only the capsule owner can cancel it.");
-  if (!["collecting","sealed"].includes(row.status)) throw new Error("This capsule can no longer be cancelled.");
-  await query(
-    "UPDATE time_capsules SET status='cancelled' WHERE id=$1 AND guild_id=$2 AND status IN ('collecting','sealed')",
-    [input.capsuleId,input.guildId],
+  const objectKeys = await transaction(async client => {
+    const selected = await client.query(
+      "SELECT owner_id::text,status FROM time_capsules WHERE id=$1 AND guild_id=$2 FOR UPDATE",
+      [input.capsuleId,input.guildId],
+    );
+    const capsule = selected.rows[0] as { owner_id: string; status: string } | undefined;
+    if (!capsule || capsule.owner_id !== input.ownerId) throw new Error("Only the capsule owner can cancel it.");
+    if (!["collecting","sealed"].includes(capsule.status)) throw new Error("This capsule can no longer be cancelled.");
+
+    const attachments = await client.query(
+      "SELECT object_key FROM time_capsule_contributions WHERE capsule_id=$1 AND guild_id=$2 AND object_key IS NOT NULL",
+      [input.capsuleId,input.guildId],
+    );
+    const keys = attachments.rows.map(row => (row as { object_key: string }).object_key);
+    await client.query(
+      "UPDATE time_capsule_contributions SET content='',source_url=NULL,object_key=NULL,attachment_name=NULL," +
+      "attachment_content_type=NULL,attachment_size_bytes=NULL WHERE capsule_id=$1 AND guild_id=$2",
+      [input.capsuleId,input.guildId],
+    );
+    await client.query(
+      "UPDATE time_capsules SET status='cancelled',description='' WHERE id=$1 AND guild_id=$2 AND status IN ('collecting','sealed')",
+      [input.capsuleId,input.guildId],
+    );
+    return keys;
+  });
+  for (const objectKey of objectKeys) {
+    await queueTimeCapsuleAttachmentCleanup(input.guildId,objectKey);
+  }
+}
+
+export interface StaleTimeCapsuleDelivery {
+  id: string;
+  guild_id: string;
+  owner_id: string;
+  audience: CapsuleAudience;
+}
+
+export async function markStaleTimeCapsuleClaimsFailed(): Promise<StaleTimeCapsuleDelivery[]> {
+  return query<StaleTimeCapsuleDelivery>(
+    `UPDATE time_capsules
+     SET status='failed',delivery_error='Delivery status unknown after the worker claim expired. Check the destination before retrying.',
+       claim_token=NULL,claimed_at=NULL
+     WHERE status='revealing' AND claimed_at<=datetime('now','-5 minutes')
+     RETURNING id::text,guild_id::text,owner_id::text,audience`,
+    [],
   );
 }
 
@@ -399,29 +645,31 @@ export async function claimDueTimeCapsules(limit = 10): Promise<DueCapsule[]> {
   const safeLimit = Math.max(1,Math.min(25,Math.floor(limit)));
   const claimToken = randomUUID();
   return transaction(async client => {
-    await client.query(
-      `UPDATE time_capsules
-       SET status='failed',delivery_error='Delivery status unknown after the worker claim expired. Check the destination before retrying.',
-         claim_token=NULL,claimed_at=NULL
-       WHERE status='revealing' AND claimed_at<=datetime('now','-5 minutes')`,
-      [],
-    );
-    const result = await client.query(
+    const result = await client.query<Omit<DueCapsule,"time_zone">>(
       `UPDATE time_capsules SET status='revealing',claim_token=$1,claimed_at=CURRENT_TIMESTAMP
        WHERE id IN (
          SELECT id FROM time_capsules WHERE status='sealed' AND datetime(release_at)<=datetime('now')
          ORDER BY release_at ASC LIMIT $2
        ) AND status='sealed'
-       RETURNING id::text,guild_id::text,owner_id::text,channel_id::text,title,description,audience,claim_token`,
+       RETURNING id::text,guild_id::text,owner_id::text,channel_id::text,title,description,audience,release_at,claim_token`,
       [claimToken,safeLimit],
     );
-    return result.rows as DueCapsule[];
+    const claimed: DueCapsule[] = [];
+    for (const capsule of result.rows) {
+      const zone = await client.query<{ time_zone: string }>(
+        "SELECT time_zone FROM time_capsule_time_zones WHERE capsule_id=$1 AND guild_id=$2",
+        [capsule.id,capsule.guild_id],
+      );
+      claimed.push({...capsule,time_zone:zone.rows[0]?.time_zone??"UTC"});
+    }
+    return claimed;
   });
 }
 
-async function getTimeCapsuleContributions(guildId: string, capsuleId: string, claimToken: string): Promise<TimeCapsuleContribution[]> {
-  return query<TimeCapsuleContribution>(
-    `SELECT x.id::text,x.contributor_id::text,x.content,x.created_at
+async function getTimeCapsuleContributions(guildId: string, capsuleId: string, claimToken: string): Promise<DeliverableTimeCapsuleContribution[]> {
+  return query<DeliverableTimeCapsuleContribution>(
+    `SELECT x.id::text,x.contributor_id::text,x.content,x.object_key,x.attachment_name,x.attachment_content_type,
+        x.attachment_size_bytes,x.source_url,x.created_at
      FROM time_capsule_contributions x JOIN time_capsules c ON c.id=x.capsule_id AND c.guild_id=x.guild_id
      WHERE x.guild_id=$1 AND x.capsule_id=$2 AND c.status='revealing' AND c.claim_token=$3
      ORDER BY x.created_at ASC LIMIT 50`,
@@ -443,32 +691,100 @@ export async function finishTimeCapsuleReveal(input: {
   return result.length > 0;
 }
 
-function revealEmbeds(capsule: DueCapsule, contributions: TimeCapsuleContribution[]): EmbedBuilder[] {
-  const embeds: EmbedBuilder[] = [];
-  let embed = new DiscordEmbedBuilder().setTitle("Time capsule · " + capsule.title.slice(0,200))
-    .setDescription(capsule.description.slice(0,1_000) || "A sealed collection has reached its release date.");
+function capsuleTranscript(capsule: DueCapsule, contributions: TimeCapsuleContribution[]): Buffer {
+  const lines = [
+    "TIME CAPSULE: " + cleanText(capsule.title,180),
+    "SCHEDULED REVEAL: " + new Date(capsule.release_at).toISOString(),
+    "TIME ZONE: " + capsule.time_zone,
+    "AUDIENCE: " + capsule.audience,
+    "",
+    "REVEAL MESSAGE:",
+    cleanText(capsule.description,800) || "No reveal message was added.",
+    "",
+    "CONTRIBUTIONS",
+    "=============",
+  ];
   for (const contribution of contributions) {
-    const value = contribution.content.slice(0,850) || "No text contribution.";
-    if (embed.data.fields && embed.data.fields.length >= 5) {
-      embeds.push(embed);
-      embed = new DiscordEmbedBuilder().setTitle("Time capsule · continued");
+    lines.push(
+      "",
+      "CONTRIBUTOR: " + contribution.contributor_id,
+      "MESSAGE: " + (cleanText(contribution.content,2_500) || "No written message."),
+    );
+    if (contribution.source_url) lines.push("SOURCE: " + contribution.source_url);
+    if (contribution.attachment_name) {
+      lines.push(
+        "ATTACHMENT: " + cleanText(contribution.attachment_name,120),
+        "ATTACHMENT SIZE: " + Number(contribution.attachment_size_bytes ?? 0) + " bytes",
+      );
     }
-    embed.addFields({ name: "From <@" + contribution.contributor_id + ">", value, inline: false });
+    lines.push("---");
   }
-  embeds.push(embed);
-  return embeds.slice(0,10);
+  return Buffer.from(lines.join("\n"),"utf8");
+}
+
+function revealEmbeds(capsule: DueCapsule, contributions: TimeCapsuleContribution[]): DiscordEmbedBuilder[] {
+  const attachmentCount = contributions.filter(item => item.attachment_name).length;
+  return [
+    new DiscordEmbedBuilder()
+      .setTitle("Time capsule · " + safeDisplay(capsule.title,180))
+      .setDescription(safeDisplay(capsule.description,800) || "The complete capsule transcript is attached.")
+      .addFields(
+        {name:"Contributions",value:String(contributions.length),inline:true},
+        {name:"Uploaded files",value:String(attachmentCount),inline:true},
+        {name:"Complete transcript",value:"All contribution text, source links and attachment details are included in the attached transcript.",inline:false},
+      )
+      .setFooter({text:"Time Capsule #"+capsule.id+" · Lemegeton reveal"}),
+  ];
 }
 
 async function deliverCapsule(client: Client, capsule: DueCapsule): Promise<string | undefined> {
+  const guild = client.guilds.cache.get(capsule.guild_id)
+    ?? await client.guilds.fetch(capsule.guild_id).catch(() => null);
+  if (!guild) throw new Error("The bot is no longer a member of this server; scheduled capsule delivery is paused.");
+  if (!await isGuildSetupComplete(capsule.guild_id)) {
+    throw new Error("This server's required data-retention setup is not complete; scheduled capsule delivery is paused.");
+  }
+
   const contributions = await getTimeCapsuleContributions(capsule.guild_id,capsule.id,capsule.claim_token);
   if (!contributions.length) throw new Error("The sealed capsule has no stored contributions.");
   const embeds = revealEmbeds(capsule,contributions);
+  const attachmentBytes: Array<{name:string;bytes:Buffer}> = [];
+  let totalAttachmentBytes = 0;
+  for (const contribution of contributions) {
+    if (!contribution.attachment_name) continue;
+    if (!contribution.object_key) throw new Error("A capsule attachment was removed before its reveal.");
+    const bytes = await readTimeCapsuleAttachment(contribution.object_key,capsule.guild_id);
+    if (!bytes) throw new Error("A stored capsule attachment is missing or belongs to a different server.");
+    totalAttachmentBytes += bytes.byteLength;
+    attachmentBytes.push({name:contribution.attachment_name,bytes});
+  }
+  if (attachmentBytes.length > MAX_CAPSULE_FILE_ATTACHMENTS
+    || totalAttachmentBytes > MAX_CAPSULE_TOTAL_FILE_BYTES) {
+    throw new Error("The capsule attachments exceed the supported count or combined upload limit.");
+  }
+  const transcript = capsuleTranscript(capsule,contributions);
+  const files = () => [
+    new AttachmentBuilder(transcript,{name:"time-capsule-" + capsule.id + "-transcript.txt"}),
+    ...attachmentBytes.map(file => new AttachmentBuilder(file.bytes,{name:file.name})),
+  ];
+
   if (capsule.audience === "guild") {
     const channel = await client.channels.fetch(capsule.channel_id);
-    if (!channel || !channel.isTextBased() || !("send" in channel) || !("guildId" in channel) || channel.guildId !== capsule.guild_id) {
+    if (!channel
+      || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)
+      || channel.guildId !== capsule.guild_id) {
       throw new Error("The configured capsule channel is unavailable in its server.");
     }
-    const message = await channel.send({ embeds, allowedMentions: { parse: [] } });
+    const botMember = guild.members.me ?? await guild.members.fetchMe();
+    const permissions = channel.permissionsFor(botMember);
+    if (!permissions || !permissions.has(PermissionFlagsBits.ViewChannel)
+      || !permissions.has(PermissionFlagsBits.SendMessages)
+      || !permissions.has(PermissionFlagsBits.AttachFiles)
+      || !permissions.has(PermissionFlagsBits.EmbedLinks)
+      || !permissions.has(PermissionFlagsBits.ReadMessageHistory)) {
+      throw new Error("The bot needs View Channel, Send Messages, Attach Files, Embed Links and Read Message History in the reveal channel.");
+    }
+    const message = await channel.send({ embeds, files: files(), allowedMentions: { parse: [] } });
     return message.id;
   }
   const recipientIds = capsule.audience === "owner"
@@ -476,7 +792,7 @@ async function deliverCapsule(client: Client, capsule: DueCapsule): Promise<stri
     : [...new Set([capsule.owner_id,...contributions.map(item => item.contributor_id)])];
   for (const userId of recipientIds) {
     const user = await client.users.fetch(userId);
-    await user.send({ embeds, allowedMentions: { parse: [] } });
+    await user.send({ embeds, files: files(), allowedMentions: { parse: [] } });
   }
   return undefined;
 }
@@ -485,6 +801,21 @@ async function runCapsuleWorker(client: Client): Promise<void> {
   if (workerRunning) return;
   workerRunning = true;
   try {
+    const stale = await markStaleTimeCapsuleClaimsFailed();
+    for (const capsule of stale) {
+      const deliveryWarning = capsule.audience === "contributors"
+        ? " Some recipients may already have received the transcript and files; retrying can duplicate those DMs."
+        : " Check the original destination before retrying or reconciling delivery.";
+      await client.users.fetch(capsule.owner_id)
+        .then(owner => owner.send({
+          content: "Time capsule #" + capsule.id + " has an expired delivery claim. Its delivery outcome is unknown." +
+            deliveryWarning + " Open /capsule in its server to recover it.",
+          allowedMentions: { parse: [] },
+        }))
+        .catch(() => logger.warn("Time capsule owner could not be notified about an expired delivery claim",{
+          guildId:capsule.guild_id,capsuleId:capsule.id,
+        }));
+    }
     const due = await claimDueTimeCapsules();
     for (const capsule of due) {
       try {
@@ -494,12 +825,25 @@ async function runCapsuleWorker(client: Client): Promise<void> {
         });
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Unknown capsule delivery error";
-        await finishTimeCapsuleReveal({
+        const recorded = await finishTimeCapsuleReveal({
           guildId:capsule.guild_id,capsuleId:capsule.id,claimToken:capsule.claim_token,failedReason:reason,
         }).catch(() => false);
-        logger.warn("Time capsule reveal failed and was marked for moderator review",{
+        logger.warn("Time capsule reveal failed and was marked for owner review",{
           guildId:capsule.guild_id,capsuleId:capsule.id,reason,
         });
+        if (recorded) {
+          await client.users.fetch(capsule.owner_id)
+            .then(owner => owner.send({
+              content: "Time capsule #" + capsule.id + " could not be fully revealed. Open /capsule in its server to review the failed delivery. " +
+                (capsule.audience === "contributors"
+                  ? "Some contributors may already have received the transcript and files; a retry can duplicate those DMs. "
+                  : "Check the destination or recipient before using a retry or reconciliation action."),
+              allowedMentions: { parse: [] },
+            }))
+            .catch(() => logger.warn("Time capsule owner could not be notified about a failed reveal",{
+              guildId:capsule.guild_id,capsuleId:capsule.id,
+            }));
+        }
       }
     }
   } catch (error) {

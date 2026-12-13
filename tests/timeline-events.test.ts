@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeTimelineDate,
   sortTimelineEvents,
+  wikidataSequenceEvents,
   timelineDateFromParts,
 } from "../helpers/media/timeline-events.js";
 

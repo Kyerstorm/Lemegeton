@@ -3,7 +3,7 @@ import { query, queryOne, transaction } from "../../src/utility/database/libsql/
 import { cleanText } from "../security/security.js";
 import { GLOBAL_MODERATOR_IDS } from "./archive-access.js";
 export { isGlobalArchiveModerator } from "./archive-access.js";
-import { getArchiveEntry, parseTags, type ArchiveCategory, type ArchiveEntry, type ArchiveVisibility } from "./archive.js";
+import { parseTags, type ArchiveCategory, type ArchiveEntry, type ArchiveVisibility } from "./archive.js";
 
 export async function addArchiveReport(
   guildId: string,

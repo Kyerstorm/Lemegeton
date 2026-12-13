@@ -4,8 +4,9 @@ import { createServer as createNetServer } from "node:net";
 import type { Client } from "discord.js";
 import type { FeatureCommand } from "../helpers/commands/command.js";
 import type { BotConfig } from "../helpers/runtime/config.js";
-import { LanguageCommand } from "../src/commands/language.js";
+import { CouncilCommand } from "../src/commands/council.js";
 import { FEATURE_NAMES, type FeatureSettings } from "../helpers/runtime/settings.js";
+
 import {
   dashboardCommandRows,
   dashboardSecretMatches,
@@ -13,6 +14,8 @@ import {
   startDashboardBridge,
   stopDashboardBridge,
 } from "../helpers/dashboard/bridge.js";
+
+const allFeaturesEnabled = Object.fromEntries(FEATURE_NAMES.map(feature => [feature, true])) as FeatureSettings;
 
 async function availablePort(): Promise<number> {
   const server = createNetServer();
@@ -27,27 +30,41 @@ async function availablePort(): Promise<number> {
   return port;
 }
 
-test("/language is visible as protected and always enabled in dashboard command controls", () => {
-  const rows = dashboardCommandRows([new LanguageCommand()], {
-    discover: true, archive: true, community: true, play: true, profile: true, "custom-role": true, music: true, expedition: true, casebook: true,
-  });
+test("/settings is visible as protected and always enabled in dashboard command controls", () => {
+  const settingsCommand = {
+    data: {
+      name: "settings",
+      toJSON: () => ({
+        name: "settings",
+        description: "Configure server settings.",
+        default_member_permissions: String(1 << 5),
+      }),
+    },
+  } as unknown as FeatureCommand;
+  const rows = dashboardCommandRows([settingsCommand], allFeaturesEnabled);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0]?.name, "language");
+  assert.equal(rows[0]?.name, "settings");
   assert.equal(rows[0]?.protected, true);
   assert.equal(rows[0]?.enabled, true);
   assert.equal(rows[0]?.required_permissions, String(1 << 5));
 });
 
-test("music is the seventh per-guild configurable dashboard feature", () => {
-  assert.deepEqual(FEATURE_NAMES, ["discover", "archive", "community", "play", "profile", "custom-role", "music", "expedition", "casebook"]);
-  const settings: FeatureSettings = {
-    discover: true, archive: true, community: true, play: true, profile: true, "custom-role": true, music: false, expedition: true, casebook: true,
-  };
+test("music remains independently configurable alongside all expansion commands", () => {
+  const settings: FeatureSettings = { ...allFeaturesEnabled, music: false };
   const command = {
     data: { name: "music", toJSON: () => ({ name: "music", description: "Track artist releases." }) },
   } as unknown as FeatureCommand;
   const row = dashboardCommandRows([command], settings)[0];
   assert.equal(row?.section, "Music");
+  assert.equal(row?.configurable, true);
+  assert.equal(row?.enabled, false);
+});
+
+test("Council appears in the dashboard Community section and obeys its guild toggle", () => {
+  const settings: FeatureSettings = { ...allFeaturesEnabled, council: false };
+  const row = dashboardCommandRows([new CouncilCommand()], settings)[0];
+  assert.equal(row?.name, "council");
+  assert.equal(row?.section, "Community");
   assert.equal(row?.configurable, true);
   assert.equal(row?.enabled, false);
 });

@@ -106,7 +106,7 @@ import {
   stripArchiveImageMetadata,
   getArchiveUploadMaxBytes,
 } from "../../helpers/media/media-storage.js";
-import { cleanText, isGuildManager, isValidHttpsUrl, safeDisplay } from "../../helpers/security/security.js";
+import { cleanText, isGuildManager, safeDisplay from "../../helpers/security/security.js";
 import { logger } from "../../helpers/runtime/logger.js";
 import { createArchiveSpotlight, listArchiveSpotlights, cancelArchiveSpotlight, createArchiveCollectionSpotlight, listArchiveCollectionSpotlights, cancelArchiveCollectionSpotlight, listArchiveCategoryIndex } from "../../helpers/archive/archive-curation.js";
 import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "../../helpers/media/atlas-renderer.js";

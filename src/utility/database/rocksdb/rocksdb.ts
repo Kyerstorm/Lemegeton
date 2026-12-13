@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { chmod, mkdir, lstat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
-  activePqcKemKeyId,
+  pqcActiveKeyId as activePqcKemKeyId,
   unwrapPqcSecret,
   wrapPqcSecret,
   type PqcWrappedSecret,
@@ -80,7 +80,7 @@ function objectAad(key: string, purpose: string, index?: number): Buffer {
 function encryptPayload(dataKey: Buffer, key: string, purpose: string, bytes: Buffer, index?: number): Buffer {
   const nonce = randomBytes(nonceBytes);
   const cipher = createCipheriv("chacha20-poly1305", dataKey, nonce, { authTagLength: tagBytes });
-  cipher.setAAD(objectAad(key, purpose, index));
+  cipher.setAAD(objectAad(key, purpose, index), { plaintextLength: bytes.length });
   const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
   return Buffer.concat([nonce, encrypted, cipher.getAuthTag()]);
 }
@@ -93,7 +93,7 @@ function decryptPayload(dataKey: Buffer, key: string, purpose: string, envelope:
   const tag = envelope.subarray(envelope.length - tagBytes);
   const ciphertext = envelope.subarray(nonceBytes, envelope.length - tagBytes);
   const decipher = createDecipheriv("chacha20-poly1305", dataKey, nonce, { authTagLength: tagBytes });
-  decipher.setAAD(objectAad(key, purpose, index));
+  decipher.setAAD(objectAad(key, purpose, index), { plaintextLength: ciphertext.length });
   decipher.setAuthTag(tag);
   try {
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]);

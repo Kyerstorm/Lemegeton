@@ -1,4 +1,4 @@
-import {access,readdir,readFile,stat} from "node:fs/promises";import path from "node:path";import {fileURLToPath} from "node:url";
+import {access,readdir,readFile} from "node:fs/promises";import path from "node:path";import {fileURLToPath} from "node:url";
 export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
 export const exists=p=>access(path.join(root,p)).then(()=>true,()=>false);
 export const read=p=>readFile(path.join(root,p),"utf8");
