@@ -598,6 +598,10 @@ export class TmdbClient {
     return this.searchOrganizations(query, "company");
   }
 
+  async searchNetworks(query: string): Promise<TmdbOrganization[]> {
+    return this.searchOrganizations(query, "network");
+  }
+
   async companyDetails(id: number): Promise<TmdbOrganization | null> {
     this.validateMediaId(id);
     return normalizeTmdbOrganization(await this.request(`/company/${id}`), "company");

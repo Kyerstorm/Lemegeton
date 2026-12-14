@@ -819,6 +819,14 @@ export class IndustryCommand implements FeatureCommand {
       ).join("\n").slice(0, 1_000) || "The provider does not currently return linked credits for this record.",
       inline: false,
     });
+    if (record.kind === "anime-studio" || record.kind === "game-company"
+      || record.kind === "screen-company" || record.kind === "tv-network") {
+      embed.addFields({
+        name: "Connected command",
+        value: "Open /timeline and choose Studios & companies to browse this organization's source-backed release history.",
+        inline: false,
+      });
+    }
     const referenceCategories = record.kind === "anime-studio"
       ? ["anime-manga", "chronology", "franchise-wiki"] as const
       : record.kind === "game-company"

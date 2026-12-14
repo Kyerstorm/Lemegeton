@@ -149,17 +149,35 @@ Resolve media relationships using provider IDs and verified relation edges. Do n
 - No false adaptation or franchise links are generated from title similarity.
 - Provider outages do not prevent cached or independent provider results from displaying.
 
+### Current v3 implementation (2026-12-14)
+
+- /timeline is registered in the shared command registry and uses the existing per-guild feature toggle and command-access policy. The Discord workflow is self-contained; the dashboard exposes the existing command enablement and access controls rather than introducing a second Timeline interface.
+- Members can search works and franchises through the existing AniList, TMDB, IGDB, Google Books, Open Library, Kitsu, MangaDex, MusicBrainz and Wikidata clients, plus explicitly enabled chronology sources. Separate creator and organization searches reuse AniList, TMDB and IGDB records; company and network views connect to the existing /industry directory.
+- Work, creator, studio, company and network views build source-backed release or publication events. TMDB credits and IGDB company releases retain source dates and platform/region details when available. AniList creator and studio credits resolve their work dates through the existing media client.
+- Date normalization preserves day, month and year precision. Relative Wikidata series edges remain continuity records and are not converted into invented calendar or in-universe dates. Missing dates remain unknown; provider events keep their own source attribution.
+- Event lists are bounded and paginated, with eight events per page. Each event retains its own provider source link. Provider results are cached for the active interaction session and persisted through the shared libSQL timeline store; when a provider returns no fresh events, previously stored events remain available.
+- Members can submit evidence-backed guild correction suggestions. Manage Server moderators review them with an audit note. Approved corrections appear as guild annotations and do not overwrite global provider records.
+- Work views direct members to /discover for media details and /archive for community-curated references. Organization views connect with /industry; all views retain the original provider record as the source of truth.
+
+The timeline does not infer a franchise or adaptation edge from title similarity. In-universe order is distinct from release and continuity order, and is only represented where a source establishes the relationship. Provider records are not presented as one universal canon.
+---
+
+## 4. `/expedition` — Stage-Based Guild Expeditions
+
+**Purpose:** a persistent, stage-based guild challenge with solo, shared-team and team-versus-team progress. Creators design a route and publish it when the stages and answer paths are valid.
+
 ### Current v3 implementation (2026-12-12)
 
-- \`/expedition\` is registered in the shared command registry and uses the existing per-guild feature toggle and role/channel access controls. The dashboard Commands page includes it in the registry-backed feature set, and the Rust batch-save API accepts the expanded registry without the former seven-command limit.
+- `/expedition` is registered in the shared command registry and uses the existing per-guild feature toggle and role/channel access controls. The dashboard Commands page includes it in the registry-backed feature set, and the Rust batch-save API accepts the expanded registry without the former seven-command limit.
 - Creators can create private drafts, set participant limits, add/edit/reorder up to 25 stages, preview the complete draft and publish. Draft edits and ordering changes preserve prior revisions. Published or paused expeditions also allow owners to correct stage titles, clues and hints without changing the answer hash, routes or release schedule; the previous content and choice options are retained in revision history.
-- Expeditions support individual progress, one shared team, or team-versus-team with up to eight named teams. Team membership and invitations are validated against the current guild, team progress is shared consistently, and members can accept or decline pending invitations from the in-server \`/expedition\` invitation panel. Direct messages only notify invitees; the guild-scoped interaction still passes the normal feature, consent, role and channel checks.
+- Expeditions support individual progress, one shared team, or team-versus-team with up to eight named teams. Team membership and invitations are validated against the current guild, team progress is shared consistently, and members can accept or decline pending invitations from the in-server `/expedition` invitation panel. Direct messages only notify invitees; the guild-scoped interaction still passes the normal feature, consent, role and channel checks.
 - Stages support text answers and keyed choices. Choice routes can advance to a later stage or finish the expedition; publication rejects invalid or backward routes. Stage IDs remain stable when their display order changes, and joining users or teams begin at the first stage in the configured order.
 - Answers are verified with a keyed hash and compared in constant time; raw answers are never stored or shown to participants. Participants can only see their own currently unlocked stage, scheduled clues and choices remain hidden until their opening time, and attempts are limited per participant and stage. Owners and authorized server moderators can review disputes; accepting a dispute advances the affected participant or shared team along the originally selected choice route.
 - A shared 60-second worker releases due stages and synchronizes the saved public status post in place, including participant totals, team progress, newly unlocked stage titles and completion state. The worker starts and stops with the bot, checks the guild setup and feature toggle, and uses versioned synchronization so a restart updates the existing post instead of creating another one. A failed post update does not roll back expedition progress.
-- All expedition reads, writes, invitations, disputes, stage revisions and worker synchronization are scoped by \`guild_id\`. State transitions that affect membership or progress run in database transactions with row locks. \`EXPEDITION_ANSWER_SECRET\` must be a stable secret of at least 32 bytes; creation and answer checking stay unavailable until it is configured.
+- All expedition reads, writes, invitations, disputes, stage revisions and worker synchronization are scoped by `guild_id`. State transitions that affect membership or progress run in database transactions with row locks. `EXPEDITION_ANSWER_SECRET` must be a stable secret of at least 32 bytes; creation and answer checking stay unavailable until it is configured.
 
 Current supported stage formats are text and keyed choice. Branches only move forward to prevent loops. External media-provider puzzles, file attachments, participant withdrawal, expedition archiving and cross-guild sharing are not part of this implementation.
+
 ---
 
 ## 5. `/casebook` — Fictional Mystery Investigation System

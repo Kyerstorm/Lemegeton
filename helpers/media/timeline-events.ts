@@ -116,3 +116,21 @@ export function sortTimelineEvents<T extends Pick<TimelineEvent, "date" | "title
     return leftDate.localeCompare(rightDate) || left.title.localeCompare(right.title);
   });
 }
+
+export interface TimelineEventPage<T> {
+  items: T[];
+  page: number;
+  pageCount: number;
+  start: number;
+  end: number;
+}
+
+export function paginateTimelineEvents<T>(events: readonly T[], requestedPage: number, pageSize = 12): TimelineEventPage<T> {
+  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 25) : 12;
+  const pageCount = Math.max(1, Math.ceil(events.length / size));
+  const requested = Number.isFinite(requestedPage) ? Math.floor(requestedPage) : 0;
+  const page = Math.max(0, Math.min(pageCount - 1, requested));
+  const start = page * size;
+  const end = Math.min(events.length, start + size);
+  return { items: events.slice(start, end), page, pageCount, start, end };
+}

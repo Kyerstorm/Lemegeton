@@ -18,9 +18,9 @@ import {
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { AniListClient, type AniListMedia } from "../../helpers/integration/anilist.js";
-import { TmdbClient, type TmdbMedia } from "../../helpers/integration/tmdb.js";
-import { IgdbClient, type IgdbGame } from "../../helpers/integration/igdb.js";
+import { AniListClient, type AniListCreator, type AniListMedia, type AniListPublicEntity } from "../../helpers/integration/anilist.js";
+import { TmdbClient, type TmdbMedia, type TmdbOrganization, type TmdbPerson } from "../../helpers/integration/tmdb.js";
+import { IgdbClient, type IgdbCompany, type IgdbGame } from "../../helpers/integration/igdb.js";
 import { GoogleBooksClient, type GoogleBook } from "../../helpers/integration/google-books.js";
 import { OpenLibraryClient, type OpenLibraryWork } from "../../helpers/integration/open-library.js";
 import { KitsuClient, type KitsuMedia } from "../../helpers/integration/kitsu.js";
@@ -29,7 +29,7 @@ import { MusicDiscovery, type MusicArtistResult, type MusicReleaseGroup } from "
 import { MediaSourceClients, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
 import { WikidataClient, type WikidataEntity } from "../../helpers/integration/wikidata.js";
 import { aniListReleaseOrder, tmdbCollectionReleaseOrder } from "../../helpers/media/franchise-order.js";
-import { normalizeTimelineDate, sortTimelineEvents, timelineDateFromParts, wikidataSequenceEvents, type TimelineEvent } from "../../helpers/media/timeline-events.js";
+import { normalizeTimelineDate, paginateTimelineEvents, sortTimelineEvents, timelineDateFromParts, wikidataSequenceEvents, type TimelineEvent } from "../../helpers/media/timeline-events.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import {
   saveTimelineEvents,
@@ -44,7 +44,7 @@ import {
 } from "../../helpers/media/timeline-store.js";
 import { getMediaSourceResearchLinks } from "../../helpers/media/media-source-adapters.js";
 
-type TimelineCategory = "anime" | "manga" | "light-novel" | "screen" | "game" | "book" | "music" | "franchise-wiki";
+type TimelineCategory = "anime" | "manga" | "light-novel" | "screen" | "game" | "book" | "music" | "creator" | "organization" | "franchise-wiki";
 type TimelineRecord =
   | { kind: "anilist"; category: "anime" | "manga" | "light-novel"; item: AniListMedia }
   | { kind: "tmdb"; category: "movie" | "tv"; item: TmdbMedia }
@@ -55,7 +55,12 @@ type TimelineRecord =
   | { kind: "kitsu"; category: "anime" | "manga"; item: KitsuMedia }
   | { kind: "mangadex"; category: "manga"; item: MangaDexMedia }
   | { kind: "external"; category: MediaSourceSearchRecord["category"]; item: MediaSourceSearchRecord }
-  | { kind: "wikidata"; category: "franchise-wiki"; item: WikidataEntity };
+  | { kind: "wikidata"; category: "franchise-wiki"; item: WikidataEntity }
+  | { kind: "anilist-creator"; category: "creator"; item: AniListCreator }
+  | { kind: "tmdb-person"; category: "creator"; item: TmdbPerson }
+  | { kind: "anilist-studio"; category: "organization"; item: AniListPublicEntity }
+  | { kind: "tmdb-organization"; category: "organization"; item: TmdbOrganization }
+  | { kind: "igdb-company"; category: "organization"; item: IgdbCompany };
 
 type SequenceType = "release" | "publication" | "adaptation" | "continuity" | "in-universe";
 
@@ -63,6 +68,7 @@ interface TimelineSession {
   ownerId: string;
   guildId: string;
   records: TimelineRecord[];
+  events: Map<string, { events: TimelineEvent[]; usingCachedEvents: boolean }>;
   createdAt: number;
 }
 
@@ -80,6 +86,11 @@ function titleOf(record: TimelineRecord): string {
     case "mangadex": return record.item.title;
     case "external": return record.item.title;
     case "wikidata": return record.item.label;
+    case "anilist-creator": return record.item.name;
+    case "tmdb-person": return record.item.name;
+    case "anilist-studio": return record.item.name;
+    case "tmdb-organization": return record.item.name;
+    case "igdb-company": return record.item.name;
   }
 }
 
@@ -95,6 +106,11 @@ function sourceOf(record: TimelineRecord): string {
     case "mangadex": return record.item.sourceUrl;
     case "external": return record.item.url;
     case "wikidata": return record.item.url;
+    case "anilist-creator": return record.item.url;
+    case "tmdb-person": return record.item.sourceUrl;
+    case "anilist-studio": return record.item.url;
+    case "tmdb-organization": return record.item.sourceUrl;
+    case "igdb-company": return record.item.sourceUrl;
   }
 }
 
@@ -110,6 +126,11 @@ function dateOf(record: TimelineRecord) {
     case "mangadex": return normalizeTimelineDate(record.item.year ? String(record.item.year) : null);
     case "external": return normalizeTimelineDate(record.item.category === "community" ? null : record.item.date);
     case "wikidata": return normalizeTimelineDate(null);
+    case "anilist-creator": return normalizeTimelineDate(null);
+    case "tmdb-person": return normalizeTimelineDate(null);
+    case "anilist-studio": return normalizeTimelineDate(null);
+    case "tmdb-organization": return normalizeTimelineDate(null);
+    case "igdb-company": return normalizeTimelineDate(null);
   }
 }
 
@@ -146,14 +167,20 @@ function reviewCorrectionModal(request: TimelineCorrectionRequest): ModalBuilder
 }
 
 function searchModal(category: TimelineCategory): ModalBuilder {
-  const title = category === "light-novel" ? "Search light novels" : "Search " + category.replace("-", " ");
+  const title = category === "light-novel" ? "Search light novels"
+    : category === "creator" ? "Search creators"
+      : category === "organization" ? "Search studios and companies"
+        : "Search " + category.replace("-", " ");
+  const fieldLabel = category === "creator" ? "Creator or artist name"
+    : category === "organization" ? "Studio, production company or network"
+      : "Title, franchise, artist or creator";
   return new ModalBuilder()
     .setCustomId("timeline:search:" + category)
     .setTitle(title.slice(0, 45))
     .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
       new TextInputBuilder()
         .setCustomId("query")
-        .setLabel("Title, franchise, artist or creator")
+        .setLabel(fieldLabel)
         .setStyle(TextInputStyle.Short)
         .setMinLength(2)
         .setMaxLength(100)
@@ -173,6 +200,11 @@ function sourceLabel(record: TimelineRecord): string {
     case "mangadex": return "MangaDex";
     case "external": return record.item.sourceName;
     case "wikidata": return "Wikidata";
+    case "anilist-creator": return "AniList";
+    case "tmdb-person": return "TMDB";
+    case "anilist-studio": return "AniList";
+    case "tmdb-organization": return "TMDB";
+    case "igdb-company": return "IGDB";
   }
 }
 
@@ -185,8 +217,11 @@ function event(
   sourceUrl: string,
   description: string | null = null,
   sequenceType: TimelineEvent["sequenceType"] = "release",
+  region: string | null = null,
+  platform: string | null = null,
+  continuity: string | null = null,
 ): TimelineEvent {
-  return { id, title, description, date, eventType, sourceName, sourceUrl, sequenceType };
+  return { id, title, description, date, eventType, sourceName, sourceUrl, sequenceType, region, platform, continuity };
 }
 
 export class TimelineCommand implements FeatureCommand {
@@ -241,13 +276,13 @@ export class TimelineCommand implements FeatureCommand {
       return true;
     }
     if (action === "correct" && value && sequence) {
-      const [indexText, modeText] = sequence.split("-");
-      const index = Number(indexText);
-      const mode = modeText as SequenceType;
-      if (!Number.isInteger(index) || !["release","publication","adaptation","continuity","in-universe"].includes(mode)) {
+      const match = /^(\d+)-(release|publication|adaptation|continuity|in-universe)$/.exec(sequence);
+      if (!match) {
         await interaction.reply({ content: "That chronology selection is invalid.", flags: MessageFlags.Ephemeral });
         return true;
       }
+      const index = Number(match[1]);
+      const mode = match[2] as SequenceType;
       const session = this.getSession(value, interaction.user.id, interaction.guildId);
       if (!session?.records[index]) {
         await interaction.reply({ content: "This Timeline selection expired. Search again to suggest a correction.", flags: MessageFlags.Ephemeral });
@@ -262,6 +297,24 @@ export class TimelineCommand implements FeatureCommand {
     }
     if (action === "search" && value) {
       await interaction.showModal(searchModal(value as TimelineCategory));
+      return true;
+    }
+    if (action === "page" && value && sequence) {
+      const match = /^(\d+)-(release|publication|adaptation|continuity|in-universe)-(\d+)$/.exec(sequence);
+      if (!match) {
+        await interaction.reply({ content: "That Timeline page is invalid.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      const index = Number(match[1]);
+      const page = Number(match[3]);
+      const mode = match[2] as SequenceType;
+      const session = this.getSession(value, interaction.user.id, interaction.guildId);
+      if (!session || !Number.isInteger(index) || index < 0 || !session.records[index] || !Number.isSafeInteger(page) || page < 0) {
+        await interaction.reply({ content: "This Timeline page expired. Search again to reopen the chronology.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferUpdate();
+      await interaction.editReply(await this.detailPayload(value, session.records[index]!, mode, interaction.guildId, page));
       return true;
     }
     if (action === "view" && value && sequence) {
@@ -364,6 +417,7 @@ export class TimelineCommand implements FeatureCommand {
         ownerId: interaction.user.id,
         guildId: interaction.guildId ?? "dm",
         records,
+        events: new Map(),
         createdAt: Date.now(),
       });
       await interaction.editReply(this.resultsPayload(token, records));
@@ -417,7 +471,7 @@ export class TimelineCommand implements FeatureCommand {
     const categories: Array<[string, TimelineCategory]> = [
       ["Anime", "anime"], ["Manga", "manga"], ["Light novels", "light-novel"],
       ["Film & TV", "screen"], ["Games", "game"], ["Books", "book"], ["Music", "music"],
-      ["Franchise wikis", "franchise-wiki"],
+      ["Franchise wikis", "franchise-wiki"], ["Creators", "creator"], ["Studios & companies", "organization"],
     ];
     const rows = categories.reduce<ActionRowBuilder<ButtonBuilder>[]>((result, item, index) => {
       const rowIndex = Math.floor(index / 4);
@@ -490,11 +544,17 @@ export class TimelineCommand implements FeatureCommand {
   private async search(query: string, category: TimelineCategory): Promise<TimelineRecord[]> {
     const tasks: Array<Promise<TimelineRecord[]>> = [];
     if (category === "franchise-wiki") {
-      const [wikiRecords, chronology, wikidataEntities] = await Promise.all([
+      const results = await Promise.allSettled([
         this.mediaSources.searchEnabledMediaWikis(query),
         this.mediaSources.searchChronologyReferences(query),
         this.wikidata.searchEntities(query),
       ]);
+      if (results.every(result => result.status === "rejected")) {
+        throw new Error("The enabled chronology sources are temporarily unavailable.");
+      }
+      const wikiRecords = results[0].status === "fulfilled" ? results[0].value : [];
+      const chronology = results[1].status === "fulfilled" ? results[1].value : [];
+      const wikidataEntities = results[2].status === "fulfilled" ? results[2].value : [];
       if (!wikiRecords.length && !chronology.length && !wikidataEntities.length
         && !this.config.mediaWikiEnabledSources.length && !this.config.mediaSourceScrapeAllowlist.length) {
         throw new Error("No franchise wikis or chronology sources are enabled for automated search.");
@@ -505,7 +565,19 @@ export class TimelineCommand implements FeatureCommand {
         ...wikidataEntities.map(item => ({ kind: "wikidata", category: "franchise-wiki", item }) as TimelineRecord),
       ].slice(0, 25);
     }
-    if (category === "anime" || category === "manga" || category === "light-novel") {
+    if (category === "creator") {
+      tasks.push(
+        this.anilist.searchCreators(query).then(items => items.map(item => ({ kind: "anilist-creator", category, item }) as TimelineRecord)),
+        this.tmdb.searchPeople(query).then(items => items.map(item => ({ kind: "tmdb-person", category, item }) as TimelineRecord)),
+      );
+    } else if (category === "organization") {
+      tasks.push(
+        this.anilist.searchStudios(query).then(items => items.map(item => ({ kind: "anilist-studio", category, item }) as TimelineRecord)),
+        this.tmdb.searchCompanies(query).then(items => items.map(item => ({ kind: "tmdb-organization", category, item }) as TimelineRecord)),
+        this.tmdb.searchNetworks(query).then(items => items.map(item => ({ kind: "tmdb-organization", category, item }) as TimelineRecord)),
+        this.igdb.searchCompanies(query).then(items => items.map(item => ({ kind: "igdb-company", category, item }) as TimelineRecord)),
+      );
+    } else if (category === "anime" || category === "manga" || category === "light-novel") {
       const type = category === "anime" ? "ANIME" : "MANGA";
       tasks.push(this.anilist.search(query, type, category === "light-novel")
         .then(items => items.map(item => ({ kind: "anilist", category, item }) as TimelineRecord)));
@@ -537,8 +609,10 @@ export class TimelineCommand implements FeatureCommand {
       tasks.push(this.mediaSources.search(query, category)
         .then(items => items.map(item => ({ kind: "external", category: item.category, item }) as TimelineRecord)));
     }
-    tasks.push(this.mediaSources.searchChronologyReferences(query)
-      .then(items => items.map(item => ({ kind: "external", category: item.category, item }) as TimelineRecord)));
+    if (category !== "creator" && category !== "organization") {
+      tasks.push(this.mediaSources.searchChronologyReferences(query)
+        .then(items => items.map(item => ({ kind: "external", category: item.category, item }) as TimelineRecord)));
+    }
     const settled = await Promise.allSettled(tasks);
     const records = settled.flatMap(result => result.status === "fulfilled" ? result.value : []);
     if (!records.length && settled.every(result => result.status === "rejected")) {
@@ -554,34 +628,39 @@ export class TimelineCommand implements FeatureCommand {
     return [...unique.values()].slice(0, 25);
   }
 
-  private async detailPayload(token: string, record: TimelineRecord, mode: SequenceType, guildId: string | null) {
+  private async detailPayload(token: string, record: TimelineRecord, mode: SequenceType, guildId: string | null, requestedPage = 0) {
     const identity = this.providerIdentity(record);
-    let events: TimelineEvent[] = [];
-    let providerError: unknown = null;
-    try {
-      events = await this.buildEvents(record, mode);
-    } catch (error) {
-      providerError = error;
-    }
-
-    let usingCachedEvents = false;
-    if (events.length) {
-      await saveTimelineEvents({
-        provider: identity.provider,
-        providerId: identity.providerId,
-        sequenceType: mode,
-        events: events.map(item => ({ ...item, sequenceType: mode })),
-      });
-    } else {
+    const cacheKey = identity.provider + ":" + identity.providerId + ":" + mode;
+    const session = this.sessions.get(token);
+    const cached = session?.events.get(cacheKey);
+    let events: TimelineEvent[] = cached?.events ?? [];
+    let usingCachedEvents = cached?.usingCachedEvents ?? false;
+    if (!cached) {
+      let providerError: unknown = null;
       try {
-        events = await listTimelineEvents(identity.provider, identity.providerId, mode);
-        usingCachedEvents = events.length > 0;
+        events = await this.buildEvents(record, mode);
       } catch (error) {
-        if (providerError) throw providerError;
-        throw error;
+        providerError = error;
       }
+      if (events.length) {
+        await saveTimelineEvents({
+          provider: identity.provider,
+          providerId: identity.providerId,
+          sequenceType: mode,
+          events: events.map(item => ({ ...item, sequenceType: mode })),
+        });
+      } else {
+        try {
+          events = await listTimelineEvents(identity.provider, identity.providerId, mode);
+          usingCachedEvents = events.length > 0;
+        } catch (error) {
+          if (providerError) throw providerError;
+          throw error;
+        }
+      }
+      if (!events.length && providerError) throw providerError;
+      session?.events.set(cacheKey, { events, usingCachedEvents });
     }
-    if (!events.length && providerError) throw providerError;
     const sequenceLabels: Record<SequenceType, string> = {
       release: "Release / broadcast",
       publication: "Publication",
@@ -664,6 +743,39 @@ export class TimelineCommand implements FeatureCommand {
         { name: "Description", value: record.item.description ?? "Not supplied", inline: false },
         { name: "Date", value: "No calendar date supplied", inline: true },
       );
+    } else if (record.kind === "anilist-creator") {
+      embed.addFields(
+        { name: "Occupations", value: record.item.occupations.slice(0, 6).join(", ") || "Not supplied", inline: true },
+        { name: "Active years", value: record.item.yearsActive.slice(0, 12).join(", ") || "Not supplied", inline: true },
+        { name: "AniList credits", value: String(record.item.media.length), inline: true },
+      );
+      if (record.item.image) embed.setThumbnail(record.item.image);
+    } else if (record.kind === "tmdb-person") {
+      embed.addFields({ name: "Profile", value: "TMDB person record", inline: true });
+      if (record.item.image) embed.setThumbnail(record.item.image);
+    } else if (record.kind === "anilist-studio") {
+      embed.addFields(
+        { name: "Studio type", value: record.item.isAnimationStudio ? "Animation studio" : "Studio", inline: true },
+        { name: "Roles", value: record.item.roles.slice(0, 6).join(", ") || "Not supplied", inline: true },
+        { name: "Active years", value: record.item.yearsActive.slice(0, 12).join(", ") || "Not supplied", inline: true },
+        { name: "AniList credits", value: String(record.item.works.length), inline: true },
+      );
+      if (record.item.image) embed.setThumbnail(record.item.image);
+    } else if (record.kind === "tmdb-organization") {
+      embed.addFields(
+        { name: "Organization type", value: record.item.kind === "network" ? "Television network" : "Production company", inline: true },
+        { name: "Headquarters", value: record.item.headquarters ?? "Not supplied", inline: true },
+        { name: "Country", value: record.item.originCountry ?? "Not supplied", inline: true },
+        { name: "Parent company", value: record.item.parentCompany?.name ?? "Not supplied", inline: true },
+        ...(record.item.homepage ? [{ name: "Website", value: record.item.homepage.slice(0, 900), inline: false }] : []),
+      );
+      if (record.item.logo) embed.setThumbnail(record.item.logo);
+    } else if (record.kind === "igdb-company") {
+      embed.addFields(
+        { name: "Company profile", value: "Developer and publisher credits from IGDB.", inline: false },
+        { name: "Websites", value: record.item.websites.slice(0, 4).map(url => "<" + url + ">").join("\n").slice(0, 900) || "Not supplied", inline: false },
+      );
+      if (record.item.logo) embed.setThumbnail(record.item.logo);
     } else {
       embed.addFields(
         { name: "Artist type", value: record.item.type ?? "Unknown", inline: true },
@@ -671,13 +783,33 @@ export class TimelineCommand implements FeatureCommand {
         { name: "Active since", value: dateOf(record).label, inline: true },
       );
     }
-    const eventLines = events.slice(0, 12).map(item =>
-      (item.date.label === "Date not supplied" ? "—" : item.date.label) + " · **" + item.title.slice(0, 120) + "**"
-      + " · " + item.eventType + " · [" + item.sourceName + "](" + item.sourceUrl + ")",
-    );
+    const eventPage = paginateTimelineEvents(events, requestedPage, 8);
+    const eventFields = eventPage.items.map(item => ({
+      name: ((item.date.label === "Date not supplied" ? "Undated" : item.date.label) + " · " + item.title.slice(0, 200)).slice(0, 256),
+      value: [
+        item.eventType.slice(0, 120),
+        item.region ? "Region: " + item.region.slice(0, 60) : null,
+        item.platform ? "Platform: " + item.platform.slice(0, 60) : null,
+        "[" + item.sourceName.slice(0, 60) + "](" + item.sourceUrl + ")",
+      ].filter((part): part is string => part !== null).join(" · ").slice(0, 1_024),
+      inline: false,
+    }));
+    if (eventFields.length) {
+      embed.addFields(...eventFields);
+    } else {
+      embed.addFields({
+        name: "No verified events for this sequence",
+        value: "The connected providers do not establish this sequence for the selected work.",
+        inline: false,
+      });
+    }
     embed.addFields({
-      name: events.length ? "Source-backed events" : "No verified events for this sequence",
-      value: eventLines.join("\n").slice(0, 1_000) || "The connected providers do not establish this sequence for the selected work.",
+      name: "Related commands",
+      value: record.category === "organization"
+        ? "Use /industry for the wider organization directory and provider relationships."
+        : record.category === "creator"
+          ? "Use /discover to explore credited works and /archive for community-curated references."
+          : "Use /discover for media details and recommendations, or /archive for community-curated records.",
       inline: false,
     });
     const referenceCategories = record.kind === "tmdb"
@@ -720,7 +852,7 @@ export class TimelineCommand implements FeatureCommand {
         });
       }
     }
-    if (events.length) embed.setFooter({ text: events.length + " event(s) · Provider records, not an asserted universal canon order" });
+    if (events.length) embed.setFooter({ text: events.length + " event(s) · Page " + (eventPage.page + 1) + "/" + eventPage.pageCount + " · Provider records, not an asserted universal canon order" });
     const buttons = [
       ["Release", "release"], ["Publication", "publication"], ["Adaptation", "adaptation"],
       ["Continuity", "continuity"], ["In-universe", "in-universe"],
@@ -730,11 +862,26 @@ export class TimelineCommand implements FeatureCommand {
       .setStyle(value === mode ? ButtonStyle.Primary : ButtonStyle.Secondary));
     const components: ActionRowBuilder<ButtonBuilder>[] = [];
     for (let i = 0; i < buttons.length; i += 5) components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(i, i + 5)));
-    components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("timeline:correct:" + token + ":" + this.getTokenRecordIndex(token, record) + "-" + mode)
-        .setLabel("Suggest correction").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId("timeline:home").setLabel("Timeline home").setStyle(ButtonStyle.Secondary),
-    ));
+    if (eventPage.pageCount > 1) {
+      const index = this.getTokenRecordIndex(token, record);
+      components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId("timeline:page:" + token + ":" + index + "-" + mode + "-" + (eventPage.page - 1))
+          .setLabel("Previous events").setStyle(ButtonStyle.Secondary).setDisabled(eventPage.page === 0),
+        new ButtonBuilder().setCustomId("timeline:page:" + token + ":" + index + "-" + mode + "-" + eventPage.page)
+          .setLabel((eventPage.page + 1) + " / " + eventPage.pageCount).setStyle(ButtonStyle.Secondary).setDisabled(true),
+        new ButtonBuilder().setCustomId("timeline:page:" + token + ":" + index + "-" + mode + "-" + (eventPage.page + 1))
+          .setLabel("Next events").setStyle(ButtonStyle.Secondary).setDisabled(eventPage.page + 1 >= eventPage.pageCount),
+      ));
+    }
+    const actions = new ActionRowBuilder<ButtonBuilder>();
+    if (record.category !== "creator" && record.category !== "organization") {
+      actions.addComponents(
+        new ButtonBuilder().setCustomId("timeline:correct:" + token + ":" + this.getTokenRecordIndex(token, record) + "-" + mode)
+          .setLabel("Suggest correction").setStyle(ButtonStyle.Secondary),
+      );
+    }
+    actions.addComponents(new ButtonBuilder().setCustomId("timeline:home").setLabel("Timeline home").setStyle(ButtonStyle.Secondary));
+    components.push(actions);
     return { embeds: [embed], components };
   }
 
@@ -872,6 +1019,62 @@ export class TimelineCommand implements FeatureCommand {
       } catch {
         // Keep the Wikidata entity usable when the optional sequence query is unavailable.
       }
+    } else if (record.kind === "anilist-creator" && (mode === "release" || mode === "publication")) {
+      const works = record.item.media.slice(0, 12).flatMap(work => {
+        const match = /^https:\/\/anilist\.co\/(?:anime|manga)\/(\d+)(?:\/|$)/.exec(work.url);
+        const id = match ? Number(match[1]) : NaN;
+        return Number.isSafeInteger(id) && id > 0 ? [{ id, type: work.type, title: work.title, url: work.url, role: work.role }] : [];
+      });
+      const results = await Promise.allSettled(works.map(async work => {
+        const media = await this.anilist.getMediaById(work.id, work.type);
+        return event("anilist-creator:" + work.type + ":" + work.id, work.title,
+          timelineDateFromParts(media?.startDate ?? null), "Creator credit · " + work.role,
+          "AniList", work.url, null, mode);
+      }));
+      events.push(...results.flatMap(result => result.status === "fulfilled" ? [result.value] : []));
+    } else if (record.kind === "anilist-studio" && (mode === "release" || mode === "publication")) {
+      const results = await Promise.allSettled(record.item.works.slice(0, 12).map(async work => {
+        const media = await this.anilist.getMediaById(work.id, work.type);
+        return event("anilist-studio:" + work.type + ":" + work.id, work.title,
+          timelineDateFromParts(media?.startDate ?? null), "Studio credit" + (work.role ? " · " + work.role : ""),
+          "AniList", work.url, null, mode);
+      }));
+      events.push(...results.flatMap(result => result.status === "fulfilled" ? [result.value] : []));
+    } else if (record.kind === "tmdb-person" && (mode === "release" || mode === "publication")) {
+      const credits = await this.tmdb.personCredits(record.item.id);
+      events.push(...credits.slice(0, 40).map(credit => event(
+        "tmdb-person:" + credit.category + ":" + credit.id, credit.title, normalizeTimelineDate(credit.releaseDate),
+        (credit.category === "movie" ? "Film credit" : "Television credit") + (credit.role ? " · " + credit.role : ""),
+        "TMDB", credit.sourceUrl, null, mode,
+      )));
+    } else if (record.kind === "tmdb-organization" && (mode === "release" || mode === "publication")) {
+      const releases = record.item.kind === "network"
+        ? await this.tmdb.networkShows(record.item.id)
+        : (await Promise.allSettled([
+            this.tmdb.companyMedia(record.item.id, "movie"),
+            this.tmdb.companyMedia(record.item.id, "tv"),
+          ])).flatMap(result => result.status === "fulfilled" ? result.value : []);
+      events.push(...releases.slice(0, 40).map(media => event(
+        "tmdb-organization:" + media.category + ":" + media.id, media.title, normalizeTimelineDate(media.releaseDate),
+        media.category === "movie" ? "Film production credit" : "Television production credit",
+        "TMDB", media.sourceUrl, null, mode,
+      )));
+    } else if (record.kind === "igdb-company" && (mode === "release" || mode === "publication")) {
+      const explorer = await this.igdb.getCompanyExplorer(record.item.id);
+      for (const credit of explorer?.credits ?? []) {
+        if (credit.releases.length) {
+          for (const release of credit.releases.slice(0, 8)) {
+            events.push(event(
+              "igdb-company-release:" + credit.gameId + ":" + release.date + ":" + (release.platform ?? "") + ":" + (release.region ?? ""),
+              credit.title, normalizeTimelineDate(release.date), "Game release · " + credit.roles.join(" / "),
+              "IGDB", credit.sourceUrl, null, mode, release.region, release.platform,
+            ));
+          }
+        } else {
+          events.push(event("igdb-company-credit:" + credit.gameId, credit.title, normalizeTimelineDate(credit.releaseDate),
+            "Game credit · " + credit.roles.join(" / "), "IGDB", credit.sourceUrl, null, mode));
+        }
+      }
     }
     return sortTimelineEvents(events).slice(0, 25);
   }
@@ -888,6 +1091,11 @@ export class TimelineCommand implements FeatureCommand {
       case "mangadex": return { provider: "mangadex:manga", providerId: record.item.id };
       case "external": return { provider: "media-source:" + record.item.sourceId, providerId: record.item.providerId };
       case "wikidata": return { provider: "wikidata:entity", providerId: record.item.id };
+      case "anilist-creator": return { provider: "anilist:staff", providerId: String(record.item.id) };
+      case "tmdb-person": return { provider: "tmdb:person", providerId: String(record.item.id) };
+      case "anilist-studio": return { provider: "anilist:studio", providerId: String(record.item.id) };
+      case "tmdb-organization": return { provider: "tmdb:" + record.item.kind, providerId: String(record.item.id) };
+      case "igdb-company": return { provider: "igdb:company", providerId: String(record.item.id) };
     }
   }
 

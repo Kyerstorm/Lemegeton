@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeTimelineDate,
+  paginateTimelineEvents,
   sortTimelineEvents,
   wikidataSequenceEvents,
   timelineDateFromParts,
@@ -69,4 +70,21 @@ test("timeline event ordering retains undated events at the end", () => {
     { title: "Earlier", date: normalizeTimelineDate("2001-02") },
   ];
   assert.deepEqual(sortTimelineEvents(events).map(event => event.title), ["Earlier", "Later", "Unknown"]);
+});
+
+test("timeline event pages expose every event and clamp navigation safely", () => {
+  const events = Array.from({ length: 25 }, (_, index) => ({ title: "Event " + index }));
+  const first = paginateTimelineEvents(events, 0, 8);
+  const second = paginateTimelineEvents(events, 1, 8);
+  const last = paginateTimelineEvents(events, 99, 8);
+  assert.equal(first.pageCount, 4);
+  assert.equal(first.items.length, 8);
+  assert.equal(first.start, 0);
+  assert.equal(first.end, 8);
+  assert.equal(second.items.length, 8);
+  assert.equal(last.page, 3);
+  assert.equal(last.items.length, 1);
+  assert.equal(last.items[0]?.title, "Event 24");
+  assert.equal(paginateTimelineEvents(events, -5).page, 0);
+  assert.equal(paginateTimelineEvents([], 0).pageCount, 1);
 });

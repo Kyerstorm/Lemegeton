@@ -279,6 +279,8 @@ test("TMDB company and network discovery use documented endpoints and stable IDs
     let payload: unknown;
     if (url.pathname === "/3/search/company") {
       payload = { results: [{ id: 22, name: "Example Studio", logo_path: "/studio.png" }] };
+    } else if (url.pathname === "/3/search/network") {
+      payload = { results: [{ id: 23, name: "Example Network" }] };
     } else if (url.pathname === "/3/company/22") {
       payload = { id: 22, name: "Example Studio" };
     } else if (url.pathname === "/3/network/23") {
@@ -296,6 +298,7 @@ test("TMDB company and network discovery use documented endpoints and stable IDs
   };
   const client = new TmdbClient("test-token", fetcher);
   assert.equal((await client.searchCompanies("Example Studio"))[0]?.id, 22);
+  assert.equal((await client.searchNetworks("Example Network"))[0]?.kind, "network");
   assert.equal((await client.companyDetails(22))?.name, "Example Studio");
   assert.equal((await client.networkDetails(23))?.kind, "network");
   assert.equal((await client.networksForTv(44))[0]?.name, "Example Network");
@@ -303,14 +306,15 @@ test("TMDB company and network discovery use documented endpoints and stable IDs
   assert.equal((await client.networkShows(23))[0]?.title, "Network Series");
   assert.deepEqual(requests.map(url => url.pathname), [
     "/3/search/company",
+    "/3/search/network",
     "/3/company/22",
     "/3/network/23",
     "/3/tv/44",
     "/3/discover/movie",
     "/3/discover/tv",
   ]);
-  assert.equal(requests[4]?.searchParams.get("with_companies"), "22");
-  assert.equal(requests[5]?.searchParams.get("with_networks"), "23");
+  assert.equal(requests[5]?.searchParams.get("with_companies"), "22");
+  assert.equal(requests[6]?.searchParams.get("with_networks"), "23");
 });
 
 test("TMDB organization and discovery methods reject invalid identifiers", async () => {
