@@ -9,9 +9,9 @@ export interface OdometerNumberProps {
   locale?: string;
   prefix?: string;
   suffix?: string;
-  /** @deprecated Odometer values are always displayed as whole numbers. */
+   
   maximumFractionDigits?: number;
-  /** @deprecated Odometer values are always displayed as whole numbers. */
+   
   minimumFractionDigits?: number;
   duration?: number;
 }

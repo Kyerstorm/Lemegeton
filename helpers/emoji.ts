@@ -1,6 +1,6 @@
-/**
- * Central emoji palette for bot responses.
- */
+
+
+
 const refreshEmoji = "<a:refresh:1557773578655629424>";
 const errorEmoji = "<:error:1557775268146323467>";
 const approvedEmoji = "<a:approved:1559632013034659871>";
@@ -16,7 +16,7 @@ const movieEmoji = "🎬";
 const calendarEmoji = "🗓️";
 
 export const emoji = {
-  // Interaction states
+   
   loading: refreshEmoji,
   working: refreshEmoji,
   success: approvedEmoji,
@@ -33,7 +33,7 @@ export const emoji = {
   closed: "<:closed:1559632007523475536>",
   completedClose: "<:completedclose:1557778427237503087>",
 
-  // Navigation and controls
+   
   back: backEmoji,
   next: nextEmoji,
   previous: "⬅️",
@@ -53,7 +53,7 @@ export const emoji = {
   unlock: "🔓",
   settings: "⚙️",
 
-  // Media categories
+   
   anime: animeEmoji,
   manga: mangaEmoji,
   lightNovel: lightNovelEmoji,
@@ -70,7 +70,7 @@ export const emoji = {
   creator: "✍️",
   studio: "🎨",
 
-  // Discovery and community
+   
   music: "<:music:1576651824793129030>",
   customRole: "<:customrole:1576652224791187456>",
   random: "<a:dice:1576652471869382957>",
@@ -91,7 +91,7 @@ export const emoji = {
   leaderboard: "🏆",
   gift: "<:gift:1557773581994303589>",
 
-  // Additional interface symbols
+   
   heart: "❤️",
   target: "🎯",
   stats: "📊",
@@ -133,7 +133,7 @@ export const emoji = {
   chevronLeftPlain: "◀",
   chevronRightPlain: "▶",
 
-  // Provider and account markers
+   
   anilist: "<:anilist:1557779525763338330>",
   steam: "<a:steam:1557099612135886949>",
   epicGames: "<:epicgames:1557099608532983950>",

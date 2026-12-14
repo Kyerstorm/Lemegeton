@@ -268,7 +268,7 @@ const metadata = parseNovelFireChapterData(chapters);
 chapterCount = metadata.chapterCount ?? chapterCount;
 latestChapters.push(...metadata.latestChapters);
 } catch {
-// Keep the detail-page metadata when the chapter endpoint is temporarily unavailable.
+ 
 }
 }
 return makeRecord("NovelFire", {
@@ -317,7 +317,7 @@ try {
 const rendered = await fetchPublicPage(searchUrl, { engine: "browser", includeHtml: true, includeText: false, timeoutMs: 15_000, retries: 0 });
 items = parseNovelFireSearch(rendered.html ?? "", rendered.url);
 } catch {
-// Static search remains available without a configured browser runtime.
+ 
 }
 }
 const details = await Promise.allSettled(items.slice(0, 4).map(enrichNovelFire));
@@ -756,7 +756,7 @@ export async function searchNovelUpdates(
       results = parseNovelUpdatesSearch(browserPage.html ?? "", browserPage.url);
     } catch (error) {
       if (error instanceof ScrapeBlockedError) throw error;
-      // Static response is still useful when no browser runtime is configured.
+       
     }
   }
   const details = await Promise.allSettled(results.slice(0, 4).map(async item => {

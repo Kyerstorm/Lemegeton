@@ -33,7 +33,7 @@ export function nextLocalOccurrence(timeZone: string, localTime: string, after =
     throw new Error("Enter the daily schedule time as HH:MM in 24-hour format.");
   }
   const start = Math.floor(after.getTime() / 60_000) * 60_000 + 60_000;
-  // Find the next actual local minute. This naturally follows DST transitions.
+   
   for (let minute = 0; minute < 72 * 60; minute += 1) {
     const candidate = new Date(start + minute * 60_000);
     if (localParts(candidate, timeZone).time === localTime) return candidate;

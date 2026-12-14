@@ -264,7 +264,7 @@ async function findSearchCandidates(
       const candidates = parseSearchCandidates(page.html ?? "", page.links ?? [], source, album, artist);
       if (candidates.length) return candidates;
     } catch {
-      // Continue with the next public search index when one is unavailable.
+       
     }
   }
   return [];

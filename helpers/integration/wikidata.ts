@@ -143,10 +143,10 @@ function relationQuery(id: string, properties: readonly string[]): string {
   ].join("\n");
 }
 
-/**
- * Read-only Wikidata access. Queries use the current Query Service v2 host,
- * fixed property allowlists, bounded results and a process-wide request queue.
- */
+
+
+
+
 export class WikidataClient {
   constructor(
     private readonly fetcher: typeof fetch = globalThis.fetch,

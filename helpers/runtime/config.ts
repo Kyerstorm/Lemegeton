@@ -59,7 +59,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const database=databaseConfig(env);
  const rocksDbPath=env.ROCKSDB_PATH?.trim()||"./data/objects";
  const cacheRedisUrl=env.REDIS_URL?.trim()||null;
- if(cacheRedisUrl&&!/^rediss?:\/\//i.test(cacheRedisUrl))throw new Error("REDIS_URL must use redis:// or rediss:// and the cache will negotiate RESP3.");
+ if(cacheRedisUrl&&!/^rediss?:\/\ 
  const cacheL3Path=env.CACHE_L3_PATH===undefined?"./data/cache/lemegeton.redb":env.CACHE_L3_PATH.trim()||null;
  if(cacheL3Path&&cacheL3Path.includes("://"))throw new Error("CACHE_L3_PATH must be a local file path.");
  const cacheL1MaxBytes=positive(env.CACHE_L1_MAX_BYTES,64*1024*1024,"CACHE_L1_MAX_BYTES");

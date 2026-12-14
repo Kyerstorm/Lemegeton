@@ -295,7 +295,7 @@ async function updateOffsiteStatus(
   );
 }
 
-/** Prunes expired copies while retaining at least three verified local recovery points. */
+ 
 export async function pruneDatabaseBackups(config: BotConfig): Promise<number> {
   const minimumLocalBackups = 3;
   const [expired, total] = await Promise.all([
@@ -318,7 +318,7 @@ export async function pruneDatabaseBackups(config: BotConfig): Promise<number> {
         if (!config.backupOffsiteUrl || !config.backupOffsiteToken) continue;
         await deleteOffsiteBackup(config, backup.object_key);
       } else if (backup.offsite_status !== "not_configured" || config.backupOffsiteUrl) {
-        // Pending or failed uploads remain local until a remote copy is confirmed.
+         
         continue;
       }
       await rm(backupFilePath(config, backup.object_key), { force: true });
@@ -420,7 +420,7 @@ export async function verifyDatabaseBackup(id: string, config: BotConfig): Promi
   }
 }
 
-/** Extracts the snapshot to a disposable location and validates both native stores without touching the live paths. */
+ 
 export async function rehearseDatabaseBackup(
   id: string,
   config: BotConfig,

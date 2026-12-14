@@ -168,7 +168,7 @@ export function rankCrossMediaCandidates(
     const matched = [...candidateTokens].filter(value => seedTokens.has(value)).sort();
     if (!matched.length) continue;
     const sharedLabelGroups = findSharedLabelGroups(seedLabels, candidate);
-    // Dice similarity keeps candidates with large catalogues from winning on raw label count alone.
+     
     const ranked: RankedCrossMediaCandidate = {
       ...candidate,
       title,

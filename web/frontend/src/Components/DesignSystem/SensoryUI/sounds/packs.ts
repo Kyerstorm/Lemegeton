@@ -1,14 +1,14 @@
-/**
- * Generated Sound Packs
- *
- * 9 distinct sound packs generated using the instrument-based system.
- * Each pack uses a different instrument configuration to create
- * unique sonic characters from the same base tunes.
- *
- * Hero sounds are custom-crafted for each pack to match their character.
- * Packs that benefit from spatial/timbral processing include effects chains
- * (reverb, delay, chorus, distortion) inspired by @web-kits/audio.
- */
+
+
+
+
+
+
+
+
+
+
+
 
 import type { SoundRole } from "../config/sound-roles";
 import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "../config/engine";
@@ -29,15 +29,15 @@ import { generateCustomSoundPack } from "./core/pack-generator";
 import { buildEffectsChain } from "./core/effects";
 import type { EffectDefinition } from "./core/effects";
 
-// ---------------------------------------------------------------------------
-// Sound Pack Type
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 export type GeneratedSoundPack = Record<SoundRole, SoundSynthesizer>;
 
-// ---------------------------------------------------------------------------
-// Note frequencies for hero sounds
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 const NOTES = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
   C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88,
@@ -45,14 +45,14 @@ const NOTES = {
   C6: 1046.5, D6: 1174.66, E6: 1318.51, G6: 1567.98,
 };
 
-// ---------------------------------------------------------------------------
-// Helper — apply effects chain to a hero synthesizer's output
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a hero synthesizer that routes through an effects chain.
- * The inner function draws to a GainNode; the outer wrapper chains effects.
- */
+
+
+
+
 function heroWithEffects(
   inner: (ctx: AudioContext, opts: PlaySoundOptions, dest: AudioNode) => SoundPlayback,
   effects: EffectDefinition[]
@@ -67,16 +67,16 @@ function heroWithEffects(
     return {
       stop: () => {
         origStop();
-        try { chain.input.disconnect(); } catch { /* ok */ }
-        try { chain.output.disconnect(); } catch { /* ok */ }
+        try { chain.input.disconnect(); } catch {   }
+        try { chain.output.disconnect(); } catch {   }
       },
     };
   };
 }
 
-// ---------------------------------------------------------------------------
-// Soft Pack — Warm, gentle hero sounds with warm reverb
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const softEffects: EffectDefinition[] = [
   { type: "reverb", options: { duration: 0.8, decay: 2.5, mix: 0.2 } },
@@ -99,7 +99,7 @@ const softHeroComplete: SoundSynthesizer = heroWithEffects((ctx, opts, dest) => 
     osc.type = "sine";
     osc.frequency.value = freq * 0.8;
 
-    // FM modulator for warmth
+     
     const fmMod = ctx.createOscillator();
     fmMod.type = "sine";
     fmMod.frequency.value = freq * 0.8 * 0.5;
@@ -153,7 +153,7 @@ const softHeroMilestone: SoundSynthesizer = heroWithEffects((ctx, opts, dest) =>
     osc.type = "sine";
     osc.frequency.value = freq * 0.8;
 
-    // FM modulator
+     
     const fmMod = ctx.createOscillator();
     fmMod.type = "sine";
     fmMod.frequency.value = freq * 0.8 * 0.5;
@@ -201,9 +201,9 @@ export const softPack: GeneratedSoundPack = {
   "hero.milestone": softHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Aero Pack — Ethereal, breathy hero sounds with shimmer + long reverb
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const aeroEffects: EffectDefinition[] = [
   { type: "reverb", options: { duration: 2.0, decay: 1.8, mix: 0.3 } },
@@ -224,7 +224,7 @@ const aeroHeroComplete: SoundSynthesizer = heroWithEffects((ctx, opts, dest) => 
     osc.type = "sine";
     osc.frequency.value = freq;
 
-    // FM modulator for bell-like richness
+     
     const fmMod = ctx.createOscillator();
     fmMod.type = "sine";
     fmMod.frequency.value = freq * 0.5;
@@ -283,7 +283,7 @@ const aeroHeroMilestone: SoundSynthesizer = heroWithEffects((ctx, opts, dest) =>
     osc.type = "sine";
     osc.frequency.value = freq;
 
-    // FM modulator
+     
     const fmMod = ctx.createOscillator();
     fmMod.type = "sine";
     fmMod.frequency.value = freq * 0.5;
@@ -337,9 +337,9 @@ export const aeroPack: GeneratedSoundPack = {
   "hero.milestone": aeroHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Arcade Pack — 8-bit chiptune fanfares (dry, authentic)
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const arcadeHeroComplete: SoundSynthesizer = (ctx: AudioContext, opts: PlaySoundOptions): SoundPlayback => {
   const t = ctx.currentTime;
@@ -425,9 +425,9 @@ export const arcadePack: GeneratedSoundPack = {
   "hero.milestone": arcadeHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Organic Pack — Marimba-like wooden tones with short room reverb
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const organicEffects: EffectDefinition[] = [
   { type: "reverb", options: { duration: 0.4, decay: 3.0, mix: 0.15 } },
@@ -528,9 +528,9 @@ export const organicPack: GeneratedSoundPack = {
   "hero.milestone": organicHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Glass Pack — Crystalline bell-like tones with reverb + chorus shimmer
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const glassEffects: EffectDefinition[] = [
   { type: "reverb", options: { duration: 1.5, decay: 2.0, mix: 0.25 } },
@@ -652,9 +652,9 @@ export const glassPack: GeneratedSoundPack = {
   "hero.milestone": glassHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Industrial Pack — Metallic, powerful stabs with distortion
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const industrialEffects: EffectDefinition[] = [
   { type: "distortion", options: { amount: 0.35, filterFreq: 2500, mix: 0.4 } },
@@ -665,7 +665,7 @@ const industrialHeroComplete: SoundSynthesizer = heroWithEffects((ctx, opts, des
   const vol = (opts.volume ?? 1) * 0.45;
   const oscs: OscillatorNode[] = [];
 
-  // E power chord hit
+   
   const chordFreqs = [NOTES.E3, NOTES.B3, NOTES.E4];
   chordFreqs.forEach((freq) => {
     const osc = ctx.createOscillator();
@@ -684,7 +684,7 @@ const industrialHeroComplete: SoundSynthesizer = heroWithEffects((ctx, opts, des
     osc.stop(t + 0.55);
   });
 
-  // Rising E minor arpeggio
+   
   const arpeggioNotes = [NOTES.E4, NOTES.G4, NOTES.B4, NOTES.E5];
   arpeggioNotes.forEach((freq, i) => {
     const noteStart = t + 0.35 + i * 0.1;
@@ -721,7 +721,7 @@ const industrialHeroMilestone: SoundSynthesizer = heroWithEffects((ctx, opts, de
   const vol = (opts.volume ?? 1) * 0.40;
   const oscs: OscillatorNode[] = [];
 
-  // E power fifth hit
+   
   [NOTES.E3, NOTES.B3].forEach((freq) => {
     const osc = ctx.createOscillator();
     osc.type = "sawtooth";
@@ -739,7 +739,7 @@ const industrialHeroMilestone: SoundSynthesizer = heroWithEffects((ctx, opts, de
     osc.stop(t + 0.45);
   });
 
-  // E octave stab
+   
   const osc = ctx.createOscillator();
   osc.type = "sawtooth";
   osc.frequency.value = NOTES.E4 * 0.7;
@@ -773,9 +773,9 @@ export const industrialPack: GeneratedSoundPack = {
   "hero.milestone": industrialHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Minimal Pack — Clean, understated resolution (dry)
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const minimalHeroComplete: SoundSynthesizer = (ctx: AudioContext, opts: PlaySoundOptions): SoundPlayback => {
   const t = ctx.currentTime;
@@ -863,9 +863,9 @@ export const minimalPack: GeneratedSoundPack = {
   "hero.milestone": minimalHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Retro Pack — Synthwave chord stabs with chorus + delay
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const retroEffects: EffectDefinition[] = [
   { type: "chorus", options: { rate: 1.8, depth: 2.5, detune: 18, mix: 0.25 } },
@@ -877,7 +877,7 @@ const retroHeroComplete: SoundSynthesizer = heroWithEffects((ctx, opts, dest) =>
   const vol = (opts.volume ?? 1) * 0.45;
   const oscs: OscillatorNode[] = [];
 
-  // Opening A minor chord with detuned saws
+   
   const chordNotes = [NOTES.A3, NOTES.C4, NOTES.E4];
   chordNotes.forEach((freq) => {
     [-6, 6].forEach((cents) => {
@@ -899,7 +899,7 @@ const retroHeroComplete: SoundSynthesizer = heroWithEffects((ctx, opts, dest) =>
     });
   });
 
-  // Rising A minor arpeggio tail
+   
   const arpeggioNotes = [NOTES.A4, NOTES.C5, NOTES.E5, NOTES.A5];
   arpeggioNotes.forEach((freq, i) => {
     const noteStart = t + 0.35 + i * 0.1;
@@ -937,7 +937,7 @@ const retroHeroMilestone: SoundSynthesizer = heroWithEffects((ctx, opts, dest) =
   const vol = (opts.volume ?? 1) * 0.40;
   const oscs: OscillatorNode[] = [];
 
-  // A minor chord stab
+   
   [NOTES.A3, NOTES.C4, NOTES.E4].forEach((freq) => {
     [-5, 5].forEach((cents) => {
       const osc = ctx.createOscillator();
@@ -958,7 +958,7 @@ const retroHeroMilestone: SoundSynthesizer = heroWithEffects((ctx, opts, dest) =
     });
   });
 
-  // A octave resolution
+   
   const osc = ctx.createOscillator();
   osc.type = "sawtooth";
   osc.frequency.value = NOTES.A4 * 0.85;
@@ -993,9 +993,9 @@ export const retroPack: GeneratedSoundPack = {
   "hero.milestone": retroHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// Crisp Pack — Sharp, articulated rapid arpeggios (dry)
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 const crispHeroComplete: SoundSynthesizer = (ctx: AudioContext, opts: PlaySoundOptions): SoundPlayback => {
   const t = ctx.currentTime;
@@ -1083,9 +1083,9 @@ export const crispPack: GeneratedSoundPack = {
   "hero.milestone": crispHeroMilestone,
 };
 
-// ---------------------------------------------------------------------------
-// All Sound Packs
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 export const soundPacks = {
   soft: softPack,

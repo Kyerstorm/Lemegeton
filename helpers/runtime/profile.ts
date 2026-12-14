@@ -125,7 +125,7 @@ export async function linkAniListAccount(
        updated_at = NOW()`,
     [userId, guildId, cleanText(discordUsername, 100), profile.name, profile.id],
   );
-  // Provider linking never overrides the member's existing display/privacy consent.
+   
   return profile;
 }
 
@@ -154,7 +154,7 @@ export async function linkSteamAccount(
        updated_at = NOW()`,
     [userId, guildId, steamId, profile.personaName],
   );
-  // Provider linking never overrides the member's existing display/privacy consent.
+   
   return profile;
 }
 

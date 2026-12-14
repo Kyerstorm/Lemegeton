@@ -88,7 +88,7 @@ engine?: ScrapeEngine;
 browserEngine?: "obscura" | "chromium";
 httpClient?: "fetch" | "undici" | "axios";
 textParser?: "cheerio" | "fast" | "jsdom";
-/** Pass a per-user or per-guild jar; the scraper never shares cookies globally. */
+ 
 cookieJar?: CookieJar;
 cacheScope?: { guildId?: string; userId?: string };
 selectors?: Record<string, string>;
@@ -107,7 +107,7 @@ headers?: Record<string, string>;
 method?: "GET" | "POST";
 body?: BodyInit | null;
 cfBypass?: boolean;
-/** Test-only transport injection; leave unset in production to enforce DNS pinning. */
+ 
 fetchImpl?: typeof fetch;
 }
 
@@ -582,7 +582,7 @@ if (Array.isArray(record["@graph"])) for (const item of record["@graph"] as unkn
 if (Array.isArray(parsed)) for (const value of parsed) append(value);
 else append(parsed);
 } catch {
-// Malformed third-party JSON-LD is ignored while ordinary extraction continues.
+ 
 }
 });
 return records;
@@ -631,7 +631,7 @@ let child: URL;
 try {
 child = validatePublicHttpUrl(new URL(loc, sitemap).toString());
 } catch {
-// Malformed or out-of-scope nested sitemaps are ignored.
+ 
 continue;
 }
 if (allowedHost(child)) await visit(child, depth + 1);
@@ -647,7 +647,7 @@ try {
 const target = validatePublicHttpUrl(new URL(loc, sitemap).toString());
 if (allowedHost(target)) urls.add(target.toString());
 } catch {
-// Invalid and out-of-scope sitemap locations are ignored.
+ 
 }
 }
 };
@@ -708,7 +708,7 @@ const values = $(selector).slice(0, MAX_SELECTOR_RESULTS).toArray()
 if (values.length === 1) fields[name.slice(0, 100)] = values[0]!;
 else if (values.length > 1) fields[name.slice(0, 100)] = values;
 } catch {
-// An invalid optional selector does not prevent the other fields from being extracted.
+ 
 }
 }
 const result: ScrapeResult = {
@@ -778,7 +778,7 @@ const text = (link.text().trim() || link.attr("title") || link.attr("aria-label"
 links.push({ text, url: target.toString() });
 }
 } catch {
-// Return any fields already extracted if an optional link selector is invalid.
+ 
 }
 result.links = links;
 }
@@ -1123,7 +1123,7 @@ seen.add(normalized);
 queue.push(normalized);
 }
 } catch {
-// Unsafe and malformed links are ignored without aborting the crawl.
+ 
 }
 }
 }

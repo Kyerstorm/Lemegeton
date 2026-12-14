@@ -30,7 +30,7 @@ export function clamp(value, low, high){
   return Math.min(high, Math.max(low, value));
 }
 
-// Match the bot's accepted #RRGGBB, RRGGBB, #RGB and RGB formats.
+ 
 export function normalizeHex(input){
   let value = String(input || "").trim().replace(/^#/, "");
 

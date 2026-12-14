@@ -401,8 +401,8 @@ export class MediaSourceClients {
       tasks.push(this.searchShikimori(term, category));
       if (this.config.myAnimeListClientId) tasks.push(this.searchMyAnimeList(term, category));
     } else if (category === "screen") {
-      // Member-facing screen discovery uses TMDB, which already excludes adult results.
-      // Other APIs remain available only through their individually gated adapters.
+       
+       
     } else if (category === "book") {
       tasks.push(this.searchBookBrainz(term));
       if (this.config.hardcoverApiToken) tasks.push(this.searchHardcover(term));
@@ -411,7 +411,7 @@ export class MediaSourceClients {
       if (this.config.lastFmApiKey) tasks.push(this.searchLastFm(term));
       if (this.config.setlistFmApiKey && this.config.setlistFmNonCommercialConfirmed) tasks.push(this.searchSetlistFm(term));
     } else if (category === "community") {
-      // Community search remains citation-only until reliable content classification is available.
+       
     }
 
     const settled = await Promise.allSettled(tasks);
@@ -760,7 +760,7 @@ function uniqueRecords(records: MediaSourceSearchRecord[]): MediaSourceSearchRec
   }).slice(0, 40);
 }
 
-/** Complete source access plan for every entry in the command-expansion inventory. */
+ 
 export type MediaSourceIntegrationMode = "api" | "credentialed-api" | "licensed-api" | "restricted-api" | "mediawiki" | "scrape" | "feed" | "manual" | "retired";
 
 export const MEDIA_SOURCE_INTEGRATION_MODES: Readonly<Record<string, MediaSourceIntegrationMode>> = {

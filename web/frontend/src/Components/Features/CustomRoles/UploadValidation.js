@@ -124,7 +124,7 @@ export function roleIconDimensionError(width, height){
   return message;
 }
 
-/** Validates image bytes and dimensions before handing a blob to the browser decoder. */
+ 
 export function validateRoleIconImageHeader(
   bytes,
   fileSize,

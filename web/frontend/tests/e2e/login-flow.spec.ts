@@ -44,7 +44,7 @@ test("login requires Cap before starting Discord OAuth", async ({ page }) => {
   await expect(agreement.getByRole("link", { name: "Community Guidelines" })).toHaveAttribute("href", "/community-guidelines");
   await expect(page.getByRole("link", { name: "SYSTEM STATUS" })).toHaveAttribute("href", "/status");
 
-  // OAuth is intentionally not submitted by this isolated browser test.
+   
 });
 
 

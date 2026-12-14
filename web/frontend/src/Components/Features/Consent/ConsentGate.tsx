@@ -25,7 +25,7 @@ const POLICY_BITS: Record<PolicyKey, number> = {
   guidelines: 0b100,
 };
 
-// UI coherence only: the Rust API remains authoritative. Stores no account or session data.
+ 
 const consentLedger: Record<string, ConsentLedgerState> = {};
 
 function policyVersionCommitment(items: ReadonlyArray<{ key: PolicyKey; version?: string }>): string {

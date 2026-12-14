@@ -89,11 +89,11 @@ function quoteIdentifier(identifier: string): string {
   return '"' + identifier.replaceAll('"', '""') + '"';
 }
 
-/**
- * Removes guild-owned database records transactionally, then deletes private
- * object storage assets. Failed deletions remain in the existing retry queue.
- * The retention decision itself is deliberately preserved across departures.
- */
+
+
+
+
+
 export async function deleteGuildData(guildId: string): Promise<{
   deletedRows: number;
   assetsAttempted: number;

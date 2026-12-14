@@ -236,7 +236,7 @@ async function waitForLocalWorker(
       });
       if (response.ok) return;
     } catch {
-      // The loopback server may need a short moment to bind.
+       
     }
     await delay(250);
   }

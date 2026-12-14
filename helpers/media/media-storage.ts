@@ -314,7 +314,7 @@ export function classifyArchiveUpload(category: string, upload: ArchiveUpload): 
 
 export function archiveUploadAllowed(category: string, enabled: string[], upload: ArchiveUpload): boolean {
   try {
-    // The caller checks the real attachment size before downloading/storing bytes.
+     
     const kind = classifyArchiveUpload(category, { ...upload, bytes: Buffer.from([0]) }).kind;
     return enabled.includes(kind);
   } catch {
@@ -377,8 +377,8 @@ export async function stripArchiveImageMetadata(
     throw new Error("The image contents do not match their declared image type.");
   }
 
-  // Re-encode every accepted image so EXIF/GPS, IPTC, XMP and unrecognized
-  // ancillary metadata cannot survive in a stored Archive attachment.
+   
+   
   try {
     const image = sharp(input, options).rotate();
     let sanitized: Buffer;
@@ -596,8 +596,8 @@ export async function queueArchiveAssetCleanup(assetId: number): Promise<boolean
 export async function deleteArchiveAsset(assetId: number, client?: Client): Promise<boolean> {
   let deletionError: unknown;
   const deleted = await transaction(async database => {
-    // Linkers share-lock this row. Holding its update lock through remote deletion
-    // prevents an attachment from being linked after the reference check.
+     
+     
     const selected = await database.query<{
       provider: string; bucket_name: string; object_key: string; guild_id: string | null; namespace: string;
     }>(
@@ -691,8 +691,8 @@ export async function deleteArchiveAsset(assetId: number, client?: Client): Prom
 export async function processArchiveAssetCleanup(limit = 10, client?: Client): Promise<{ attempted: number; failed: number }> {
   const boundedLimit = Math.min(50, Math.max(1, Math.floor(limit)));
   const due = await transaction(async database => {
-    // Claim due rows atomically. A five-minute lease lets another worker recover
-    // the row if this process exits before the object deletion is attempted.
+     
+     
     const claimed = await database.query<{ asset_id: string }>(
       `WITH due AS (
          SELECT asset_id

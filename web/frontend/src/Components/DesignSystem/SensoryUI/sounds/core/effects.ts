@@ -1,15 +1,15 @@
-/**
- * Audio Effects — reusable node factories for the effects chain.
- *
- * Each factory returns `{ input, output }` so effects can be daisy-chained:
- *   source → reverb.input → reverb.output → delay.input → delay.output → destination
- *
- * Inspired by @web-kits/audio's declarative effects model.
- */
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+ 
+ 
+ 
 
 export interface EffectNodes {
   input: AudioNode;
@@ -17,53 +17,53 @@ export interface EffectNodes {
 }
 
 export interface ReverbOptions {
-  /** Impulse response duration in seconds. Default 1.5 */
+   
   duration?: number;
-  /** Exponential decay rate. Default 2.0 */
+   
   decay?: number;
-  /** Wet/dry mix 0–1. Default 0.3 */
+   
   mix?: number;
 }
 
 export interface DelayOptions {
-  /** Delay time in seconds. Default 0.12 */
+   
   time?: number;
-  /** Feedback amount 0–0.95. Default 0.25 */
+   
   feedback?: number;
-  /** Low-pass filter on feedback loop. Default 3000 */
+   
   filterFreq?: number;
-  /** Wet/dry mix 0–1. Default 0.25 */
+   
   mix?: number;
 }
 
 export interface ChorusOptions {
-  /** LFO rate in Hz. Default 1.5 */
+   
   rate?: number;
-  /** Modulation depth in ms. Default 2 */
+   
   depth?: number;
-  /** Detune amount in cents. Default 15 */
+   
   detune?: number;
-  /** Wet/dry mix 0–1. Default 0.3 */
+   
   mix?: number;
 }
 
 export interface DistortionOptions {
-  /** Distortion amount 0–1. Default 0.4 */
+   
   amount?: number;
-  /** Low-pass cutoff after distortion. Default 3000 */
+   
   filterFreq?: number;
-  /** Wet/dry mix 0–1. Default 0.5 */
+   
   mix?: number;
 }
 
-// ---------------------------------------------------------------------------
-// Reverb — algorithmic via noise-buffer impulse response
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a reverb effect using a generated impulse response.
- * No external audio files needed — the IR is synthesized from shaped noise.
- */
+
+
+
+
 export function createReverb(
   ctx: AudioContext,
   options: ReverbOptions = {}
@@ -93,7 +93,7 @@ export function createReverb(
 
   const merger = ctx.createGain();
 
-  // input splits to dry and wet paths
+   
   const input = ctx.createGain();
   input.connect(dryGain);
   input.connect(convolver);
@@ -104,14 +104,14 @@ export function createReverb(
   return { input, output: merger };
 }
 
-// ---------------------------------------------------------------------------
-// Delay — feedback delay with filter
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a feedback delay with a filter in the feedback loop.
- * The filter darkens each repeat, mimicking analog tape delay.
- */
+
+
+
+
 export function createDelay(
   ctx: AudioContext,
   options: DelayOptions = {}
@@ -149,14 +149,14 @@ export function createDelay(
   return { input, output: merger };
 }
 
-// ---------------------------------------------------------------------------
-// Chorus — detuned copy with LFO modulation
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a chorus effect using a modulated delay line.
- * Adds width and shimmer via slight pitch variation.
- */
+
+
+
+
 export function createChorus(
   ctx: AudioContext,
   options: ChorusOptions = {}
@@ -180,7 +180,7 @@ export function createChorus(
   detuneNode.type = "sine";
   detuneNode.frequency.value = rate * 0.7;
   detuneNode.detune.value = detune;
-  // DetuneNode is a modulation source only — no audio output needed
+   
   detuneNode.start();
 
   const dryGain = ctx.createGain();
@@ -203,14 +203,14 @@ export function createChorus(
   return { input, output: merger };
 }
 
-// ---------------------------------------------------------------------------
-// Distortion — waveshaper saturation
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a distortion effect using a waveshaper curve.
- * Adds harmonic saturation for grit and warmth.
- */
+
+
+
+
 export function createDistortion(
   ctx: AudioContext,
   options: DistortionOptions = {}
@@ -246,9 +246,9 @@ export function createDistortion(
   return { input, output: merger };
 }
 
-// ---------------------------------------------------------------------------
-// Curve generation
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
   const k = amount * 100;
@@ -262,9 +262,9 @@ function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-// ---------------------------------------------------------------------------
-// Effects chain builder
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 export type EffectDefinition =
   | { type: "reverb"; options?: ReverbOptions }
@@ -272,15 +272,15 @@ export type EffectDefinition =
   | { type: "chorus"; options?: ChorusOptions }
   | { type: "distortion"; options?: DistortionOptions };
 
-/**
- * Build an effects chain from an array of effect definitions.
- * Returns the first input node and the last output node.
- *
- * Usage:
- *   const chain = buildEffectsChain(ctx, [{ type: "reverb" }, { type: "delay" }]);
- *   source.connect(chain.input);
- *   chain.output.connect(ctx.destination);
- */
+
+
+
+
+
+
+
+
+
 export function buildEffectsChain(
   ctx: AudioContext,
   effects: EffectDefinition[]
@@ -303,7 +303,7 @@ export function buildEffectsChain(
     }
   });
 
-  // Daisy-chain: output of [i] → input of [i+1]
+   
   for (let i = 0; i < nodes.length - 1; i++) {
     nodes[i].output.connect(nodes[i + 1].input);
   }

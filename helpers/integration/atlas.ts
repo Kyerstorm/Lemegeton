@@ -302,7 +302,7 @@ export async function findAtlasRelationships(
   return result;
 }
 
-/** Stable provider identity for one category-aware work, edition or creator node. */
+ 
 export function atlasProviderIdentity(
   category: string,
   value?: string | null,
@@ -329,11 +329,11 @@ export function atlasNodeIdentity(
   return JSON.stringify([normalizedCategory, normalizeAtlasTitle(title), safeAtlasUrl(url)]);
 }
 
-/**
- * Expand an Atlas neighborhood using a caller-supplied, visibility-aware edge loader.
- * Breadth-first ordering keeps results deterministic and prevents deeper nodes from
- * displacing the root's direct connections.
- */
+
+
+
+
+
 export async function buildAtlasGraph(
   root: { title: string; category: string; url?: string | null; provider?: string | null; providerId?: string | null; imageUrl?: string | null },
   loadRelationships: (node: AtlasGraphNode, limit: number) => Promise<AtlasRelation[]>,
@@ -433,7 +433,7 @@ export async function buildAtlasGraph(
   return { rootId, nodes: [...nodes.values()], edges, directRelationships, truncated };
 }
 
-/** Multi-hop expansion always reuses the guild-scoped relationship query at every hop. */
+ 
 export function findAtlasGraph(
   guildId: string | null,
   root: { title: string; category: string; url?: string | null; provider?: string | null; providerId?: string | null; imageUrl?: string | null },
@@ -660,11 +660,11 @@ function communityRelation(
   };
 }
 
-/**
- * Read community entities associated with a selected media identity.
- * Every query is scoped to the invoking guild; archive entries must be approved
- * and visible, and discussions/sessions must still be active before appearing.
- */
+
+
+
+
+
 export async function findAtlasCommunityLinks(
   guildId: string | null, title: string, category: string,
   url?: string | null, providerId?: string | null, limit = 20,

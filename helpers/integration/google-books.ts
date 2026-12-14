@@ -162,7 +162,7 @@ export class GoogleBooksClient {
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(id)) {
       throw new Error("Google Books volume IDs must contain 6–80 letters, numbers, underscores or hyphens.");
     }
-    const url = new URL("https://www.googleapis.com/books/v1/volumes/" + encodeURIComponent(id));
+    const url = new URL("https: 
     if (this.apiKey) url.searchParams.set("key", this.apiKey);
     const response = await fetchProviderResponse(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
       cache: providerCacheOptions("google-books", url, 3_600),

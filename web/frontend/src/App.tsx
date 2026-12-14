@@ -296,7 +296,7 @@ export default function App() {
     try {
       if (!preferencesAllowed) window.localStorage.removeItem("lemegeton:selected-guild");
       else if (guildId) window.localStorage.setItem("lemegeton:selected-guild", String(guildId));
-    } catch { /* browser storage may be disabled */ }
+    } catch {   }
   }, [preferencesAllowed, cookiePreferencesSaved, guildId]);
 
   const currentGuild = useMemo(() => guilds.find((item) => String(item.id) === String(guildId)), [guilds, guildId]);
@@ -595,7 +595,7 @@ export default function App() {
       let rememberedGuild = "";
       if (rememberServer) {
         try { rememberedGuild = window.localStorage.getItem("lemegeton:selected-guild") || ""; }
-        catch { /* browser storage may be disabled */ }
+        catch {   }
       }
       const canSelect = (candidate: unknown) => candidate != null && availableGuilds.some((guild) => String(guild.id) === String(candidate) && guild.bot_installed);
       if (routeUserId && data.user.id !== routeUserId) {

@@ -5,7 +5,7 @@ function errorShape(error:unknown):ErrorShape{
  return typeof error==="object"&&error!==null?error as ErrorShape:{};
 }
 
-/** Map common Discord API failures to safe explanations without exposing internal exception text. */
+ 
 export function safeInteractionErrorMessage(error:unknown):string{
  const value=errorShape(error);
  const code=typeof value.code==="number"?value.code:Number.NaN;

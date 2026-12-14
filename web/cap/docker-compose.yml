@@ -1,5 +1,5 @@
-# Cap with Valkey and DuckDB.
-# Run from the repository root with --env-file .env; only ADMIN_KEY enters this container.
+ 
+ 
 
 x-logging: &logging
   driver: json-file

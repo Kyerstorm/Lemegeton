@@ -299,7 +299,7 @@ export async function collectRuntimeHealth(
     databaseStatus = "online";
     databaseLatency = Math.max(0, Date.now() - databaseStartedAt);
   } catch {
-    // Report dependency state, not driver errors or connection details.
+     
   }
   const cache = await cacheStats();
   let storage: Record<string, unknown> | null = null;

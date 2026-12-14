@@ -1,17 +1,17 @@
-/**
- * sensory-ui Sound Roles
- *
- * Defines the 17 semantic sound roles organised into 5 categories.
- * These types are the public contract — every component's `sound` prop
- * accepts a value of type `SoundRole`.
- *
- * Material Design alignment:
- *   interaction.*  → Primary UX sounds   (frequent, subtle, understated)
- *   overlay.*      → Secondary UX sounds  (state changes, less frequent)
- *   navigation.*   → Primary UX sounds   (navigation feedback)
- *   notification.* → Notifications        (attention-directing)
- *   hero.*         → Hero sounds          (celebration, disabled by default)
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export type SoundCategory =
   | "interaction"

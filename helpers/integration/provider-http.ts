@@ -30,7 +30,7 @@ function retryAfterMilliseconds(response: Response): number | null {
 
 const delay = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
 
-/** Builds a stable cache identity without retaining API credentials embedded in provider URLs. */
+ 
 export function providerCacheOptions(
   namespace: string,
   input: RequestInfo | URL,
@@ -118,7 +118,7 @@ async function readBoundedCacheBody(response: Response, maximumBytes: number): P
   return new TextDecoder().decode(bytes);
 }
 
-/** Retries bounded transient HTTP responses for provider reads. Network and timeout errors remain visible to the caller. */
+ 
 export async function fetchProviderResponse(
   fetcher: typeof fetch,
   input: RequestInfo | URL,
@@ -164,7 +164,7 @@ export async function fetchProviderResponse(
     const serverDelay = retryAfterMilliseconds(response);
     if (serverDelay !== null && serverDelay > maxRetryDelayMs) return response;
     const backoff = Math.min(200 * 2 ** (attempt - 1), maxRetryDelayMs);
-    try { await response.body?.cancel(); } catch { /* The retry decision does not depend on the response body. */ }
+    try { await response.body?.cancel(); } catch {   }
     await sleep(serverDelay ?? backoff);
   }
 

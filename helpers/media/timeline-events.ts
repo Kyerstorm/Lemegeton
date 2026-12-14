@@ -34,7 +34,7 @@ function validDateParts(year: number, month?: number, day?: number): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-/** Preserve the precision supplied by the source; never fill missing month/day values. */
+ 
 export function normalizeTimelineDate(value: unknown): TimelineDate {
   if (typeof value !== "string") {
     return { value: null, precision: "unknown", label: "Date not supplied" };
@@ -80,7 +80,7 @@ export function timelineDateFromParts(parts: {
   return normalizeTimelineDate(String(year) + "-" + month + "-" + String(parts.day).padStart(2, "0"));
 }
 
-/** Convert Wikidata's typed series edges into relative work-order records; no calendar date is inferred. */
+ 
 export function wikidataSequenceEvents(relations: readonly WikidataRelation[]): TimelineEvent[] {
   return relations.flatMap(relation => {
     if (relation.kind !== "sequence"

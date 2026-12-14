@@ -12,7 +12,7 @@ export function formatMetadataSourceReference(
       source = `[Open ${providerLabel} record](${url.toString()})`;
     }
   } catch {
-    // Keep the source identifier visible when a provider link is malformed.
+     
   }
   return `Record ID: ${identifier}\n${source}`;
 }

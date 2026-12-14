@@ -241,7 +241,7 @@ export function calculateOriginWeightedActivityScore(
   const animeTitles = allocateEstimatedOriginCounts(totalAnime, animeOrigins);
   const animeUnits = allocateEstimatedOriginCounts(totalEpisodes, animeOrigins);
 
-  // The Python model estimates format counts and unit counts independently from the same average.
+   
   const mangaFormatTitles = allocate(totalManga, estimateMangaFormats(totalManga, 0, mangaAverage));
   const mangaFormatUnits = allocate(totalChapters, estimateMangaFormats(0, totalChapters, mangaAverage));
   const animeFormatTitles = allocate(totalAnime, estimateAnimeFormats(totalAnime, 0, animeAverage));
@@ -328,6 +328,6 @@ export function sortAniListLeaderboardEntries(
       case "combined": return entry.activityScore;
     }
   };
-  // Python sorted solely on the selected metric; preserve the input order for ties.
+   
   return [...entries].sort((left, right) => metric(right) - metric(left));
 }

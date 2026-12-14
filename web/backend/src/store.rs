@@ -85,7 +85,7 @@ impl DashboardStore {
                     );"
                 ).await?;
 
-                // Existing dashboard databases predate PKCE and need an additive migration.
+                 
                 let oauth_columns = database.query("PRAGMA table_info(dashboard_oauth_states)", Vec::new()).await?;
                 let has_code_verifier = oauth_columns.rows.iter().any(|row| {
                     row.get("name").and_then(JsonValue::as_str) == Some("code_verifier")

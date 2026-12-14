@@ -83,7 +83,7 @@ async function removeCreatedBackupOutput(destination: string, handle: FileHandle
   }
 }
 
-/** Retain this legacy key ring only to read existing v1 records and backup bundles. */
+ 
 export function validateBackupEncryptionConfig(env: NodeJS.ProcessEnv = process.env): void {
   const keys = legacyKeyRing(env);
   try {

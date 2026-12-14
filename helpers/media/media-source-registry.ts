@@ -41,13 +41,13 @@ export interface MediaSourceDefinition {
 
 const reviewedAt = "2026-11-27";
 
-/**
- * Requested source inventory for Timeline and Industry.
- *
- * A source being listed does not imply that its content can be scraped or
- * redistributed. Conditional sources are enabled only after their current
- * access terms, attribution and licence are verified.
- */
+
+
+
+
+
+
+
 export const MEDIA_SOURCES: readonly MediaSourceDefinition[] = [
   { id: "the-canonicle", name: "The Canonicle", category: "chronology", method: ["public-reference", "manual"], status: "manual-reference", homepage: "https://thecanonicle.com/en/", notes: "Use source-linked manual verification only until the site authorizes automated metadata access; do not reproduce descriptions, images or story text." },
   { id: "chronocanon", name: "ChronoCanon", category: "chronology", method: ["public-reference", "manual"], status: "needs-review", homepage: null, notes: "Franchise chronology reference named in the source inventory. Its canonical site and access method are not yet verified; do not infer a URL or build an adapter until confirmed." },

@@ -67,7 +67,7 @@ function normalizedUrl(value: string): URL | null {
   }
 }
 
-/** Accept only album-specific destinations. Search pages and platform homepages are never buttons. */
+ 
 export function normalizeAlbumPlatformUrl(value: string): AlbumPlatformLink | null {
   const url = normalizedUrl(value);
   if (!url) return null;
@@ -217,13 +217,13 @@ async function findAotyPageUrls(album: string, fetcher: typeof fetch, scrapePage
         .sort((left, right) => right[1] - left[1]).slice(0, 5).map(([url]) => url);
       if (result.length) return result;
     } catch {
-      // Try another public search index if the first is unavailable.
+       
     }
   }
   return [];
 }
 
-/** Parse only a verified Album of the Year album detail page and its album-specific streaming links. */
+ 
 export function parseAotyAlbumPage(html: string, requestedAlbumName: string, pageUrl: string): AlbumLinkResult | null {
   if (!html) return null;
   const $ = load(html);
@@ -265,7 +265,7 @@ async function discoverAotyAlbum(
       const result = parseAotyAlbumPage(page.html ?? "", album, page.canonicalUrl || url);
       if (result) return result;
     } catch {
-      // Keep other providers available when the optional AOTY browser source is blocked or offline.
+       
     }
   }
   return null;
@@ -302,7 +302,7 @@ async function findLastFmAppleMusicLink(
   }
 }
 
-/** Discover verified album-specific destinations. Failed providers are omitted; search/homepage URLs are never returned. */
+ 
 export async function findAlbumLinks(
   albumName: string,
   config: BotConfig,
@@ -353,7 +353,7 @@ export async function findAlbumLinks(
   addCandidate(lastFmCandidate);
   addCandidate(firstMatch(deezer));
 
-  // If Apple catalogue search misses, use Last.fm's artist identity (or the best confirmed artist) for a second search.
+   
   if (!links.has("Apple Music")) {
     const fallbackArtist = lastFmCandidate?.artist ?? anchorArtist;
     if (fallbackArtist) {
@@ -364,7 +364,7 @@ export async function findAlbumLinks(
     }
   }
 
-  // Last.fm album pages can expose a canonical Apple Music destination even when catalogue search does not.
+   
   if (!links.has("Apple Music")) {
     const fallback = await findLastFmAppleMusicLink(lastFmCandidate, fetcher, scrapePage, safeScope);
     if (fallback) appendLinks(links, [fallback]);

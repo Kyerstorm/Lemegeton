@@ -25,7 +25,7 @@ function decodeCanonicalBase64Url(value: string): Buffer {
   return decoded;
 }
 
-/** Validate the key ring shape before database startup; native startup checks the key-pair consistency. */
+ 
 export function validatePqcEncryptionConfig(env: NodeJS.ProcessEnv = process.env): void {
   const raw = env.DATABASE_PQC_KEM_KEYS?.trim() ?? "";
   const active = env.DATABASE_PQC_ACTIVE_KEY_ID?.trim() ?? "";
@@ -78,7 +78,7 @@ export function unwrapPqcSecret(envelope: PqcWrappedSecret, context: string): Bu
   return unwrapNativeSecret(envelope, context);
 }
 
-/** FIPS 204 ML-DSA-65 signs application attestations; it is not an encryption primitive. */
+ 
 export function signPqcMessage(context: string, message: string): string {
   return signNativeMessage(context, message);
 }

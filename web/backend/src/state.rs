@@ -244,7 +244,7 @@ async fn bridge_json_at(
             404 => StatusCode::NOT_FOUND, 409 => StatusCode::CONFLICT, 429 => StatusCode::TOO_MANY_REQUESTS,
             502 => StatusCode::BAD_GATEWAY, _ => StatusCode::SERVICE_UNAVAILABLE,
         };
-        // Bridge error bodies are untrusted: never forward database or runtime diagnostics to browsers.
+         
         let message = safe_bridge_error_message(safe_status, data.get("error").and_then(Value::as_str));
         return Err(ApiError::new(safe_status, message));
     }

@@ -25,7 +25,7 @@ pub async fn custom_roles_proxy(State(state): State<AppState>, request: Request<
         Ok(body) => body, Err(_) => return ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "The uploaded request is too large.").into_response(),
     };
     let url = format!("{}{}", state.config.picker_url, path);
-    // The picker uses its own short-lived bearer tokens; the dashboard session cookie is not forwarded.
+     
     let headers = picker_forward_headers(&parts.headers);
     let response = match state.client.request(parts.method, url).headers(headers).body(body).send().await {
         Ok(response) => response, Err(_) => return ApiError::unavailable().into_response(),

@@ -62,7 +62,7 @@ export function CookieConsentManager() {
       setRememberServer(remember);
       setSavedRememberServer(remember);
       if (!remember) {
-        try { window.localStorage.removeItem("lemegeton:selected-guild"); } catch { /* browser storage may be disabled */ }
+        try { window.localStorage.removeItem("lemegeton:selected-guild"); } catch {   }
       }
       setOpen(false);
       setConfiguring(false);

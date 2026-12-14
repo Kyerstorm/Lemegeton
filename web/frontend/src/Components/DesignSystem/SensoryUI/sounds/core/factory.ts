@@ -1,11 +1,11 @@
-/**
- * Sound Factory - Combines tunes with instruments to produce synthesizers.
- *
- * This is the core of the soundpack system. It takes a tune (musical definition)
- * and an instrument (synthesis parameters) and produces a SoundSynthesizer.
- *
- * Based on the FeelParams system from userinterface.wiki
- */
+
+
+
+
+
+
+
+
 
 import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "../../config/engine";
 import type { BaseTune } from "./tunes";
@@ -13,18 +13,18 @@ import type { InstrumentConfig } from "./instruments";
 import { applyDecayToBuffer } from "./instruments";
 import { buildEffectsChain, type EffectNodes } from "./effects";
 
-// ---------------------------------------------------------------------------
-// Effects helpers
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * If the instrument has an effects chain, create it and return the input node
- * (so the caller connects its final gain to `chain.input`). The chain's output
- * connects to `ctx.destination` and the chain nodes are added to `extraNodes`
- * for cleanup.
- *
- * If no effects, returns `ctx.destination` directly (no extra nodes).
- */
+
+
+
+
+
+
+
+
 function applyEffects(
   ctx: AudioContext,
   instrument: InstrumentConfig,
@@ -39,15 +39,15 @@ function applyEffects(
   return { dest: chain.input, chain };
 }
 
-// ---------------------------------------------------------------------------
-// FM Synthesis helper
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create an FM modulator oscillator connected to a carrier's frequency.
- * Returns the modulator node (for cleanup) and the gain node.
- * The modulator is started immediately.
- */
+
+
+
+
+
 function createFMModulator(
   ctx: AudioContext,
   carrier: OscillatorNode,
@@ -73,15 +73,15 @@ function createFMModulator(
   return { mod, modGain };
 }
 
-// ---------------------------------------------------------------------------
-// Factory Functions for Each Tune Type
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a click sound (short percussive transient)
- * Reference: playConcept("click") — noise with exponential decay, bandpass filter.
- * Raphael-inspired: layers instrument oscType with noise for pack-distinct character.
- */
+
+
+
+
+
 function createClickSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -96,7 +96,7 @@ function createClickSound(
     const nodes: AudioNode[] = [];
     const { dest } = applyEffects(ctx, instrument, extraNodes);
 
-    // Noise layer — the transient click
+     
     const bufLen = Math.floor(ctx.sampleRate * duration);
     const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -122,7 +122,7 @@ function createClickSound(
     noiseGain.connect(dest);
     nodes.push(src, filter, noiseGain);
 
-    // Tonal layer — gives each pack its distinct character
+     
     const tonalGain = meta?.tonalGain ?? 0.3;
     if (tonalGain > 0) {
       const tonalOsc = ctx.createOscillator();
@@ -142,22 +142,22 @@ function createClickSound(
     }
 
     src.onended = () => {
-      nodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      nodes.forEach(n => { try { n.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
     src.start(t);
 
     return {
-      stop: () => { try { src.stop(); } catch { /* ok */ } }
+      stop: () => { try { src.stop(); } catch {   } }
     };
   };
 }
 
-/**
- * Create a pop sound (brief tonal burst with pitch bend)
- */
+
+
+
 function createPopSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -176,7 +176,7 @@ function createPopSound(
     osc.frequency.setValueAtTime(freq, t);
     osc.frequency.exponentialRampToValueAtTime(endFreq, t + duration * 0.3);
 
-    // FM synthesis — adds metallic/bell-like richness
+     
     let fmMod: OscillatorNode | null = null;
     let fmModGain: GainNode | null = null;
     if (tune.fmRatio && tune.fmDepth) {
@@ -197,7 +197,7 @@ function createPopSound(
     osc.onended = () => {
       osc.disconnect();
       gain.disconnect();
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -205,15 +205,15 @@ function createPopSound(
     osc.stop(t + duration + 0.02);
 
     return {
-      stop: () => { try { osc.stop(); } catch { /* ok */ } }
+      stop: () => { try { osc.stop(); } catch {   } }
     };
   };
 }
 
-/**
- * Create a toggle sound (state change - noise click + tonal tail)
- * Reference: playConcept("toggle") — 12ms noise bandpass 2500Hz + sine 800→400Hz
- */
+
+
+
+
 function createToggleSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -231,7 +231,7 @@ function createToggleSound(
     const sources: AudioScheduledSourceNode[] = [];
     const { dest } = applyEffects(ctx, instrument, nodes);
 
-    // Noise click transient
+     
     const noiseDur = (meta?.noiseDuration ?? 0.012) * instrument.decayMult;
     const decayConstant = meta?.decayConstant ?? 80;
     const bufLen = Math.floor(ctx.sampleRate * noiseDur);
@@ -262,7 +262,7 @@ function createToggleSound(
     sources.push(src);
     src.start(t);
 
-    // Tonal tail
+     
     if (tune.frequency) {
       const osc = ctx.createOscillator();
       osc.type = instrument.oscType;
@@ -290,8 +290,8 @@ function createToggleSound(
     }
 
     const cleanup = () => {
-      sources.forEach(s => { try { s.disconnect(); } catch { /* ok */ } });
-      nodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      sources.forEach(s => { try { s.disconnect(); } catch {   } });
+      nodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -303,17 +303,17 @@ function createToggleSound(
 
     return {
       stop: () => {
-        sources.forEach(s => { try { s.stop(); } catch { /* ok */ } });
+        sources.forEach(s => { try { s.stop(); } catch {   } });
       }
     };
   };
 }
 
-/**
- * Create a tick sound (subtle micro-interaction).
- * Reference: playConcept("tick") — 4ms noise with exp decay (-i/20),
- * highpass 3000Hz, gain 0.3.
- */
+
+
+
+
+
 function createTickSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -352,7 +352,7 @@ function createTickSound(
     noiseGain.connect(dest);
     nodes.push(src, filter, noiseGain);
 
-    // Tonal micro-layer — gives each pack its distinct character
+     
     const tonalGain = meta?.tonalGain ?? 0.2;
     if (tonalGain > 0) {
       const tonalOsc = ctx.createOscillator();
@@ -372,22 +372,22 @@ function createTickSound(
     }
 
     src.onended = () => {
-      nodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      nodes.forEach(n => { try { n.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
     src.start(t);
-    return { stop: () => { try { src.stop(); } catch { /* ok */ } } };
+    return { stop: () => { try { src.stop(); } catch {   } } };
   };
 }
 
-/**
- * Create a sweep sound (frequency glide).
- * Supports an optional harmonic overtone when tune.harmonics is set,
- * and an optional click transient layer when tune.meta.clickLayer is true
- * (used by overlay open/close/expand/collapse sounds for tactility).
- */
+
+
+
+
+
+
 function createSweepSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -418,13 +418,13 @@ function createSweepSound(
     oscs.push(osc);
     gainNodes.push(gain);
 
-    // Parse meta for overlay enhancements
+     
     const meta = tune.meta as {
       clickLayer?: boolean; clickGain?: number;
       thirdPartial?: boolean; thirdRatio?: number; thirdVolume?: number;
     } | undefined;
 
-    // Harmonic layer for richer overlay open/close/expand/collapse sounds
+     
     if (tune.harmonics && tune.harmonicRatio) {
       const harmRatio = tune.harmonicRatio;
       const harmVol = vol * (tune.harmonicVolume ?? 0.15);
@@ -441,7 +441,7 @@ function createSweepSound(
       gainNodes.push(harmGain);
     }
 
-    // Third partial for richer timbre
+     
     if (meta?.thirdPartial) {
       const thirdRatio = meta.thirdRatio ?? 3;
       const thirdVol = vol * (meta.thirdVolume ?? 0.06);
@@ -458,7 +458,7 @@ function createSweepSound(
       gainNodes.push(thirdGain);
     }
 
-    // Click transient layer for overlay sounds
+     
     if (meta?.clickLayer) {
       const clickDur = 0.005;
       const clickBufLen = Math.floor(ctx.sampleRate * clickDur);
@@ -483,9 +483,9 @@ function createSweepSound(
     }
 
     const cleanup = () => {
-      oscs.forEach(o => { try { o.disconnect(); } catch { /* ok */ } });
-      gainNodes.forEach(g => { try { g.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      oscs.forEach(o => { try { o.disconnect(); } catch {   } });
+      gainNodes.forEach(g => { try { g.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
     osc.onended = cleanup;
@@ -493,14 +493,14 @@ function createSweepSound(
     oscs.forEach(o => { o.start(t); o.stop(t + duration + 0.05); });
 
     return {
-      stop: () => { oscs.forEach(o => { try { o.stop(); } catch { /* ok */ } }); }
+      stop: () => { oscs.forEach(o => { try { o.stop(); } catch {   } }); }
     };
   };
 }
 
-/**
- * Create a rise sound (pitch ascends) - alias for sweep
- */
+
+
+
 function createRiseSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -508,9 +508,9 @@ function createRiseSound(
   return createSweepSound(tune, instrument);
 }
 
-/**
- * Create a drop sound (pitch descends) - alias for sweep
- */
+
+
+
 function createDropSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -518,9 +518,9 @@ function createDropSound(
   return createSweepSound(tune, instrument);
 }
 
-/**
- * Create a chime sound (resonant tonal with decay)
- */
+
+
+
 function createChimeSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -538,7 +538,7 @@ function createChimeSound(
     const extraNodes: AudioNode[] = [];
     const { dest } = applyEffects(ctx, instrument, extraNodes);
 
-    // Main tone
+     
     const osc = ctx.createOscillator();
     osc.type = instrument.oscType;
     osc.frequency.setValueAtTime(freq, t);
@@ -549,7 +549,7 @@ function createChimeSound(
       );
     }
 
-    // FM synthesis
+     
     let fmMod: OscillatorNode | null = null;
     let fmModGain: GainNode | null = null;
     if (tune.fmRatio && tune.fmDepth) {
@@ -559,7 +559,7 @@ function createChimeSound(
       extraNodes.push(fmMod, fmModGain);
     }
 
-    // ADSR envelope
+     
     const attackTime = tune.attack ?? 0.01;
     const decayTime = duration * 0.4;
     const sustainEnd = t + attackTime + decayTime + (duration - attackTime - decayTime) * sustainLevel;
@@ -581,7 +581,7 @@ function createChimeSound(
     oscillators.push(osc);
     gains.push(gain);
 
-    // Harmonic overtone for richness
+     
     if (tune.harmonics) {
       const harmonic = ctx.createOscillator();
       harmonic.type = "sine";
@@ -600,9 +600,9 @@ function createChimeSound(
     }
 
     const cleanup = () => {
-      oscillators.forEach(o => { try { o.disconnect(); } catch { /* ok */ } });
-      gains.forEach(g => { try { g.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      oscillators.forEach(o => { try { o.disconnect(); } catch {   } });
+      gains.forEach(g => { try { g.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -615,17 +615,17 @@ function createChimeSound(
 
     return {
       stop: () => {
-        oscillators.forEach(o => { try { o.stop(); } catch { /* ok */ } });
+        oscillators.forEach(o => { try { o.stop(); } catch {   } });
       }
     };
   };
 }
 
-/**
- * Create an arpeggio sound (sequence of notes).
- * Supports meta.shimmerCents: adds a slightly detuned oscillator on the
- * final note for a subtle chorus shimmer (used by hero sounds).
- */
+
+
+
+
+
 function createArpeggioSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -656,7 +656,7 @@ function createArpeggioSound(
       osc.type = instrument.oscType;
       osc.frequency.value = freq;
 
-      // FM synthesis per-note — adds bell-like richness to each note
+       
       if (tune.fmRatio && tune.fmDepth) {
         const fm = createFMModulator(ctx, osc, freq, tune.fmRatio, tune.fmDepth, noteStart, decay);
         oscillators.push(fm.mod);
@@ -677,7 +677,7 @@ function createArpeggioSound(
       osc.start(noteStart);
       osc.stop(decay + 0.05);
 
-      // Shimmer: detuned copy on the final note
+       
       if (isLast && shimmerCents) {
         const shimOsc = ctx.createOscillator();
         shimOsc.type = instrument.oscType;
@@ -697,9 +697,9 @@ function createArpeggioSound(
 
       if (isLast) {
         osc.onended = () => {
-          oscillators.forEach(o => { try { o.disconnect(); } catch { /* ok */ } });
-          gains.forEach(g => { try { g.disconnect(); } catch { /* ok */ } });
-          extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+          oscillators.forEach(o => { try { o.disconnect(); } catch {   } });
+          gains.forEach(g => { try { g.disconnect(); } catch {   } });
+          extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
           opts.onEnd?.();
         };
       }
@@ -707,15 +707,15 @@ function createArpeggioSound(
 
     return {
       stop: () => {
-        oscillators.forEach(o => { try { o.stop(); } catch { /* ok */ } });
+        oscillators.forEach(o => { try { o.stop(); } catch {   } });
       }
     };
   };
 }
 
-/**
- * Create a chord sound (multiple simultaneous notes)
- */
+
+
+
 function createChordSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -751,9 +751,9 @@ function createChordSound(
     });
 
     const cleanup = () => {
-      oscillators.forEach(o => { try { o.disconnect(); } catch { /* ok */ } });
-      gains.forEach(g => { try { g.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      oscillators.forEach(o => { try { o.disconnect(); } catch {   } });
+      gains.forEach(g => { try { g.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -766,18 +766,18 @@ function createChordSound(
 
     return {
       stop: () => {
-        oscillators.forEach(o => { try { o.stop(); } catch { /* ok */ } });
+        oscillators.forEach(o => { try { o.stop(); } catch {   } });
       }
     };
   };
 }
 
-/**
- * Create a burst sound (noise texture).
- * Also handles whoosh-style sounds when meta.sineEnvelope is true
- * (used by navigation.tab).
- * Reference: playConcept("whoosh") — sine-envelope noise, bandpass sweep.
- */
+
+
+
+
+
+
 function createBurstSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -791,7 +791,7 @@ function createBurstSound(
     const nodes: AudioNode[] = [];
     const { dest } = applyEffects(ctx, instrument, extraNodes);
 
-    // Generate noise buffer
+     
     const bufLen = Math.floor(ctx.sampleRate * duration);
     const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -830,7 +830,7 @@ function createBurstSound(
     noiseGain.connect(dest);
     nodes.push(src, filter, noiseGain);
 
-    // Tonal layer — gives each pack its distinct character
+     
     const tonalGain = meta?.tonalGain ?? 0.35;
     if (tonalGain > 0) {
       const freq = (tune.frequency ?? 300) * instrument.pitchMult;
@@ -854,22 +854,22 @@ function createBurstSound(
     }
 
     src.onended = () => {
-      nodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      nodes.forEach(n => { try { n.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
     src.start(t);
 
     return {
-      stop: () => { try { src.stop(); } catch { /* ok */ } }
+      stop: () => { try { src.stop(); } catch {   } }
     };
   };
 }
 
-/**
- * Create a pulse sound (repeating pattern)
- */
+
+
+
 function createPulseSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -908,9 +908,9 @@ function createPulseSound(
     }
 
     const cleanup = () => {
-      oscillators.forEach(o => { try { o.disconnect(); } catch { /* ok */ } });
-      gains.forEach(g => { try { g.disconnect(); } catch { /* ok */ } });
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      oscillators.forEach(o => { try { o.disconnect(); } catch {   } });
+      gains.forEach(g => { try { g.disconnect(); } catch {   } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -918,15 +918,15 @@ function createPulseSound(
 
     return {
       stop: () => {
-        oscillators.forEach(o => { try { o.stop(); } catch { /* ok */ } });
+        oscillators.forEach(o => { try { o.stop(); } catch {   } });
       }
     };
   };
 }
 
-/**
- * Create a wobble sound (LFO modulated)
- */
+
+
+
 function createWobbleSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -967,7 +967,7 @@ function createWobbleSound(
       lfo.disconnect();
       lfoGain.disconnect();
       gain.disconnect();
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -978,16 +978,16 @@ function createWobbleSound(
 
     return {
       stop: () => {
-        try { osc.stop(); lfo.stop(); } catch { /* ok */ }
+        try { osc.stop(); lfo.stop(); } catch {   }
       }
     };
   };
 }
 
-/**
- * Create a boop sound (soft rounded tone with FM — gentle notification).
- * Like a soft "bloop" — sine with pitch glide and optional FM for warmth.
- */
+
+
+
+
 function createBoopSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -1006,7 +1006,7 @@ function createBoopSound(
     osc.frequency.setValueAtTime(freq, t);
     osc.frequency.exponentialRampToValueAtTime(endFreq, t + duration * 0.8);
 
-    // FM for warmth
+     
     if (tune.fmRatio && tune.fmDepth) {
       const fm = createFMModulator(ctx, osc, freq, tune.fmRatio, tune.fmDepth, t, t + duration);
       extraNodes.push(fm.mod, fm.modGain);
@@ -1023,7 +1023,7 @@ function createBoopSound(
     osc.onended = () => {
       osc.disconnect();
       gain.disconnect();
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -1031,15 +1031,15 @@ function createBoopSound(
     osc.stop(t + duration + 0.02);
 
     return {
-      stop: () => { try { osc.stop(); } catch { /* ok */ } }
+      stop: () => { try { osc.stop(); } catch {   } }
     };
   };
 }
 
-/**
- * Create a bounce sound (descending pitch with弹性 feel).
- * A soft tone that drops in pitch, like something landing gently.
- */
+
+
+
+
 function createBounceSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -1074,7 +1074,7 @@ function createBounceSound(
     osc.onended = () => {
       osc.disconnect();
       gain.disconnect();
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -1082,15 +1082,15 @@ function createBounceSound(
     osc.stop(t + duration + 0.02);
 
     return {
-      stop: () => { try { osc.stop(); } catch { /* ok */ } }
+      stop: () => { try { osc.stop(); } catch {   } }
     };
   };
 }
 
-/**
- * Create a spring sound (rising pitch with FM shimmer).
- * Like a spring coiling up — pitch ascends with metallic FM overtones.
- */
+
+
+
+
 function createSpringSound(
   tune: BaseTune,
   instrument: InstrumentConfig
@@ -1125,7 +1125,7 @@ function createSpringSound(
     osc.onended = () => {
       osc.disconnect();
       gain.disconnect();
-      extraNodes.forEach(n => { try { n.disconnect(); } catch { /* ok */ } });
+      extraNodes.forEach(n => { try { n.disconnect(); } catch {   } });
       opts.onEnd?.();
     };
 
@@ -1133,18 +1133,18 @@ function createSpringSound(
     osc.stop(t + duration + 0.02);
 
     return {
-      stop: () => { try { osc.stop(); } catch { /* ok */ } }
+      stop: () => { try { osc.stop(); } catch {   } }
     };
   };
 }
 
-// ---------------------------------------------------------------------------
-// Main Factory Function
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
-/**
- * Create a SoundSynthesizer by combining a tune with an instrument.
- */
+
+
+
 export function createSoundFromTune(
   tune: BaseTune,
   instrument: InstrumentConfig

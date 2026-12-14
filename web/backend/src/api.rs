@@ -306,7 +306,7 @@ pub async fn logs(State(state): State<AppState>, headers: HeaderMap, Query(query
 
 
 pub async fn public_status(State(state): State<AppState>) -> Response {
-    // Coalesce concurrent status refreshes and keep the aggregate snapshot briefly for visitors.
+     
     let mut cache = state.public_status_cache.lock().await;
     if let Some((updated_at, snapshot)) = cache.as_ref() {
         if updated_at.elapsed() < std::time::Duration::from_secs(10) {

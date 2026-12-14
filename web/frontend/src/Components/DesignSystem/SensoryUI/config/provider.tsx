@@ -14,42 +14,42 @@ import {
 } from "./config";
 import type { SoundRole } from "./sound-roles";
 
-// ---------------------------------------------------------------------------
-// Context shape
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 export interface SensoryUIContextValue {
-  /**
-   * Play a sound by its semantic role.
-   * Returns a SoundPlayback handle or null if suppressed.
-   */
+  
+
+
+
   playSound: (
     role: SoundRole,
     options?: PlaySoundOptions
   ) => Promise<SoundPlayback | null>;
-  /** Whether the sound system is globally active. */
+   
   enabled: boolean;
-  /** Current master volume (0–1). */
+   
   volume: number;
-  /** Whether the user has manually muted all sounds. */
+   
   muted: boolean;
-  /** Toggle the mute state programmatically. */
+   
   setMuted: (muted: boolean) => void;
-  /**
-   * Whether the sound engine is currently suppressing audio due to
-   * motion-reduction settings. This is `true` in two cases:
-   *
-   * - The OS/browser `prefers-reduced-motion: reduce` media query is active
-   *   **and** `config.reducedMotion` is `"inherit"` (the default).
-   * - `config.reducedMotion` is `"force-off"`, meaning sounds are always
-   *   suppressed regardless of the OS preference (treat as if motion is reduced).
-   *
-   * It is `false` when `config.reducedMotion` is `"force-on"`, even if the
-   * OS preference is active.
-   *
-   * Use this to decide whether to surface a hint to users who report not
-   * hearing sounds.
-   */
+  
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   reducedMotion: boolean;
 }
 
@@ -57,9 +57,9 @@ const SensoryUIContext = React.createContext<SensoryUIContextValue | null>(
   null
 );
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 export function useSensoryUI(): SensoryUIContextValue {
   const ctx = React.useContext(SensoryUIContext);
@@ -71,9 +71,9 @@ export function useSensoryUI(): SensoryUIContextValue {
   return ctx;
 }
 
-// ---------------------------------------------------------------------------
-// Reduced-motion hook
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 function useReducedMotion(
   pref: SensoryUIConfig["reducedMotion"]
@@ -96,20 +96,20 @@ function useReducedMotion(
   return matches;
 }
 
-// ---------------------------------------------------------------------------
-// Provider
-// ---------------------------------------------------------------------------
+ 
+ 
+ 
 
 interface SensoryUIProviderProps {
   children: React.ReactNode;
-  /**
-   * Optional config overrides merged on top of the defaults in config.ts.
-   * Useful for Storybook, tests, or dynamic settings.
-   *
-   * @example
-   * // Disable all sounds in tests
-   * <SensoryUIProvider config={{ enabled: false }}>
-   */
+  
+
+
+
+
+
+
+
   config?: Partial<SensoryUIConfig>;
 }
 
@@ -137,8 +137,8 @@ export function SensoryUIProvider({
 
       const finalVolume = (options.volume ?? 1) * config.volume;
 
-      // Detect raw URLs / data-URIs passed via usePlaySound and bypass
-      // role resolution — send them straight to the engine.
+       
+       
       const isRawSource =
         typeof role === "string" &&
         (role.startsWith("/") ||
@@ -161,8 +161,8 @@ export function SensoryUIProvider({
     [shouldPlay, config]
   );
 
-  // Clean up the AudioContext on unmount in development to avoid stale state
-  // across HMR reloads.
+   
+   
   React.useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
     return () => {

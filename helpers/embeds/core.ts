@@ -70,7 +70,7 @@ function statsLine(label: string, value: unknown): string | null {
   return count === null ? null : `**${label}:** ${Math.round(count).toLocaleString("en-US")}`;
 }
 
-/** Ports the shared activity embed builder, with bounded text and HTTPS-only media links. */
+ 
 export function buildActivityEmbed(
   activity: unknown,
   activityType: string,
@@ -118,7 +118,7 @@ export function buildActivityEmbed(
   return embed.setFooter({ text: providerFooter("AniList", "Public activity") });
 }
 
-/** Summary embed used by the original AniList and shared media embed builders. */
+ 
 export function buildMediaEmbed(mediaValue: unknown): EmbedBuilder {
   const media = record(mediaValue);
   const title = record(media.title);

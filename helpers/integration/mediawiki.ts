@@ -121,13 +121,13 @@ export function getMediaWikiEndpoint(sourceId: string): string | null {
     : null;
 }
 
-/**
- * Read-only, bounded MediaWiki Action API access.
- *
- * The endpoint list is intentionally explicit. Every request still passes
- * through the shared public-resource SSRF validation gate; an unsupported
- * module, disabled API or access denial is returned as a provider error.
- */
+
+
+
+
+
+
+
 export class MediaWikiClient {
   private readonly endpoint: URL;
 

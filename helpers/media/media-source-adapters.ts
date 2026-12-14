@@ -78,11 +78,11 @@ function safeHomepage(source: MediaSourceDefinition): string | null {
   }
 }
 
-/**
- * Produces a research directory for the requested source inventory.
- * Search links are navigation only: they are never treated as returned
- * metadata, evidence, an API grant, or permission to scrape the destination.
- */
+
+
+
+
+
 export function getMediaSourceResearchLinks(
   query: string,
   categories?: readonly MediaSourceCategory[],

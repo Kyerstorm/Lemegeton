@@ -20,7 +20,7 @@ export interface BotasaurusBridgeOptions {
     guildId?: string;
     userId?: string;
   };
-  /** Cloudflare challenge handling defaults on for Botasaurus; set false to disable for a request. */
+   
   cfBypass?: boolean;
 }
 
@@ -255,7 +255,7 @@ async function waitForLocalWorker(connection: WorkerConnection, child: ChildProc
       });
       if (response.ok) return;
     } catch {
-      // The local HTTP listener may need a short moment to bind.
+       
     }
     await delay(250);
   }

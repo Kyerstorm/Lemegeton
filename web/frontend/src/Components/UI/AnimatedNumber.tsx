@@ -9,7 +9,7 @@ export interface AnimatedNumberProps {
   suffix?: string;
   className?: string;
   duration?: number;
-  /** @deprecated Animated number values are always rounded to whole numbers. */
+   
   maximumFractionDigits?: number;
 }
 

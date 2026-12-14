@@ -179,7 +179,7 @@ export async function getArchiveSettings(guildId: string): Promise<ArchiveSettin
       moderatorRoleId: row.moderator_role_id,
     };
   } catch {
-    // Invalid settings fail closed instead of enabling categories/uploads by accident.
+     
     return { enabledCategories: [], uploadTypes: [], uploadChannelId: row.upload_channel_id, legacyStorageChannelId: row.legacy_storage_channel_id, moderationChannelId: row.moderation_channel_id, moderatorRoleId: row.moderator_role_id };
   }
 }
@@ -636,7 +636,7 @@ export async function handleArchiveUploadMessage(message: Message, client: Clien
       allowedMentions: { parse: [] },
     });
   } finally {
-    // The intake channel is private; copied source messages are still removed after processing.
+     
     await message.delete().catch(() => undefined);
   }
   return true;
@@ -843,7 +843,7 @@ export async function removeArchiveEntryAsset(
       uploadedBy: item.uploaded_by,
     }));
 
-    // Older entries may have only the direct media_asset_id pointer and no relation row.
+     
     if (entry.media_asset_id && !ordered.some(item => item.assetId === Number(entry.media_asset_id))) {
       const legacy = await database.query<{ uploaded_by: string }>(
         "SELECT uploaded_by::text FROM media_assets WHERE id = $1 AND guild_id = $2 " +
@@ -859,7 +859,7 @@ export async function removeArchiveEntryAsset(
     if (!selected) throw new Error("That attachment position does not exist on this entry.");
     const remaining = ordered.filter((item, index) => index !== position - 1);
 
-    // Rebuild the relation rows in display order, normalizing legacy direct-only entries.
+     
     await database.query("DELETE FROM community_archive_entry_assets WHERE entry_id = $1", [entryId]);
     for (const [index, item] of remaining.entries()) {
       await database.query(
@@ -1015,7 +1015,7 @@ export async function deleteArchiveEntry(
     try {
       await deleteArchiveAsset(Number(asset.asset_id), client);
     } catch {
-      // The durable cleanup queue retries failed private-object deletions.
+       
     }
   }
 }

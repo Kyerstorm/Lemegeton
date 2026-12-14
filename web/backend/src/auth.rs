@@ -247,8 +247,8 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     state.store.remove_session(&session_id).await.map_err(|_| ApiError::unavailable())?;
 
 
-    // Revoke the refresh token after removing the local session. Logout still succeeds if
-    // Discord is unreachable; the server-side session is already invalidated.
+     
+     
     let revoke_token = session.refresh_token.as_deref().filter(|value| !value.is_empty())
         .unwrap_or(session.access_token.as_str());
     if state.config.oauth_ready() && !revoke_token.is_empty() {

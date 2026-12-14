@@ -53,7 +53,7 @@ async function detectRenderer(): Promise<"webgpu" | "webgl" | "static"> {
     try {
       if (await gpu.requestAdapter()) return "webgpu";
     } catch {
-      // Adapter discovery can fail even when the API is present.
+       
     }
   }
   return supportsWebGL2() ? "webgl" : "static";

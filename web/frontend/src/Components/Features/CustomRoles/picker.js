@@ -1,41 +1,41 @@
-// Custom role color picker page.
+ 
 import { clamp, contrast, duration, formatSize, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from "./picker-utils";
 import { isValidRoleIconCrop, roleIconDimensionError, validateRoleIconImageHeader } from "./UploadValidation";
-//
-// - The link token arrives after '#', so it's never sent to a server in a URL. It's moved
-//   into this tab's sessionStorage, removed from the address bar, and sent only in the
-//   Authorization header.
-// - Every value that comes from users or the server (names, messages) is inserted with
-//   textContent, never as HTML. Colors are only used after normalizeHex() has checked them.
-// - Images are only ever data: or blob: URLs (the page's CSP allows nothing remote).
-// - The server re-checks everything; this page only previews and sends.
-// Preserves the original picker interactions while mounting inside the static Next route.
-// The token remains in the URL fragment/session storage and is sent only in Authorization.
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 
 export function mountCustomRolePicker(root) {
 
   const STORAGE_KEY = "customRolePickerToken";
   const HEX_HELP = "Enter a hex color like #FF66AA.";
 
-  // ------------------------------------------------------------------ token
+   
 
   const readToken = () => {
     const fromHash = window.location.hash.replace(/^#/, "");
     if (fromHash) {
-      try { window.sessionStorage.setItem(STORAGE_KEY, fromHash); } catch (e) { /* storage blocked */ }
+      try { window.sessionStorage.setItem(STORAGE_KEY, fromHash); } catch (e) {   }
       window.history.replaceState(null, "", window.location.pathname);
       return fromHash;
     }
     try { return window.sessionStorage.getItem(STORAGE_KEY) || ""; } catch (e) { return ""; }
   };
   const forgetToken = () => {
-    try { window.sessionStorage.removeItem(STORAGE_KEY); } catch (e) { /* storage blocked */ }
+    try { window.sessionStorage.removeItem(STORAGE_KEY); } catch (e) {   }
   };
   const token = readToken();
   const cleanups= [];
 
-  // A newer link opened in this same tab only changes the part after '#', which doesn't
-  // reload the page. Store the new token and reload so the page uses it.
+   
+   
   const handleHashChange = () => {
     if (window.location.hash.length > 1) {
       readToken();
@@ -45,7 +45,7 @@ export function mountCustomRolePicker(root) {
   window.addEventListener("hashchange", handleHashChange);
   cleanups.push(() => window.removeEventListener("hashchange", handleHashChange));
 
-  // ------------------------------------------------------------------ helpers
+   
 
   const $ = (id) => root.querySelector("#" + id);
   const all = (selector, scope = root) => Array.from(scope.querySelectorAll(selector));
@@ -61,31 +61,31 @@ export function mountCustomRolePicker(root) {
   let uid = 0;
   const nextId = (prefix)=> `${prefix}-${++uid}`;
 
-  // Color conversion and contrast helpers live in picker-utils.js.
+   
 
   const themeColor = (name)=> normalizeHex(getComputedStyle(document.documentElement).getPropertyValue(name));
 
-  // ------------------------------------------------------------------ state
+   
 
   let disposed = false;
   let expiryTimer;
-  let saved= null;            // the role as the server last reported it
+  let saved= null;             
   const edit= { mode: "solid", primary: null, secondary: null, name: "" };
-  let modesAllowed = false;    // Gradient/Holographic selectable (server has them, or the test switch)
-  let iconsUsable = false;     // Role Icon tab usable (server has Role Icons, or the test switch)
+  let modesAllowed = false;     
+  let iconsUsable = false;      
   let busy = false;
   let writable = true;
-  let expiresAt = 0;           // closes this soon without use (the server resets it on every successful call)
-  let maxExpiresAt = 0;        // and this at the latest
+  let expiresAt = 0;            
+  let maxExpiresAt = 0;         
   let nextChangeAt= null;
   let palette= [];
   const fields= [];
 
-  // A role icon being prepared: an image (the original file, never re-encoded here) with its crop
-  // square in the image's own pixels, and/or an emoji. Which one is pending depends on the
-  // "Icon from" switch.
+   
+   
+   
   const iconEdit= { blob: null, url: null, img: null, w: 0, h: 0, crop: null, emoji: "" };
-  let previewUrl= null;       // data: URL of the current crop, for the preview cards
+  let previewUrl= null;        
 
   const savedEdit = () => {
     const role = saved.role;
@@ -115,7 +115,7 @@ export function mountCustomRolePicker(root) {
   };
   const isDirty = () => saved !== null && (colorDirty() || nameDirty() || iconPending() !== null);
 
-  // ------------------------------------------------------------------ banners and problems
+   
 
   const fatal = (title, text)=> {
     $("problem-title").textContent = title;
@@ -136,7 +136,7 @@ export function mountCustomRolePicker(root) {
     lockPage("This link expired", message || "Run /custom-role in Discord and press Color picker for a new one. Your edits are still shown below.");
   };
 
-  // ------------------------------------------------------------------ API
+   
 
   const noteExpiry = (expires, latest)=> {
     if (expires) {
@@ -145,7 +145,7 @@ export function mountCustomRolePicker(root) {
     }
   };
 
-  // options: {body} = JSON POST, {form} = multipart POST, {method} = e.g. DELETE
+   
   const request = (path, options= {})=> {
     const opts = options || {};
     const headers = new Headers({ Authorization: "Bearer " + token });
@@ -177,10 +177,10 @@ export function mountCustomRolePicker(root) {
   };
   const api = (path, options= {})=> request(path, options).then(readJson);
 
-  // ------------------------------------------------------------------ color fields
+   
 
   function makeColorField(container){
-    const key = container.dataset.colorField; // "primary" or "secondary"
+    const key = container.dataset.colorField;  
     const label = container.dataset.label || "Color";
     const ids = { label: nextId("lbl"), hex: nextId("hex"), error: nextId("err"), pop: nextId("pop") };
     let hsv = { h: 0, s: 0, v: 1 };
@@ -239,12 +239,12 @@ export function mountCustomRolePicker(root) {
         `Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`);
     };
 
-    // Called when the color changed somewhere else (palette, reset, the other field, typing here).
+     
     const sync = (fromThisField)=> {
       const value = edit[key];
       if (value && !fromThisField) {
         const next = rgbToHsv(hexToRgb(value));
-        if (next.s === 0 || next.v === 0) { next.h = hsv.h; } // keep the hue on greys
+        if (next.s === 0 || next.v === 0) { next.h = hsv.h; }  
         hsv = next;
       }
       if (document.activeElement !== hex) { hex.value = value || ""; }
@@ -320,7 +320,7 @@ export function mountCustomRolePicker(root) {
     return field;
   }
 
-  // setColor: the one way a color changes. source = the field that made the change (or null).
+   
   function setColor(key, value, source, typed = false){
     edit[key] = value;
     fields.forEach((f) => {
@@ -336,7 +336,7 @@ export function mountCustomRolePicker(root) {
     updatePreview();
   }
 
-  // ------------------------------------------------------------------ preview
+   
 
   function styleName(el){
     el.classList.remove("gradient-text", "holo-text");
@@ -352,7 +352,7 @@ export function mountCustomRolePicker(root) {
     }
   }
 
-  // The icon shown next to the name: what's being prepared, or else the saved one.
+   
   function renderPreviewIcon() {
     let icon= saved.role.icon;
     const pending = iconPending();
@@ -397,7 +397,7 @@ export function mountCustomRolePicker(root) {
     bar.style.background = edit.primary && edit.secondary
       ? `linear-gradient(90deg, ${edit.primary}, ${edit.secondary})` : "";
 
-    // Readability on Discord's two themes
+     
     const colors= edit.mode === "solid" ? [edit.primary] : edit.mode === "gradient" ? [edit.primary, edit.secondary] : [];
     const dark = themeColor("--cr-preview-dark-bg");
     const light = themeColor("--cr-preview-light-bg");
@@ -435,7 +435,7 @@ export function mountCustomRolePicker(root) {
     renderPreviewIcon();
   }
 
-  // ------------------------------------------------------------------ style switch and palette
+   
 
   function showMode() {
     all('input[name="mode"]').forEach((input) => { input.checked = input.value === edit.mode; });
@@ -474,10 +474,10 @@ export function mountCustomRolePicker(root) {
     });
   }
 
-  // ------------------------------------------------------------------ role icon: loading and cropping
+   
 
   const MIN_CROP = 16;
-  const PREVIEW_SIDE = 128;       // canvas size for the live preview (shown smaller)
+  const PREVIEW_SIDE = 128;        
   let previewFrame = 0;
 
   function clearIconImage() {
@@ -489,14 +489,14 @@ export function mountCustomRolePicker(root) {
     $("crop-preview").removeAttribute("src");
   }
 
-  // Check a chosen or downloaded image like the server will, then open it in the crop editor.
+   
   async function loadImageBlob(blob, crop= null){
     const head = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
     validateRoleIconImageHeader(head, blob.size, saved.icon_source_max);
     const url = URL.createObjectURL(blob);
     const probe = new Image();
     try {
-      // load/error events, not decode(): decode() can wait forever in a hidden or background tab.
+       
       await new Promise((resolve, reject) => {
         probe.addEventListener("load", () => resolve(), { once: true });
         probe.addEventListener("error", () => reject(new Error("Image load failed.")), { once: true });
@@ -517,7 +517,7 @@ export function mountCustomRolePicker(root) {
     clearIconImage();
     const side = Math.min(w, h);
     Object.assign(iconEdit, {
-      blob, url, w, h, img: probe,  // already decoded: the preview draws from it
+      blob, url, w, h, img: probe,   
       crop: isValidRoleIconCrop(crop, w, h)
         ? { x: crop.x, y: crop.y, size: crop.size }
         : { x: Math.floor((w - side) / 2), y: Math.floor((h - side) / 2), size: side },
@@ -559,7 +559,7 @@ export function mountCustomRolePicker(root) {
     schedulePreview();
   }
 
-  // A short timer, not requestAnimationFrame: frames pause in hidden or throttled tabs.
+   
   function schedulePreview(){
     if (disposed || previewFrame) { return; }
     previewFrame = window.setTimeout(() => {
@@ -624,7 +624,7 @@ export function mountCustomRolePicker(root) {
     stage.addEventListener("keydown", (event) => {
       if (!iconEdit.url) { return; }
       const step = (iconEdit.crop?.size || 0) * (event.shiftKey ? 0.1 : 0.02);
-      // Arrow keys move the image (so the crop square moves the other way).
+       
       const moves= { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
       const movement = moves[event.key];
       if (movement) {
@@ -651,7 +651,7 @@ export function mountCustomRolePicker(root) {
     }).catch((err) => { if (!disposed) setStatus("icon-load-status", false, err.message); });
   }
 
-  // A non-image reply from the icon endpoints: show why (and lock the page if access ended).
+   
   function iconLoadProblem(status, body){
     const message = body.message || "Something went wrong. Try again in a moment.";
     if (status === 401) { expired(message); } else if (status === 403 && body && body.error === "not_allowed") {
@@ -773,7 +773,7 @@ export function mountCustomRolePicker(root) {
     showIconSource();
   }
 
-  // ------------------------------------------------------------------ buttons and saving
+   
 
   function cooling() {
     return nextChangeAt !== null && nextChangeAt * 1000 > Date.now();
@@ -831,7 +831,7 @@ export function mountCustomRolePicker(root) {
     tickCooldown();
   }
 
-  // Send a change and show the result. part = what the reply's state should refresh.
+   
   function submit(button, statusId, path, options, part){
     if (busy || !writable) { return; }
     busy = true;
@@ -887,7 +887,7 @@ export function mountCustomRolePicker(root) {
     submit(button, statusId, "color", { body }, "color");
   }
 
-  // ------------------------------------------------------------------ timers
+   
 
   let cooldownTimer;
   function tickCooldown() {
@@ -922,7 +922,7 @@ export function mountCustomRolePicker(root) {
     expiryTimer = window.setTimeout(tickExpiry, 1000);
   }
 
-  // ------------------------------------------------------------------ tabs, name, reset
+   
 
   function setupTabs() {
     const tabs = all('[role="tab"]');
@@ -972,7 +972,7 @@ export function mountCustomRolePicker(root) {
     updatePreview();
   }
 
-  // ------------------------------------------------------------------ start
+   
 
   function render(data){
     saved = data.state;
