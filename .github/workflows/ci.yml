@@ -220,11 +220,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Set up Node.js 22
+      - name: Set up Node.js 24
         continue-on-error: true
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
         with:
-          node-version: "22"
+          node-version: "24"
       - name: Validate environment template
         continue-on-error: true
         run: node --env-file=.env.example -e "process.exit(0)"
@@ -834,18 +834,18 @@ jobs:
         run: echo "BLA_STATE_DIR=$RUNNER_TEMP/bla-state" >> "$GITHUB_ENV"
       - name: Confirm pinned BLA CLI
         continue-on-error: true
-        run: npx --yes bla-agents@3.6.0 --version
+        run: npx --yes bla-agents@3.10.8 --version
       - name: Audit full repository packaging gates
         id: lint
-        run: npx --yes bla-agents@3.6.0 lint . --json > "$RUNNER_TEMP/bla-lint.json"
+        run: npx --yes bla-agents@3.10.8 lint . --json > "$RUNNER_TEMP/bla-lint.json"
         continue-on-error: true
       - name: Generate full-project source-level surgical workorders
         id: weave
-        run: npx --yes bla-agents@3.6.0 weave-plan . > "$RUNNER_TEMP/bla-weave-plan.json"
+        run: npx --yes bla-agents@3.10.8 weave-plan . > "$RUNNER_TEMP/bla-weave-plan.json"
         continue-on-error: true
       - name: Verify source weaves across the repository
         id: verify
-        run: npx --yes bla-agents@3.6.0 verify-weave . --json > "$RUNNER_TEMP/bla-weave-verify.json"
+        run: npx --yes bla-agents@3.10.8 verify-weave . --json > "$RUNNER_TEMP/bla-weave-verify.json"
         continue-on-error: true
       - name: Publish BLA findings and surgical workorders to the job log
         continue-on-error: true
@@ -1014,7 +1014,7 @@ jobs:
       - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
         continue-on-error: true
         with:
-          node-version: "22"
+          node-version: "24"
       - name: Resolve frontend dependency tree without running install scripts
         id: resolve
         run: npm install --prefix web/frontend --package-lock-only --ignore-scripts --no-audit --no-fund

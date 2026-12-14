@@ -3,19 +3,18 @@ WORKDIR /src/web/frontend
 COPY web/frontend/package.json web/frontend/tsconfig.json web/frontend/next.config.ts web/frontend/next-env.d.ts ./
 COPY web/frontend/app ./app
 COPY web/frontend/src ./src
+COPY web/frontend/scripts ./scripts
 COPY docs/legal /src/docs/legal
 RUN npm install --no-audit --no-fund \
     && npm run typecheck \
     && npm audit --audit-level=moderate \
     && npm run build \
-    && npx --yes bla-agents@3.6.0 inspect-release ./out \
-    && if find ./out -type f -name '*.map' -print -quit | grep -q .; then echo "Refusing to harden a frontend build containing original source maps." >&2; exit 1; fi \
-    && if grep -R -n -E --include='*.js' --include='*.mjs' 'sourceMappingURL=' ./out; then echo "Refusing to harden frontend bundles with original source-map references." >&2; exit 1; fi
+    && npx --yes bla-agents@3.10.8 inspect-release ./out
 
 FROM node:24-bookworm-slim AS bla-native-header
 WORKDIR /workspace
-RUN npx --yes bla-agents@3.6.0 emit-headers --lang rust --intensity bankrupt --output /tmp/bla_shield.rs \
-    && npx --yes bla-agents@3.6.0 emit-headers --lang c --intensity bankrupt --output /tmp/bla_shield.h
+RUN npx --yes bla-agents@3.10.8 emit-headers --lang rust --intensity bankrupt --output /tmp/bla_shield.rs \
+    && npx --yes bla-agents@3.10.8 emit-headers --lang c --intensity bankrupt --output /tmp/bla_shield.h
 
 FROM rust:bookworm AS rust-builder
 WORKDIR /src
@@ -38,15 +37,17 @@ ENV BLA_STATE_DIR=/tmp/bla-state
 COPY --from=frontend /src/web/frontend/out ./web/frontend/out
 COPY --from=rust-builder /src/target/release/lemegeton-dashboard ./web/backend/target/release/lemegeton-dashboard
 COPY --from=rust-builder /src/target/release/lemegeton-firecrawl-worker ./workers/lemegeton-firecrawl-worker
-RUN npx --yes bla-agents@3.6.0 --version \
-    && npx --yes bla-agents@3.6.0 inspect-release ./web/frontend/out \
-    && (npx --yes bla-agents@3.6.0 harden ./web/frontend/out --intensity bankrupt --max-artifacts 512 --apply --json > /tmp/bla-frontend-report.json; front_status=$?; cat /tmp/bla-frontend-report.json; test "$front_status" -eq 0) \
-    && REPORT_PATH=/tmp/bla-frontend-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not fully harden/promote the frontend output."); process.exit(1); } console.log(JSON.stringify({target:"frontend/out",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,outputSize:r.outputSize,apply:r.apply},null,2));' \
-    && (npx --yes bla-agents@3.6.0 harden ./web/backend/target/release --intensity bankrupt --max-artifacts 512 --apply --json > /tmp/bla-backend-report.json; backend_status=$?; cat /tmp/bla-backend-report.json; test "$backend_status" -eq 0) \
+RUN npx --yes bla-agents@3.10.8 --version \
+    && npx --yes bla-agents@3.10.8 inspect-release ./web/frontend/out \
+    && npx --yes bla-agents@3.10.8 harden ./web/backend/target/release --intensity bankrupt --max-artifacts 512 --dry-run \
+    && npx --yes bla-agents@3.10.8 harden ./web/backend/target/release --intensity bankrupt --max-artifacts 512 \
+    && (npx --yes bla-agents@3.10.8 harden ./web/backend/target/release --intensity bankrupt --max-artifacts 512 --apply --json > /tmp/bla-backend-report.json; backend_status=$?; cat /tmp/bla-backend-report.json; test "$backend_status" -eq 0) \
     && REPORT_PATH=/tmp/bla-backend-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not fully harden/promote the Rust dashboard executable."); process.exit(1); } console.log(JSON.stringify({target:"backend/target/release",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,outputSize:r.outputSize,apply:r.apply},null,2));' \
     && rm -f /tmp/bla-frontend-report.json /tmp/bla-backend-report.json \
-    && npx --yes bla-agents@3.6.0 inspect-release ./workers/lemegeton-firecrawl-worker \
-    && (npx --yes bla-agents@3.6.0 harden ./workers/lemegeton-firecrawl-worker --intensity maximum --apply --json > /tmp/bla-firecrawl-report.json; firecrawl_status=$?; cat /tmp/bla-firecrawl-report.json; test "$firecrawl_status" -eq 0) \
+    && npx --yes bla-agents@3.10.8 inspect-release ./workers/lemegeton-firecrawl-worker \
+    && npx --yes bla-agents@3.10.8 harden ./workers/lemegeton-firecrawl-worker --intensity bankrupt --max-artifacts 512 --dry-run \
+    && npx --yes bla-agents@3.10.8 harden ./workers/lemegeton-firecrawl-worker --intensity bankrupt --max-artifacts 512 \
+    && (npx --yes bla-agents@3.10.8 harden ./workers/lemegeton-firecrawl-worker --intensity bankrupt --apply --json > /tmp/bla-firecrawl-report.json; firecrawl_status=$?; cat /tmp/bla-firecrawl-report.json; test "$firecrawl_status" -eq 0) \
     && REPORT_PATH=/tmp/bla-firecrawl-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not harden the Firecrawl worker."); process.exit(1); } console.log(JSON.stringify({target:"firecrawl-worker",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,apply:r.apply},null,2));' \
     && rm -f /tmp/bla-firecrawl-report.json
 
@@ -79,12 +80,16 @@ COPY --from=bot-builder /src/bot/dist ./dist
 COPY --from=bot-builder /src/bot/package.json ./package.json
 COPY --from=bot-builder /src/bot/node_modules ./node_modules
 COPY --from=bot-builder /src/bot/build ./build
-RUN npx --yes bla-agents@3.6.0 inspect-release ./dist \
-    && (npx --yes bla-agents@3.6.0 harden ./dist --intensity maximum --max-artifacts 512 --self-seal --apply --json > /tmp/bla-bot-report.json; bot_status=$?; cat /tmp/bla-bot-report.json; test "$bot_status" -eq 0) \
+RUN npx --yes bla-agents@3.10.8 inspect-release ./dist \
+    && npx --yes bla-agents@3.10.8 harden ./dist --intensity bankrupt --max-artifacts 512 --self-seal --dry-run \
+    && npx --yes bla-agents@3.10.8 harden ./dist --intensity bankrupt --max-artifacts 512 --self-seal \
+    && (npx --yes bla-agents@3.10.8 harden ./dist --intensity bankrupt --max-artifacts 512 --self-seal --apply --json > /tmp/bla-bot-report.json; bot_status=$?; cat /tmp/bla-bot-report.json; test "$bot_status" -eq 0) \
     && REPORT_PATH=/tmp/bla-bot-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<1 || r.failedCount!==0 || r.apply?.status!=="applied" || !r.integrityBindingEntry) { console.error("BLA did not fully harden/promote and self-seal the Discord bot output."); process.exit(1); } console.log(JSON.stringify({target:"bot/dist",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,outputSize:r.outputSize,apply:r.apply,integrityBindingEntry:r.integrityBindingEntry,integrityBindingUncoveredEntries:r.integrityBindingUncoveredEntries},null,2));' \
     && rm -f /tmp/bla-bot-report.json \
-    && npx --yes bla-agents@3.6.0 inspect-release ./build \
-    && (npx --yes bla-agents@3.6.0 harden ./build --intensity maximum --max-artifacts 512 --apply --json > /tmp/bla-native-report.json; native_status=$?; cat /tmp/bla-native-report.json; test "$native_status" -eq 0) \
+    && npx --yes bla-agents@3.10.8 inspect-release ./build \
+    && npx --yes bla-agents@3.10.8 harden ./build --intensity bankrupt --max-artifacts 512 --dry-run \
+    && npx --yes bla-agents@3.10.8 harden ./build --intensity bankrupt --max-artifacts 512 \
+    && (npx --yes bla-agents@3.10.8 harden ./build --intensity bankrupt --max-artifacts 512 --apply --json > /tmp/bla-native-report.json; native_status=$?; cat /tmp/bla-native-report.json; test "$native_status" -eq 0) \
     && REPORT_PATH=/tmp/bla-native-report.json node --input-type=commonjs -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.env.REPORT_PATH,"utf8")); if(r.overallSuccess!==true || r.discoveredCount<2 || r.hardenedCount<2 || r.failedCount!==0 || r.apply?.status!=="applied") { console.error("BLA did not fully harden/promote both native bot addons."); process.exit(1); } console.log(JSON.stringify({target:"bot/build/Release",intensity:r.intensity,discoveredCount:r.discoveredCount,hardenedCount:r.hardenedCount,failedCount:r.failedCount,outputSize:r.outputSize,apply:r.apply},null,2));' \
     && rm -f /tmp/bla-native-report.json
 

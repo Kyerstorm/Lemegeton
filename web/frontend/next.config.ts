@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { BlaWebpackPlugin } from "bla-agents/bundler";
 import type { NextConfig } from "next";
 
 const wgslLoader = fileURLToPath(
@@ -19,6 +20,26 @@ const nextConfig: NextConfig = {
         as: "*.js",
       },
     },
+  },
+  webpack(config, { dev, isServer }) {
+    config.module.rules.push({
+      test: /\.wgsl$/,
+      type: "javascript/auto",
+      use: [{ loader: wgslLoader }],
+    });
+
+    if (!dev && !isServer) {
+      config.plugins.push(
+        new BlaWebpackPlugin({
+          intensity: "bankrupt",
+          seed: "lemegeton-v3-dashboard",
+          honeySourceMap: true,
+          failBuildOnError: true,
+        }),
+      );
+    }
+
+    return config;
   },
 };
 

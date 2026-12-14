@@ -21,13 +21,13 @@ The first `ci_start` job opens a dedicated GitHub Check Run named `Lemegeton CI`
 | Stage | Checks |
 |---|---|
 | Bot | Root TypeScript type-check; native Rust and RocksDB addon build; emitted Node test suite |
-| Dashboard frontend | Next.js type-check; unit/component tests; static production export; Chromium browser E2E; required routes and assets |
+| Dashboard frontend | Next.js type-check; unit/component tests; Webpack static production export; BLA 3.10.8 `bankrupt` protection of browser bundles with verified honey source maps; Chromium browser E2E; required routes and assets |
 | Dashboard backend | Rust formatting check; Clippy with warnings denied; storage and workspace tests; optimized Rust build |
 | Container | Startup script and ShellCheck; root and Cap Compose validation; production Docker build; non-root runtime contract; hardened route/header smoke tests; Trivy image scan; Nuclei and OWASP ZAP DAST against a disposable local dashboard; validated CycloneDX image SBOM artifact |
 | Repository hygiene | JSON parsing; `.env.example` validation; maintenance-script and shell syntax; whitespace check |
 | Scraper security | URL, DNS, IPv6 and redirect SSRF regression tests |
 | Reverse-engineering resilience | Synthetic prompt-injection, fabricated-claim, path/symlink and bounded-resource tests |
-| BLA defense | Pinned BLA CLI packaging lint, source workorder generation and weave verification |
+| BLA defense | BLA 3.10.8 packaging lint, source workorder generation and weave verification; production image hardening for compiled bot, dashboard, worker and native outputs |
 | CodeQL | Security-extended and security-and-quality analysis for JavaScript/TypeScript, C++, Python, Rust and GitHub Actions; compiles the RocksDB addon and Rust workspace for extraction |
 | Dependency audit | Root npm, frontend npm, Rust Cargo and isolated Botasaurus Python dependency audits; script-disabled npm installs verify registry signatures and available provenance attestations |
 | Secret detection | Gitleaks scan of current files and full Git history; PR comments disabled |
@@ -36,6 +36,12 @@ The first `ci_start` job opens a dedicated GitHub Check Run named `Lemegeton CI`
 | Semgrep | Security-audit and secrets rules |
 | Python worker | Bandit static analysis plus pip-audit against the isolated worker requirements |
 | DAST | Nuclei misconfiguration/exposure/CVE templates and OWASP ZAP full active scan against a fresh local dashboard container only; no production endpoints or persistent user data |
+
+The dashboard remains Next.js 16. Its development build continues to use Turbopack, while the production export uses Next.js' bundled Webpack so `BlaWebpackPlugin` can protect every emitted browser JavaScript chunk at `bankrupt` intensity. The plugin fails the build if a chunk cannot be transformed and emits BLA honey source maps; `npm run verify:bla` checks that every exported browser bundle references a valid BLA map and rejects ordinary source maps. The existing WGSL loader is registered for both build systems. The frontend is not converted to Vite and no second bundler is introduced.
+
+The production Docker build uses BLA 3.10.8 at the remaining shipped build-output boundaries: Rust dashboard executable, Firecrawl worker, compiled Discord bot JavaScript and native Node addons. These targets use the `bankrupt` intensity; the bot JavaScript also enables self-seal, while generated Rust and C headers are compiled into the native components. The dashboard's browser bundles are not hardened a second time by the CLI because the Webpack plugin has already protected them. The container job builds and smoke-tests the resulting image. BLA source lint and weave planning remain analysis/reporting checks; they do not rewrite the repository's TypeScript or Rust source.
+
+Protected build outputs remain inside the production build/image rather than being committed as generated binaries or bundles. This keeps platform-specific executables, reproducible static exports and generated code out of source history while the configuration and verification code that produce them remain version-controlled.
 
 GitHub Actions are pinned to full commit SHAs. Downloaded scanner binaries are pinned to release versions and checked against SHA-256 digests. Repository permissions are read-only by default; CodeQL receives only the `security-events: write` permission needed to publish findings, and security tools receive only their required read permissions.
 
