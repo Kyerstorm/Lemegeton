@@ -1,4 +1,4 @@
-import { fetchProviderResponse, providerCacheOptions } from "./provider-http.js";
+import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
 
 export type KitsuMediaType = "anime" | "manga";
 export type KitsuAgeRating = "G" | "PG";

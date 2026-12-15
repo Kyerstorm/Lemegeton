@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { fetchJson, fetchPublicPage, ScrapeBlockedError, type ScrapeResult } from "./web-scraper.js";
+import { fetchJson, fetchPublicPage, ScrapeBlockedError, type ScrapeResult } from "../web-scraper.js";
 
 export type WebNovelProvider = "NovelFire" | "Novel Archive" | "Wuxia Click" | "Novel Updates" | "ScribbleHub" | "Noveli.to";
 

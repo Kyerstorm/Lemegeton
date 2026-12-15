@@ -1,5 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "./provider-http.js";
-import { parseXmlDocument } from "./web-scraper.js";
+import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
+import { parseXmlDocument } from "../web-scraper.js";
 
 export interface RoyalRoadChapter {
   title: string;

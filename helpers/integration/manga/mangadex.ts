@@ -1,4 +1,4 @@
-import { fetchProviderResponse, providerCacheOptions } from "./provider-http.js";
+import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
 
 export interface MangaDexMedia {
   id: string;
