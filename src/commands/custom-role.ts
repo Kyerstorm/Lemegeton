@@ -24,6 +24,8 @@ import {
   type RoleSelectMenuInteraction,
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
+import { canManageGuild } from "../../helpers/commands/permissions.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import { loadConfig } from "../../helpers/runtime/config.js";
 import { createCustomRolePickerLink } from "../../helpers/custom-roles/custom-role-picker-server.js";
@@ -81,12 +83,6 @@ const MEMBER_ACTIONS = [
 
 function userCustomId(userId: string, action: string): string {
   return `custom-role:${userId}:${action}`;
-}
-
-function isManager(interaction: GuildInteraction): boolean {
-  const permissions = interaction.memberPermissions;
-  return Boolean(permissions?.has(PermissionFlagsBits.Administrator)
-    || permissions?.has(PermissionFlagsBits.ManageGuild));
 }
 
 function canManageRoles(interaction: GuildInteraction): boolean {
@@ -397,9 +393,7 @@ export class CustomRoleCommand implements FeatureCommand {
         default: await this.showMemberPanel(interaction, await interaction.guild.members.fetch(interaction.user.id));
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Custom Roles could not complete that action.";
-      const issueHash = await createInteractionIssueLog(interaction, "/custom-role", error);
-      const response = issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message;
+      const response = await loggedCommandErrorMessage(interaction, "/custom-role", error, "Custom Roles could not complete that action.");
       if (interaction.replied || interaction.deferred) await interaction.followUp({ content: response, flags: MessageFlags.Ephemeral });
       else await interaction.reply({ content: response, flags: MessageFlags.Ephemeral });
     }
@@ -683,7 +677,7 @@ export class CustomRoleCommand implements FeatureCommand {
   }
 
   private requireManager(interaction: GuildInteraction): boolean {
-    if (!interaction.guildId || !isManager(interaction)) {
+    if (!interaction.guildId || !canManageGuild(interaction)) {
       void interaction.reply({ content: "Manage Server permission is required for Custom Roles administration.", flags: MessageFlags.Ephemeral });
       return false;
     }
@@ -1041,7 +1035,7 @@ export class CustomRoleCommand implements FeatureCommand {
         { name: "Anchor", value: anchor?.name ?? "Not set", inline: true },
       ],
     );
-    await interaction.reply({ embeds: [embed], components: memberRows(member.id, isManager(interaction)), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [embed], components: memberRows(member.id, canManageGuild(interaction)), flags: MessageFlags.Ephemeral });
   }
 
   private async showAdminPanel(interaction: GuildInteraction): Promise<void> {

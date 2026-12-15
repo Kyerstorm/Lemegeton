@@ -1,4 +1,5 @@
 import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { memberRoleIds } from "../commands/permissions.js";
 
 export type RoleAccessMode = "everyone" | "include" | "exclude";
 export type ChannelAccessMode = "all" | "include" | "exclude";
@@ -107,17 +108,6 @@ export function commandAccessMatches(
   return roleAllowed && channelAllowed;
 }
 
-function interactionRoleIds(member: unknown): string[] {
-  if (!member || typeof member !== "object") return [];
-  const roles = (member as { roles?: unknown }).roles;
-  if (Array.isArray(roles)) return roles.map(String);
-  if (roles && typeof roles === "object" && "cache" in roles) {
-    const cache = (roles as { cache?: { keys?: () => IterableIterator<string> } }).cache;
-    return cache?.keys ? Array.from(cache.keys(), String) : [];
-  }
-  return [];
-}
-
 export async function isCommandAccessAllowed(
   guildId: string,
   commandName: string,
@@ -125,5 +115,5 @@ export async function isCommandAccessAllowed(
   member: unknown,
 ): Promise<boolean> {
   const policy = await getCommandAccessPolicy(guildId, commandName);
-  return commandAccessMatches(policy, channelId, interactionRoleIds(member));
+  return commandAccessMatches(policy, channelId, memberRoleIds(member));
 }

@@ -19,7 +19,7 @@ import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
+import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { homeEmbed } from "../../helpers/runtime/discord.js";
 import { AniListClient } from "../../helpers/integration/anilist.js";
@@ -302,9 +302,7 @@ export class CommunityCommand implements FeatureCommand {
         default: throw new Error("That community action is not available.");
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The community action failed.";
-      const issueHash = await createInteractionIssueLog(interaction, "/community", error);
-      const response = issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message;
+      const response = await loggedCommandErrorMessage(interaction, "/community", error, "The community action failed.");
       await interaction.reply({ content: response, flags: MessageFlags.Ephemeral }).catch(async () => {
         await interaction.followUp({ content: response, flags: MessageFlags.Ephemeral });
       });
@@ -1057,9 +1055,8 @@ export class CommunityCommand implements FeatureCommand {
         return true;
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The community action failed.";
-      const issueHash = await createInteractionIssueLog(interaction, "/community", error, { action: "component" });
-      await interaction.reply({ content: issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message, flags: MessageFlags.Ephemeral });
+      const message = await loggedCommandErrorMessage(interaction, "/community", error, "The community action failed.", { action: "component" });
+      await interaction.reply({ content: message, flags: MessageFlags.Ephemeral });
       return true;
     }
     return false;

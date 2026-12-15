@@ -1,8 +1,9 @@
 import {
-  ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
+  ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
 import type {FeatureCommand} from "../../helpers/commands/command.js";
+import { canModerateGuild } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
 import {submitArchiveEntry} from "../../helpers/archive/archive.js";
@@ -18,12 +19,6 @@ import {
 
 type WorkshopDetails=NonNullable<Awaited<ReturnType<typeof getWorkshopProject>>>;
 
-
-function isManager(interaction:ButtonInteraction|StringSelectMenuInteraction|ModalSubmitInteraction|ChatInputCommandInteraction):boolean{
-  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
-    ||interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-    ||interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
-}
 
 function workshopRole(item:WorkshopDetails,userId:string):string|null{
   if(item.project.owner_id===userId)return "owner";
@@ -50,7 +45,7 @@ export class WorkshopCommand implements FeatureCommand{
       await interaction.reply({content:"Workshop projects are available inside a server.",flags:MessageFlags.Ephemeral});
       return;
     }
-    await interaction.reply({...this.homePayload(isManager(interaction)),flags:MessageFlags.Ephemeral});
+    await interaction.reply({...this.homePayload(canModerateGuild(interaction)),flags:MessageFlags.Ephemeral});
   }
 
   async handleButton(interaction:ButtonInteraction):Promise<boolean>{
@@ -60,7 +55,7 @@ export class WorkshopCommand implements FeatureCommand{
       await interaction.reply({content:"Workshop projects are available inside a server.",flags:MessageFlags.Ephemeral});
       return true;
     }
-    if(action==="home"){await interaction.update(this.homePayload(isManager(interaction)));return true;}
+    if(action==="home"){await interaction.update(this.homePayload(canModerateGuild(interaction)));return true;}
     if(action==="create"){
       await interaction.showModal(buildTextInputModal("workshop:create-submit","Create a Workshop",[
         {id:"title",label:"Project title",required:true,max:180},
@@ -78,7 +73,7 @@ export class WorkshopCommand implements FeatureCommand{
       return true;
     }
     if(action==="reports"){
-      if(!isManager(interaction)){
+      if(!canModerateGuild(interaction)){
         await interaction.reply({content:"Manage Messages or Manage Server permission is required to review Workshop reports.",flags:MessageFlags.Ephemeral});
         return true;
       }
@@ -86,7 +81,7 @@ export class WorkshopCommand implements FeatureCommand{
       return true;
     }
     if(action==="report-hide"||action==="report-dismiss"){
-      if(!projectId||!isManager(interaction)){
+      if(!projectId||!canModerateGuild(interaction)){
         await interaction.reply({content:"Manage Messages or Manage Server permission is required to review Workshop reports.",flags:MessageFlags.Ephemeral});
         return true;
       }
@@ -107,7 +102,7 @@ export class WorkshopCommand implements FeatureCommand{
       try{
         await acceptWorkshopInvitation({guildId:interaction.guildId,projectId,userId:interaction.user.id});
         const item=await getWorkshopProject(interaction.guildId,projectId);
-        await interaction.update(item?this.projectPayload(item,interaction.user.id):this.homePayload(isManager(interaction)));
+        await interaction.update(item?this.projectPayload(item,interaction.user.id):this.homePayload(canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"The invitation could not be accepted.",flags:MessageFlags.Ephemeral});
       }
@@ -247,7 +242,7 @@ export class WorkshopCommand implements FeatureCommand{
           completed:action==="milestone-complete",
         });
         const refreshed=await getWorkshopProject(interaction.guildId,projectId);
-        await interaction.update(refreshed?this.projectPayload(refreshed,interaction.user.id):this.homePayload(isManager(interaction)));
+        await interaction.update(refreshed?this.projectPayload(refreshed,interaction.user.id):this.homePayload(canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"The milestone could not be updated.",flags:MessageFlags.Ephemeral});
       }
@@ -328,7 +323,7 @@ export class WorkshopCommand implements FeatureCommand{
       try{
         await acceptWorkshopInvitation({guildId:interaction.guildId,projectId,userId:interaction.user.id});
         const item=await getWorkshopProject(interaction.guildId,projectId);
-        await interaction.update(item?this.projectPayload(item,interaction.user.id):this.homePayload(isManager(interaction)));
+        await interaction.update(item?this.projectPayload(item,interaction.user.id):this.homePayload(canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"The invitation could not be accepted.",flags:MessageFlags.Ephemeral});
       }
@@ -349,14 +344,14 @@ export class WorkshopCommand implements FeatureCommand{
       try{
         await setWorkshopMilestoneStatus({guildId:interaction.guildId,projectId,milestoneId,actorId:interaction.user.id,completed:action==="complete"});
         const refreshed=await getWorkshopProject(interaction.guildId,projectId);
-        await interaction.update(refreshed?this.projectPayload(refreshed,interaction.user.id):this.homePayload(isManager(interaction)));
+        await interaction.update(refreshed?this.projectPayload(refreshed,interaction.user.id):this.homePayload(canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"The milestone could not be updated.",flags:MessageFlags.Ephemeral});
       }
       return true;
     }
     if(interaction.customId==="workshop:report-list"){
-      if(!isManager(interaction)){
+      if(!canModerateGuild(interaction)){
         await interaction.reply({content:"Manage Messages or Manage Server permission is required to inspect Workshop reports.",flags:MessageFlags.Ephemeral});
         return true;
       }
@@ -508,7 +503,7 @@ export class WorkshopCommand implements FeatureCommand{
       }
       const reviewMatch=/^workshop:report-review-submit:(hide|dismiss):([0-9]+)$/.exec(interaction.customId);
       if(reviewMatch){
-        if(!isManager(interaction)){
+        if(!canModerateGuild(interaction)){
           await interaction.reply({content:"Manage Messages or Manage Server permission is required to review Workshop reports.",flags:MessageFlags.Ephemeral});
           return true;
         }

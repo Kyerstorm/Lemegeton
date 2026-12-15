@@ -1,9 +1,10 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
-  PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
+  SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction, type TextChannel
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { canModerateGuild } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
@@ -157,8 +158,7 @@ export class ExpeditionCommand implements FeatureCommand {
         return true;
       }
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.update({
         content: "You joined the expedition. Your progress is saved in this server.",
         ...(updated ? this.detailPayload(updated, interaction.user.id) : this.homePayload()),
@@ -176,8 +176,7 @@ export class ExpeditionCommand implements FeatureCommand {
     const expeditionId = parts[2];
     if (!expeditionId) return false;
     const item = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
     if (!item) {
       await interaction.reply({ content: "That expedition was not found in this server.", flags: MessageFlags.Ephemeral });
       return true;
@@ -193,8 +192,7 @@ export class ExpeditionCommand implements FeatureCommand {
         return true;
       }
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.update(updated ? this.detailPayload(updated, interaction.user.id) : this.homePayload());
       return true;
     }
@@ -217,8 +215,7 @@ export class ExpeditionCommand implements FeatureCommand {
       await publishExpedition({ guildId: interaction.guildId, expeditionId, ownerId: interaction.user.id });
       let announcementFailure = false;
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       if (updated) announcementFailure = !(await this.createAnnouncement(interaction, updated));
       await interaction.update(updated ? this.detailPayload(updated, interaction.user.id) : this.homePayload());
       if (announcementFailure) {
@@ -275,8 +272,7 @@ export class ExpeditionCommand implements FeatureCommand {
       const status = action === "pause" ? "paused" : action === "resume" ? "open" : "cancelled";
       await setExpeditionStatus({ guildId: interaction.guildId, expeditionId, ownerId: interaction.user.id, status });
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.update(updated ? this.detailPayload(updated, interaction.user.id) : this.homePayload());
       return true;
     }
@@ -325,8 +321,7 @@ export class ExpeditionCommand implements FeatureCommand {
     if (action === "list") {
       const id = interaction.values[0];
       const item = id ? await getExpedition(interaction.guildId, id, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild))) : null;
+        canModerateGuild(interaction)) : null;
       if (!item) {
         await interaction.reply({ content: "That expedition is no longer available.", flags: MessageFlags.Ephemeral });
         return true;
@@ -336,8 +331,7 @@ export class ExpeditionCommand implements FeatureCommand {
     }
     if (!expeditionId) return false;
     const item = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
     if (!item) {
       await interaction.reply({ content: "That expedition was not found in this server.", flags: MessageFlags.Ephemeral });
       return true;
@@ -350,8 +344,7 @@ export class ExpeditionCommand implements FeatureCommand {
         return true;
       }
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.update(updated ? this.detailPayload(updated, interaction.user.id) : this.homePayload());
       return true;
     }
@@ -454,8 +447,7 @@ export class ExpeditionCommand implements FeatureCommand {
       return true;
     }
     if (action === "dispute-review") {
-      const canModerate = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-        || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild));
+      const canModerate = canModerateGuild(interaction);
       if (item.expedition.owner_id !== interaction.user.id && !canModerate) {
         await interaction.reply({ content: "Only the expedition owner or a server moderator can review answer disputes.", flags: MessageFlags.Ephemeral });
         return true;
@@ -533,15 +525,13 @@ export class ExpeditionCommand implements FeatureCommand {
         await interaction.reply({ content: "Decision must be accept or reject.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      const canModerate = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-        || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild));
+      const canModerate = canModerateGuild(interaction);
       await reviewExpeditionDispute({
         guildId: interaction.guildId, expeditionId, disputeId, reviewerId: interaction.user.id,
         decision, reason: modalAnswer(interaction, "reason"), canModerate,
       });
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.reply({
         content: "The disputed answer was " + decision + "ed. " + (decision === "accept" ? "The participant's progress was advanced." : "Their progress was left unchanged."),
         ...(updated ? { embeds: this.detailPayload(updated, interaction.user.id).embeds } : {}),
@@ -574,8 +564,7 @@ export class ExpeditionCommand implements FeatureCommand {
       const stageIds = modalAnswer(interaction, "stage_ids").split(",").map(value => value.trim()).filter(Boolean);
       await reorderExpeditionStages({ guildId: interaction.guildId, expeditionId, ownerId: interaction.user.id, stageIds });
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.reply({
         content: "Stage order updated. Previous versions remain available in the revision history.",
         ...(updated ? { embeds: this.detailPayload(updated, interaction.user.id).embeds, components: this.detailPayload(updated, interaction.user.id).components } : {}),
@@ -592,8 +581,7 @@ export class ExpeditionCommand implements FeatureCommand {
         hint: modalAnswer(interaction, "hint"),
       });
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.reply({
         content: "The clue was corrected. Its previous version and answer configuration remain in the revision history.",
         ...(updated ? { embeds: this.detailPayload(updated, interaction.user.id).embeds, components: this.detailPayload(updated, interaction.user.id).components } : {}),
@@ -621,8 +609,7 @@ export class ExpeditionCommand implements FeatureCommand {
         await editExpeditionStage({ ...input, stageId });
       }
       const updated = await getExpedition(interaction.guildId, expeditionId, interaction.user.id,
-        Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-          || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)));
+        canModerateGuild(interaction));
       await interaction.reply({
         content: action === "stage-add-submit" ? "Stage added to the draft." : "Stage updated. Its previous version is retained.",
         ...(updated ? { embeds: this.detailPayload(updated, interaction.user.id).embeds, components: this.detailPayload(updated, interaction.user.id).components } : {}),

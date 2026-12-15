@@ -17,6 +17,7 @@ import {
 import { emoji, providerFooter, providerEmoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { AniListClient } from "../../helpers/integration/anilist.js";
@@ -339,9 +340,7 @@ export class ProfileCommand implements FeatureCommand {
           return;
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The profile action failed.";
-      const issueHash = await createInteractionIssueLog(interaction, "/profile", error);
-      const response = issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message;
+      const response = await loggedCommandErrorMessage(interaction, "/profile", error, "The profile action failed.");
       await interaction.reply({ content: response, flags: MessageFlags.Ephemeral }).catch(async () => {
         await interaction.followUp({ content: response, flags: MessageFlags.Ephemeral });
       });

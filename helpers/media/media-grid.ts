@@ -19,10 +19,10 @@ const MAX_IMAGE_BYTES=5*1024*1024;
 const ALLOWED_IMAGE_HOSTS=new Set(["s4.anilist.co","images.igdb.com"]);
 
 export function parseGridSourceUrls(titles:readonly string[]):MediaGridSource[]|null{
- const hasUrl=titles.some(title=>/^[a-z][a-z0-9+.-]*:\/\ 
+ const hasUrl=titles.some(title=>/^[a-z][a-z0-9+.-]*:\/\//i.test(title));
  if(!hasUrl)return null;
  if(titles.length!==9)throw new Error("Enter exactly nine provider URLs, one per line.");
- if(titles.some(title=>!/^https:\/\ 
+ if(titles.some(title=>!/^https:\/\//i.test(title)))throw new Error("Use HTTPS AniList or IGDB URLs for every grid entry.");
  const sources=titles.map((raw,index):MediaGridSource=>{
   let url:URL;
   try{url=new URL(raw);}catch{throw new Error("Grid entry "+(index+1)+" is not a valid provider URL.");}
@@ -66,7 +66,7 @@ function escapeXml(value:string):string{
 
 function placeholder(title:string):Buffer{
  const safe=escapeXml(title.slice(0,60));
- const svg=`<svg width="${TILE_WIDTH}" height="${TILE_HEIGHT}" xmlns="http: 
+ const svg=`<svg width="${TILE_WIDTH}" height="${TILE_HEIGHT}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#292d36"/><stop offset="1" stop-color="#111319"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="110" cy="108" r="32" fill="#424957"/><path d="M94 110h32M110 94v32" stroke="#c5ccd7" stroke-width="3" stroke-linecap="round"/><text x="110" y="190" fill="#e7eaf0" font-family="Arial,sans-serif" font-size="15" text-anchor="middle">${safe}</text><text x="110" y="216" fill="#858d9b" font-family="Arial,sans-serif" font-size="11" text-anchor="middle">Cover unavailable</text></svg>`;
  return Buffer.from(svg);
 }
 

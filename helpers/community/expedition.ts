@@ -1,6 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText } from "../security/security.js";
+import { cleanText, isDiscordSnowflake, requireCleanText } from "../security/security.js";
+import {
+  normalizeOpensAt,
+  normalizeStageOptions,
+  parseTeamNames,
+  type ExpeditionStageOptionInput,
+} from "./expedition-validation.js";
+export type { ExpeditionStageOptionInput } from "./expedition-validation.js";
 
 export type ExpeditionTeamMode = "individual" | "shared" | "versus";
 export type ExpeditionStageType = "text" | "choice";
@@ -99,18 +106,9 @@ export interface ExpeditionInvitation {
   team_name: string | null;
   expires_at: string;
 }
-export interface ExpeditionStageOptionInput {
-  key: string;
-  label: string;
-  targetStageId?: string | null;
-  finish?: boolean;
-}
 
-function required(value: string, maximum: number, label: string): string {
-  const result = cleanText(value, maximum);
-  if (!result) throw new Error(label + " is required.");
-  return result;
-}
+
+
 function normalizeAnswer(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
 }
@@ -118,46 +116,10 @@ function answerDigest(secret: string, expeditionId: string, position: number, an
   if (Buffer.byteLength(secret, "utf8") < 32) throw new Error("The expedition answer secret must be at least 32 bytes.");
   return createHmac("sha256", secret).update(expeditionId + ":" + position + ":" + normalizeAnswer(answer)).digest();
 }
-function validDiscordId(value: string): boolean {
-  return /^\d{17,20}$/.test(value);
-}
-function parseTeamNames(values: readonly string[] | undefined): string[] {
-  const names = (values ?? []).map(value => cleanText(value, 40)).filter(Boolean);
-  if (new Set(names.map(name => name.toLocaleLowerCase("en-US"))).size !== names.length) {
-    throw new Error("Team names must be distinct.");
-  }
-  if (names.length > 8) throw new Error("An expedition can have at most eight teams.");
-  return names;
-}
-function normalizeStageOptions(options: readonly ExpeditionStageOptionInput[] | undefined): ExpeditionStageOptionInput[] {
-  const normalized = (options ?? []).map(option => ({
-    key: required(option.key, 24, "Option key").toLocaleLowerCase("en-US"),
-    label: required(option.label, 80, "Option label"),
-    targetStageId: option.targetStageId?.trim() || null,
-    finish: option.finish === true,
-  }));
-  if (normalized.length < 2 || normalized.length > 10) throw new Error("Choice stages need between two and ten options.");
-  if (normalized.some(option => !/^[a-z0-9_-]{1,24}$/.test(option.key))) {
-    throw new Error("Option keys may contain lowercase letters, numbers, underscores and hyphens.");
-  }
-  if (new Set(normalized.map(option => option.key)).size !== normalized.length) {
-    throw new Error("Choice option keys must be distinct.");
-  }
-  if (normalized.some(option => option.finish && option.targetStageId)) {
-    throw new Error("A finish option cannot also target another stage.");
-  }
-  if (normalized.some(option => option.targetStageId && !/^\d{1,20}$/.test(option.targetStageId))) {
-    throw new Error("A branch target must be a stage ID from this expedition.");
-  }
-  return normalized;
-}
-function normalizeOpensAt(value: string | undefined): string | null {
-  const input = value?.trim();
-  if (!input) return null;
-  const time = Date.parse(input);
-  if (!Number.isFinite(time)) throw new Error("Stage opening time must be a valid ISO date or timestamp.");
-  return new Date(time).toISOString();
-}
+
+
+
+
 async function saveStageOptions(
   client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> },
   input: { guildId: string; expeditionId: string; stageId: string; options: ExpeditionStageOptionInput[] },
@@ -290,8 +252,8 @@ export async function createExpedition(input: {
   guildId: string; ownerId: string; title: string; description: string; participantLimit?: number;
   teamMode?: ExpeditionTeamMode; teamNames?: string[];
 }): Promise<string> {
-  const title = required(input.title, 180, "Expedition title");
-  const description = required(input.description, 1_000, "Expedition description");
+  const title = requireCleanText(input.title, 180, "Expedition title");
+  const description = requireCleanText(input.description, 1_000, "Expedition description");
   const limit = input.participantLimit ?? 20;
   const teamMode = input.teamMode ?? "individual";
   const teamNames = parseTeamNames(input.teamNames);
@@ -417,9 +379,9 @@ export async function addExpeditionStage(input: {
   hint?: string; answerSecret: string; stageType?: ExpeditionStageType;
   options?: ExpeditionStageOptionInput[]; opensAt?: string;
 }): Promise<string> {
-  const title = required(input.title, 180, "Stage title");
-  const prompt = required(input.prompt, 1_000, "Stage prompt");
-  const answer = required(input.answer, 180, "Stage answer");
+  const title = requireCleanText(input.title, 180, "Stage title");
+  const prompt = requireCleanText(input.prompt, 1_000, "Stage prompt");
+  const answer = requireCleanText(input.answer, 180, "Stage answer");
   const hint = cleanText(input.hint, 300) || null;
   const stageType = input.stageType ?? "text";
   if (stageType !== "text" && stageType !== "choice") throw new Error("Choose a text or choice stage.");
@@ -464,9 +426,9 @@ export async function editExpeditionStage(input: {
   answer: string; hint?: string; answerSecret: string; stageType?: ExpeditionStageType;
   options?: ExpeditionStageOptionInput[]; opensAt?: string;
 }): Promise<void> {
-  const title = required(input.title, 180, "Stage title");
-  const prompt = required(input.prompt, 1_000, "Stage prompt");
-  const answer = required(input.answer, 180, "Stage answer");
+  const title = requireCleanText(input.title, 180, "Stage title");
+  const prompt = requireCleanText(input.prompt, 1_000, "Stage prompt");
+  const answer = requireCleanText(input.answer, 180, "Stage answer");
   const hint = cleanText(input.hint, 300) || null;
   const stageType = input.stageType ?? "text";
   if (stageType !== "text" && stageType !== "choice") throw new Error("Choose a text or choice stage.");
@@ -512,8 +474,8 @@ export async function updateExpeditionStageContent(input: {
   guildId: string; expeditionId: string; stageId: string; ownerId: string;
   title: string; prompt: string; hint?: string;
 }): Promise<void> {
-  const title = required(input.title, 180, "Stage title");
-  const prompt = required(input.prompt, 1_000, "Stage prompt");
+  const title = requireCleanText(input.title, 180, "Stage title");
+  const prompt = requireCleanText(input.prompt, 1_000, "Stage prompt");
   const hint = cleanText(input.hint, 300) || null;
   await transaction(async client => {
     const project = await client.query(
@@ -678,7 +640,7 @@ export async function joinExpedition(guildId: string, expeditionId: string, user
 export async function createExpeditionInvitation(input: {
   guildId: string; expeditionId: string; inviterId: string; inviteeId: string; teamId?: string | null;
 }): Promise<string> {
-  if (!validDiscordId(input.inviteeId)) throw new Error("Enter a valid Discord user ID.");
+  if (!isDiscordSnowflake(input.inviteeId)) throw new Error("Enter a valid Discord user ID.");
   if (input.inviteeId === input.inviterId) throw new Error("You are already the expedition owner.");
   return transaction(async client => {
     const expeditionResult = await client.query(
@@ -803,7 +765,7 @@ export async function respondExpeditionInvitation(input: {
 export async function submitExpeditionAnswer(input: {
   guildId: string; expeditionId: string; userId: string; answer: string; answerSecret: string;
 }): Promise<{ correct: boolean; completed: boolean; nextStage: number; submissionId: string }> {
-  const answer = required(input.answer, 180, "Answer");
+  const answer = requireCleanText(input.answer, 180, "Answer");
   return transaction(async client => {
     const result = await client.query(
       "SELECT e.status,e.team_mode,p.current_stage,p.team_id::text,p.status AS participant_status," +
@@ -870,7 +832,7 @@ export async function submitExpeditionAnswer(input: {
 export async function createExpeditionDispute(input: {
   guildId: string; expeditionId: string; submissionId: string; userId: string; reason: string;
 }): Promise<string> {
-  const reason = required(input.reason, 700, "Dispute reason");
+  const reason = requireCleanText(input.reason, 700, "Dispute reason");
   const row = await queryOne<{ id: string }>(
     "INSERT INTO expedition_disputes (expedition_id,guild_id,stage_id,submission_id,user_id,reason,status) " +
     "SELECT s.expedition_id,s.guild_id,s.stage_id,s.id,s.user_id,$1,'pending' FROM expedition_submissions s " +
@@ -888,7 +850,7 @@ export async function reviewExpeditionDispute(input: {
   guildId: string; expeditionId: string; disputeId: string; reviewerId: string;
   decision: "accept" | "reject"; reason: string; canModerate?: boolean;
 }): Promise<void> {
-  const reason = required(input.reason, 500, "Review reason");
+  const reason = requireCleanText(input.reason, 500, "Review reason");
   await transaction(async client => {
     const expedition = await client.query(
       "SELECT owner_id::text,team_mode,status FROM expeditions WHERE id=$1 AND guild_id=$2 FOR UPDATE",
@@ -989,7 +951,7 @@ export async function setExpeditionStatus(input: {
 export async function setExpeditionAnnouncement(input: {
   guildId: string; expeditionId: string; ownerId: string; channelId: string; messageId: string;
 }): Promise<void> {
-  if (!validDiscordId(input.channelId) || !validDiscordId(input.messageId)) throw new Error("A valid announcement channel and message are required.");
+  if (!isDiscordSnowflake(input.channelId) || !isDiscordSnowflake(input.messageId)) throw new Error("A valid announcement channel and message are required.");
   const updated = await queryOne<{ id: string }>(
     "UPDATE expeditions SET announcement_channel_id=$1,announcement_message_id=$2,announcement_version=announcement_version+1,updated_at=CURRENT_TIMESTAMP " +
     "WHERE id=$3 AND guild_id=$4 AND owner_id=$5 AND status<>'draft' RETURNING id::text",

@@ -162,6 +162,315 @@ Resolve media relationships using provider IDs and verified relation edges. Do n
 The timeline does not infer a franchise or adaptation edge from title similarity. In-universe order is distinct from release and continuity order, and is only represented where a source establishes the relationship. Provider records are not presented as one universal canon.
 ---
 
+## 2. `/industry` — Media Industry Directory
+
+**Purpose:** an interconnected directory of the organizations that create, publish, distribute and release media. It focuses on companies and their documented relationships, not individual creator biographies and not a generic web search.
+
+A member should be able to open a studio or publisher, understand what it does, inspect its known works, and follow verified relationships to parent companies, subsidiaries, networks, labels or partner organizations.
+
+### Organization categories
+
+- Animation studios and production committees where provider data supports them.
+- Game developers and game publishers.
+- Film and television production companies.
+- Television networks and distributors.
+- Book, manga and light-novel publishers.
+- Music labels and release organizations.
+- Media distributors and documented parent organizations.
+
+Do not create a category when providers do not supply meaningful records for it. It is better to return a smaller verified directory than a large collection of unsupported guesses.
+
+### Main experience
+
+The command opens a searchable Industry home panel:
+
+1. Search for an organization or select a category.
+2. Resolve possible matches and show country, aliases, official website and provider identifiers.
+3. Open an organization profile.
+4. Browse its works, roles and related organizations.
+5. Open a work to continue into Discover or Timeline.
+6. Inspect source records and the confidence/provenance of each relationship.
+
+Organization profiles should include, when available:
+
+- Canonical name and known aliases.
+- Organization type and country.
+- Founded/active dates, with date precision.
+- Official website and provider profile links.
+- Parent/subsidiary or successor relationships where explicitly supported.
+- Works grouped by media category and relationship type.
+- Recent and historical works.
+- Source records, last retrieval time and known data gaps.
+
+### Provider strategy
+
+| Source | Useful records | Notes |
+|:--|:--|:--|
+| IGDB | Game companies, developer/publisher roles, developed/published games, parent company, company status and change IDs | Strong starting point because the v3 project already has IGDB integration. Preserve company IDs and distinguish developer from publisher. |
+| TMDB | Film/TV production companies and television networks, with company-linked title catalogues | Reuse the current TMDB client. Follow its attribution requirements. |
+| AniList | Animation studios and anime associated with each studio | Reuse AniList studio queries; do not infer ownership of a production from a studio credit. |
+| MusicBrainz | Record labels and release relationships | Reuse the existing MusicBrainz client and global throttle. A label credit is not automatically proof of corporate ownership. |
+| Wikidata | Parent organizations, mergers, historical names and cross-domain references | Enrichment and discovery only. Require a traceable source and review questionable relationships. |
+| Google Books | Publisher names on book editions | Useful for edition metadata, but publisher-name strings need identity resolution before becoming company records. |
+
+An organization may have multiple provider identities. Preserve each identity separately and link them only after a strong match based on official links, known identifiers or reviewed evidence. Do not merge two companies because their names are similar.
+
+### Relationship model
+
+Support explicit, typed relationships rather than a free-form graph:
+
+- Parent company / subsidiary.
+- Developer / publisher.
+- Production company / production credit.
+- Network / television title.
+- Record label / release.
+- Publisher / edition.
+- Successor or renamed organization, when documented.
+
+Every edge needs a source and relationship type. Avoid implying that an organization owns, controls or employs another organization unless the source explicitly states that relationship.
+
+### Guild features
+
+The provider directory is global and read-only. Guilds may create private curated lists, request an organization correction, or nominate an organization for moderator review. These guild-created records must remain guild-scoped and must not alter provider-owned facts.
+
+### Completion criteria
+
+- Search resolves organizations without name-only merging.
+- Profiles distinguish developer, publisher, production company, network, label and publisher roles.
+- Works are linked through stable provider IDs.
+- Every displayed relationship has provenance.
+- Unknown parent-company or ownership information remains unknown.
+- The system works with existing provider credentials and clearly degrades when an optional provider is unavailable.
+
+### Current v3 implementation (2026-12-14)
+
+- `/industry` is registered and supports category search, organization profiles, source links and relationship browsing.
+- Current categories are anime studios (AniList), game companies (IGDB), screen production companies and TV networks (TMDB), music labels (MusicBrainz), and Wikidata knowledge-graph records.
+- The provider clients preserve provider identifiers and use typed relationship records where the source exposes them. Wikidata parent/subsidiary and related-organization edges are displayed as sourced knowledge-graph relationships, not proof of legal ownership beyond the source record.
+- The `publisher` category searches source-backed Google Books publisher records and BookBrainz publisher identities. Same-name records remain distinct; provider identities are not merged automatically.
+- Guild members can pin source-backed organizations to a server directory and remove pins with Manage Server permission.
+- Guild-scoped correction suggestions and proposed cross-provider identity links have a Manage Server review queue. Self-review is blocked. Approved corrections and identity links appear on organization profiles with evidence URLs; approved identity links remain associations and do not rewrite or merge provider records.
+- Wikidata-backed organization profiles now expose sourced inception and dissolution dates, English aliases, official-name claims with their recorded validity ranges, and typed organization relationships: parent/child, ownership, predecessor/successor and founder relationships.
+- Wikidata date precision is preserved (year, month or day). External reference URLs are shown where Wikidata provides them; claims without an external reference URL are explicitly labelled rather than presented as independently verified.
+- A non-Wikidata provider profile uses Wikidata history only when a matching provider identity has already been approved in that guild's Industry review queue. These associations remain guild-scoped and never merge global provider identities.
+
+Remaining gaps: global provider identity reconciliation; label search coverage beyond existing MusicBrainz records; primary-source review and broader evidence coverage for ownership, predecessor and successor changes; and organization history coverage beyond records with usable Wikidata entities. Wikidata is a supplementary structured source, not a substitute for provider-specific ownership records or primary-source verification.
+
+---
+
+## Source inventory and integration strategy
+
+The following sources were explicitly requested as part of the research coverage for `/timeline` and `/industry`. Treat every unique entry below as a source target to evaluate and integrate through the best available permitted method. They are not all interchangeable, and not every source applies to every title or media category. The repeated entries in the original list (Comic Book Herald, MyAnimeList, Anime-Planet, MangaUpdates, Novel Updates and MangaDex) are listed once here.
+
+**Important distinction:** "integrate" means the source must be considered and represented in the source registry. Depending on its capabilities and usage rights, an integration may use an API, licensed API, MediaWiki API, feed, public dataset, permitted public-page extraction, manual source verification or a citation/link-only fallback. Do not pretend a source has an API or scrape permission that it does not have. An unavailable or restricted source must remain recorded with its limitation rather than being silently dropped.
+
+### A. Dedicated chronology, reading-order and franchise-sequence sources
+
+| Source | Intended contribution | Source treatment |
+|:--|:--|:--|
+| The Canonicle | In-story anime/manga timelines, watch orders, cross-timeline comparisons and cited event ordering | Direct chronology reference. Preserve its distinction between in-story events and original release order. |
+| ChronoCanon | User-identified chronology/reference source | Validate the canonical site, ownership, coverage and access method before building an adapter; do not guess its URL or API. |
+| Chronelines | In-world chronology compared with release order across series, games, anime and films | Direct chronology reference. Preserve its separate order types and source explanations. |
+| Chronologeek | User-identified chronology/reference source | Validate the canonical site, coverage and access method before building an adapter; do not guess its URL or API. |
+| Order of Book Series | Book-series publication order, in-story order where a source records one, author and recurring-character series | Book-series order reference. Preserve source-specific ordering and edition identity; its own About/FAQ pages explain where its sequence data comes from. |
+| Comic Book Herald | Comic reading guides, event order, character reading sequences and publisher-specific guides | Curated editorial reading order. Record that it is editorial guidance, not automatically official canon. |
+| Official Franchise Timelines | Primary in-universe chronology and continuity references published by rights holders or franchise owners | Highest-priority primary source when authentic and current. Record edition/date and named continuity. |
+| Official Episode Guides | Official episode sequence, titles, air dates and episode-specific chronology where explicitly provided | Primary episode/broadcast source. Preserve region and original broadcast context. |
+| Official Novel Series Guides | Official book/volume order, publication sequence and author/publisher-recommended reading sequences | Primary publication/order source. Separate official numbering from in-world chronology. |
+
+### B. Franchise encyclopedias and community-maintained wikis
+
+Use these for detailed franchise-specific event evidence, character relationships, issue/episode references, continuity notes, cross-media appearances and source trails. These sites are evidence sources, not automatically authoritative primary canon.
+
+| Source | Main coverage |
+|:--|:--|
+| Wookieepedia | Star Wars films, television, novels, comics, games, timelines and continuity distinctions |
+| Memory Alpha | Star Trek episodes, films, characters, production/release data and in-universe chronology |
+| Tardis Wiki | Doctor Who television, audio, novels, comics, spin-offs and continuity references |
+| Marvel Database | Marvel characters, comics, events, alternate realities and media appearances |
+| DC Database | DC characters, comics, events, continuities and adaptations |
+| Tolkien Gateway | Tolkien works, peoples, places, events, texts and internal chronology |
+| Harry Potter Wiki | Wizarding World books, films, characters, events and dates |
+| A Song of Ice and Fire Wiki | Book/TV franchise records, characters, events, houses and chronology |
+| The Witcher Wiki | Witcher books, games, television adaptations, characters and continuity |
+| Narutopedia | Naruto/Boruto manga, anime, films, characters and story events |
+| Dragon Ball Wiki | Dragon Ball manga, anime, films, games and continuity/era distinctions |
+| One Piece Wiki | One Piece manga, anime, films, specials and arc/episode relationships |
+| JoJo's Bizarre Encyclopedia | JoJo manga, anime, parts, characters and continuity |
+| Pokémon Wiki | Pokémon games, anime, films, characters and release/continuity references |
+| Transformers Wiki | Transformers series, comics, films, games and separate continuities |
+| Fandom Wikis | A source family, not one database. Resolve each relevant wiki to its canonical host and wiki identity before collecting data. |
+
+Use the **MediaWiki API** where a listed wiki exposes a compatible MediaWiki installation and its terms/policies permit automated access. Discover each wiki's actual API endpoint instead of assuming every Fandom or independent wiki has identical configuration. Prefer structured page metadata, revision information, categories, links and concise factual fields over copying full article prose. Preserve page revision/source links for attribution and later review.
+
+### C. Anime, manga and light-novel reference databases
+
+| Source | Main coverage | Access/reuse direction |
+|:--|:--|:--|
+| MyAnimeList | Anime/manga catalogue, relationships, staff, publication and airing data | Evaluate the official MAL API and its current application approval/usage rules first. |
+| Anime-Planet | Anime/manga catalogue, recommendations, staff and user-maintained lists | Evaluate official access and permitted public-page references; do not assume an unrestricted API. |
+| MangaUpdates | Manga/manhwa/manhua series, authors, artists, publishers, serialization and scanlation/community metadata | Useful specialist cross-check. Verify available access methods and terms before automated extraction. |
+| Novel Updates | Webnovel/light-novel series, authors, translators, publishers, genres and release/community references | Specialist webnovel source. Verify access method and terms; distinguish site/community metadata from publisher-confirmed facts. |
+| MangaDex | Manga/manhwa/manhua titles, relationships, chapters, groups, authors/artists, languages and publication metadata | Prefer its documented API and current API rules. Do not download or redistribute chapter content. |
+| AniList | Anime/manga catalogue, studios, staff, relations, airing and publication dates | Reuse the current v3 AniList GraphQL client; preserve AniList IDs and relation types. |
+| AniDB | Anime catalogue, episodes, titles, relations, staff and release metadata | Evaluate the official AniDB API and its request/usage conditions before adding an adapter. |
+| Jikan | MyAnimeList-derived anime/manga data and mappings | The public hosted Jikan REST service was discontinued on 1 October 2026. Treat Jikan as a self-hosted/maintained deployment or dataset target only if a current supported instance is available; do not build against the discontinued public host. |
+| Kitsu | Anime/manga catalogue, canonical IDs, relationships and metadata | Verify that the documentation being used is for the media catalogue API, not an unrelated Kitsu production-management API with the same name. |
+| Shikimori | Anime/manga catalogue, related works, genres, people and release information | Verify the current official API contract, authentication and rate limits before use. |
+| Anime News Network Encyclopedia | Anime/manga encyclopedia records, staff, companies and related works | Evaluate its documented encyclopedia API and usage conditions; retain ANN entity links and source attribution. |
+
+Where two anime/manga providers describe the same work, keep both provider IDs and their individual fields. Resolve equivalence using stable identifiers, aliases, format, staff and source evidence; do not merge on title text alone.
+
+### D. Film, television and screen-media databases
+
+| Source | Main coverage | Access/reuse direction |
+|:--|:--|:--|
+| TMDB | Films, TV, seasons, episodes, people, production companies, release dates and regional data | Reuse the existing v3 client. Follow current API terms and attribution requirements. |
+| TheTVDB | Series, seasons, episodes, artwork and extended television metadata | API access uses its current licensed or user-supported model; obtain the appropriate project key and comply with its data licence. |
+| TVmaze | TV shows, episodes, air dates, networks, people and schedules | Prefer its documented API, send an identifying User-Agent and comply with its CC BY-SA attribution/share-alike requirements. |
+| Trakt | Movies, shows, episodes, release metadata, calendars and lists | Use its documented API and approved OAuth/client access; do not collect private user histories without authorization. |
+| IMDb | Film/TV titles, episodes, cast/crew, release facts and identifiers | Evaluate official datasets or licensed access and their current usage restrictions. Do not assume a general free commercial metadata API. |
+
+### E. Books, novels, comics and publication records
+
+| Source | Main coverage | Access/reuse direction |
+|:--|:--|:--|
+| Goodreads | Books, editions, series, authors, publication and community catalogue references | Verify current developer/API availability and terms. If no approved data access exists, use a permitted reference/link or user-supplied record rather than assuming scraping is allowed. |
+| StoryGraph | Book catalogue, editions, genres, content/reading metadata and community references | Verify API/export availability and terms. Do not collect private account activity. |
+| Hardcover | Book catalogue, editions, series, authors and publisher metadata | Evaluate its documented API and current access requirements; keep its IDs and attribution. |
+| Comic Vine | Comic characters, issues, volumes, people, publishers and series | Its documented API requires a key and currently states non-commercial use only. Confirm deployment eligibility before enabling it. |
+| Publisher Websites | Official catalogues, series pages, volume/edition numbering, ISBNs, publication dates and author/publisher announcements | Treat as primary sources. Use official feeds/APIs or permitted public-page extraction; preserve the publisher's canonical page and edition identifiers. |
+| Google Books | Books, volumes, ISBNs, publishers, authors, page counts and publication dates | Reuse the existing v3 Google Books helper and documented API; preserve volume IDs and date precision. |
+| Open Library | Works, editions, authors, identifiers and publication records | Use its API/datasets under current guidance, with caching and sensible request rates. Not a high-volume substitute for a licensed catalogue. |
+| BookBrainz | Book, edition, author, publisher and series entities | Evaluate its documented API/dumps and data licensing; keep entity IDs and source provenance. |
+| ISFDB | Speculative fiction bibliographies, editions, publishers, series and publication history | Specialist bibliography source. Check available access/dump options and licensing before automated use. |
+| WorldCat | Library catalogue records, editions, ISBN/OCLC identifiers and holding information | OCLC access is subscription/licensing dependent. WorldCat Search API 1.0 support ended on 31 December 2024; confirm the current product/API and project eligibility rather than using legacy endpoints. |
+
+### F. Cross-domain structured knowledge
+
+| Source | Main coverage | Access/reuse direction |
+|:--|:--|:--|
+| Wikidata | Cross-domain entities, aliases, dates, relationships, organizations, works and identifiers | Use the current Wikidata Query Service endpoint/version and observe query costs and rate limits. WDQS v2 is available while v1 migration support is scheduled through 30 June 2027; do not hard-code the legacy endpoint indefinitely. |
+
+### G. Community and contextual sources
+
+| Source | Main contribution | Evidence treatment |
+|:--|:--|:--|
+| TV Tropes | Narrative structure, trope references, recurring motifs and contextual cross-links | Discovery/context only. Do not treat trope classification as a canonical chronology or factual production credit. |
+| Reddit | Community corrections, discussion leads, fan timelines, reading-order recommendations and disputed interpretations | Community evidence only. Attribute it, preserve thread links and distinguish opinion from verified fact. Use approved API/access methods and current platform rules. |
+
+### Source access, scraping and evidence policy
+
+- Build a source registry so every target above has an explicit status: not assessed, API available, licensed API required, feed/dataset available, public-page extraction under review, permitted scraper implemented, manual/citation-only, unavailable or retired.
+- Do not silently drop a requested source because it lacks an API. Investigate documented APIs, licensed access, feeds, public datasets, MediaWiki APIs, permitted page extraction and manual source verification.
+- Scraping is an approved engineering option when the individual source permits it. Prefer a documented API or licensed feed when it provides better coverage, provenance or stability, but do not prohibit page extraction categorically.
+- A detected Cloudflare challenge is handled by default through the isolated Botasaurus worker for eligible public metadata scrapes. Set `cfBypass: false` on an individual request to disable it. Optional Cloudflare Turnstile solving requires `CAPTCHA_SOLVER_PROVIDER=twocaptcha` or `capsolver` plus `CAPTCHA_SOLVER_API_KEY`; keep challenge and solver timeouts bounded by the worker configuration.
+- This narrowly scoped challenge flow does not permit bypassing login/authentication, paywalls, private or paid content, user/age/entitlement checks, explicit denials or bans, IP/network blocks, rate limits, or other source restrictions. Unsupported CAPTCHA types and unresolved challenges remain blocked. Never persist solver tokens or log solver credentials.
+- Review the current API documentation, licence, attribution requirements and published access terms for each source before enabling its adapter. Record the date, evidence and conclusion in the source registry.
+
+### API and scraping implementation status (2026-11-27)
+
+The implementation is deliberately provider-specific. The source inventory records 64 targets in `helpers/media/media-source-registry.ts`; `tests/media-source-registry.test.ts` checks unique coverage, normalized lookup, and restricted or unavailable access states. A registry entry is not proof that the provider is already connected to a command.
+
+| Layer | Current implementation | Boundary |
+|:--|:--|:--|
+| Shared HTTP/JSON transport | `helpers/integration/web-scraper.ts`: `fetchPublicPage`, `fetchJson`, `fetchMany`, `fetchSitemapUrls`, `crawlPublicSiteDetailed` and the bounded compatibility wrapper | Validates public HTTP(S) destinations, resolves and pins public addresses, validates every redirect target, bounds redirects, timeouts, retries, response bytes, text extraction, links, concurrency and crawl page counts. |
+| Franchise MediaWiki API | `helpers/integration/mediawiki.ts`: 15 explicit wiki endpoints; Action API search and page lookup | Read-only page metadata and source links with same-host canonical URL checks, 10-second requests, 512 KiB response limits and a 15-minute/100-entry cache. This helper is not yet a Timeline event-date provider; a wiki page or revision is evidence, not proof of an in-world date. |
+| Web-novel discovery | `helpers/integration/webnovel-discovery.ts`: Novel Updates is always included; NovelFire, Novel Archive, Wuxia Click and Noveli.to remain gated by `MEDIA_SOURCE_SCRAPE_ALLOWLIST` | Novel Updates retains registry status `needs-review` for source review, but no environment allowlist is required at runtime. Detected Cloudflare challenges use the isolated Botasaurus worker with `cfBypass: true`; unrelated CAPTCHA/access challenges remain blocked. Return factual catalogue fields and canonical links only; omit synopsis, reviews, artwork and chapter content. Mature-labelled records remain filtered. ScribbleHub is not active. |
+| Timeline metadata APIs | Existing AniList, TMDB, IGDB, Google Books, Open Library and MusicDiscovery clients | Continue reusing the existing provider clients and stable provider identifiers. Provider relationships must not be promoted to confirmed in-world chronology without direct evidence. |
+
+The shared scraper does **not** fetch or parse `robots.txt`. Removing that crawler gate does not grant permission to access or redistribute a source: authentication, API terms, licensing, attribution, rate limits and site-specific restrictions remain separate provider requirements. The narrowly scoped Cloudflare/Turnstile challenge path described above may be used only when source-specific review approves it; it does not override those requirements. Do not treat a successful HTTP response as permission to republish source material.
+
+Current access decisions that must remain visible in code and command behaviour:
+
+- The 15 MediaWiki endpoint definitions are an explicit adapter list, not a blanket grant for every wiki. Keep them conditional until each site's API availability, terms and attribution requirements have been reviewed.
+- ChronoCanon and Chronologeek have no verified canonical homepage in the current inventory. Do not guess their domains or create adapters until the source identity is confirmed.
+- Comic Book Herald is a manual/citation reference. Do not scrape or automate site extraction; only use its RSS feed as permitted by its current terms.
+- Jikan's hosted REST API is retired; WorldCat access is licensed; TVmaze requires attribution/share-alike review; Comic Vine is restricted to non-commercial API use.
+- The source registry distinguishes implemented, credential-required, licensed, terms-review, review-required, manual-reference and retired providers. The four webnovel metadata adapters are explicitly `terms-review`; production discovery passes the operator allowlist and makes no requests to disabled providers. Do not expose a source as ready merely because a parser or endpoint constant exists.
+
+Focused tests live in `tests/web-scraper.test.ts`, `tests/mediawiki.test.ts`, `tests/webnovel-discovery.test.ts` and `tests/media-source-registry.test.ts`. Preserve the SSRF/redirect tests when changing extraction behaviour.
+
+### Research notes requiring special attention
+
+- [The Canonicle](https://thecanonicle.com/) and [Chronelines](https://chronelines.com/) explicitly distinguish in-story event order from release order; retain that distinction in the Timeline data model.
+- [Order of Book Series](https://orderofbookseries.com/about/) says publication order is its default and shows a separate chronological view only where a source records an in-story sequence. Preserve missing chronology as unknown rather than inventing an order.
+- [Jikan's public API discontinuation notice](https://github.com/jikan-me/jikan-rest/issues/613) states that its hosted public REST API was discontinued on 1 October 2026. A self-hosted/currently supported deployment is a separate integration decision.
+- [Wikidata Query Service migration notes](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/Wikidata_Query_Help) describe the v2 migration. Use the current endpoint and keep the query adapter configurable.
+- [WorldCat Search API information](https://www.oclc.org/developer/api/oclc-apis/worldcat-search-api.en.html) identifies the end of v1 support and subscription requirements. Reconfirm current OCLC products before implementation.
+- [TheTVDB API information](https://thetvdb.com/api-information) describes its licensed and user-supported API access models.
+- [TVmaze API terms](https://www.tvmaze.com/api) describe its API licensing and attribution/share-alike terms.
+- [Comic Vine API](https://comicvine.gamespot.com/api/) currently describes the API as non-commercial. Check the actual deployment and licence before enabling it.
+
+## 3. `/identify` — Community Media Identification Network
+
+**Purpose:** help members identify a media work when they remember only fragments. This is a community-assisted identification system, not another catalogue search command.
+
+Example: a member remembers a scene, character design, line, game mechanic, soundtrack or cover but cannot remember the title. They open an identification case and let other members submit evidence-backed candidates.
+
+### Case creation
+
+A member opens `/identify` and selects **Create case**. The modal collects:
+
+- What they remember, in their own words.
+- Media type, if known.
+- Approximate year or era, if known.
+- Language, region or platform, when relevant.
+- Distinctive clues such as a character, setting, visual detail, lyric-free music description or gameplay mechanic.
+- Optional Discord attachment(s) or source link(s).
+- Whether the case should be visible to the whole server or only to a selected channel/thread.
+
+All fields except a short description should be optional. People often do not know enough to fill out a form accurately.
+
+### Candidate workflow
+
+- Members submit candidate titles using provider-backed search or a manual candidate with a source link.
+- Every candidate includes a short explanation of which clues it matches.
+- Other members can support a candidate, challenge it with evidence, or suggest another candidate.
+- The case owner can mark a candidate as correct, keep searching or close the case as unresolved.
+- A moderator can merge duplicate cases, remove abusive content or close spam.
+- Solved cases become searchable by their clues and verified result.
+- The original requester can optionally allow the solved case to be discoverable outside the server; default visibility remains guild-only.
+
+### Evidence and matching
+
+Keep evidence separate from conclusions. A clue is user-supplied; a candidate is a suggestion; the final identification is confirmed only by the requester or an authorized moderator under the case rules. Do not invent an automatic confidence score that looks authoritative without a tested matching model.
+
+Search should reuse Discover and existing media providers. If the title is unknown, the system should not silently turn every clue into a broad provider query and claim that the first result is correct.
+
+### Discord experience
+
+Use a case embed with buttons for **Candidates**, **Add candidate**, **Add evidence**, **Mark solved**, **Reopen** and **Report**. Use selects for candidate navigation and modals for descriptions. Large cases can use a dedicated Discord thread when the bot has permission; the persistent case record remains in libSQL even if the thread is deleted.
+
+### Privacy and safety
+
+- Do not support investigations into real people, doxxing, private identities or personal whereabouts.
+- Keep cases about identifying media and creative works.
+- Validate attachment types and sizes. Never fetch arbitrary user URLs without the project's existing safe-URL and SSRF protections.
+- Do not permanently copy third-party media unnecessarily. Preserve links and limited case evidence according to retention rules.
+- A case owner may close or request deletion of their case, subject to the server's moderation and retention policy.
+
+### Completion criteria
+
+- A case survives bot restarts and thread deletion.
+- Candidate submissions are attributable and deduplicated.
+- A solved answer is explicitly confirmed and searchable.
+- Guild-only cases cannot leak into another guild.
+- Unauthorized users cannot close, edit or delete another member's case.
+- Upload and URL handling use existing security boundaries.
+
+### Current v3 implementation (2026-11-27)
+
+- `/identify` is a guild-only, button/modal-driven case system. A case can be visible server-wide or restricted to its creating channel; restricted reads and browse results are filtered by owner, channel or moderator permission.
+- Members can submit manual candidates with HTTPS sources or search the connected, category-specific media providers. Provider results retain their source ID, provider ID and canonical URL; a member must still explain the clue match before a candidate is saved.
+- Members can add source-linked evidence and support/challenge candidates. Feedback is not treated as an automatic identification.
+- The case owner or an authorized moderator can mark a candidate as the answer, close a case as unresolved, or reopen a resolved/closed case. Members can report cases; Manage Messages/Manage Server moderators have a guild-scoped queue to review or dismiss reports.
+- Solved cases can be searched by title or description. Case creation also surfaces same-title case suggestions without auto-merging records. Case, candidate, evidence, feedback and report records remain guild-scoped; focused tests cover restricted visibility, report review and cross-guild isolation.
+
+Not implemented yet: Discord attachment upload/storage, duplicate-case merging and content-removal controls, configurable multi-channel/thread access rules, review audit notes, and public cross-guild sharing with explicit consent and moderation.
+
+---
+
 ## 4. `/expedition` — Stage-Based Guild Expeditions
 
 **Purpose:** a persistent, stage-based guild challenge with solo, shared-team and team-versus-team progress. Creators design a route and publish it when the stages and answer paths are valid.

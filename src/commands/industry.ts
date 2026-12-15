@@ -5,26 +5,25 @@ import {
   ButtonStyle,
   EmbedBuilder,
   MessageFlags,
-  PermissionFlagsBits,
-  ModalBuilder,
   SlashCommandBuilder,
   StringSelectMenuBuilder,
-  TextInputBuilder,
-  TextInputStyle,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { canManageGuild } from "../../helpers/commands/permissions.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { AniListClient, type AniListPublicEntity } from "../../helpers/integration/anilist.js";
-import { IgdbClient, type IgdbCompany } from "../../helpers/integration/igdb.js";
-import { TmdbClient, type TmdbOrganization } from "../../helpers/integration/tmdb.js";
-import { MusicDiscovery, type MusicLabelResult } from "../../helpers/integration/music-discovery.js";
-import { WikidataClient, type WikidataEntity } from "../../helpers/integration/wikidata.js";
-import { MediaSourceClients, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
+import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/runtime/interaction-sessions.js";
+import { AniListClient } from "../../helpers/integration/anilist.js";
+import { IgdbClient } from "../../helpers/integration/igdb.js";
+import { TmdbClient } from "../../helpers/integration/tmdb.js";
+import { MusicDiscovery } from "../../helpers/integration/music-discovery.js";
+import { WikidataClient } from "../../helpers/integration/wikidata.js";
+import { MediaSourceClients } from "../../helpers/integration/media-source-clients.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import { industryProviderIdentity, nameOf, searchIndustryOrganizations, sourceOf, wikidataRelationRole, type IndustryCategory, type IndustryRecord } from "../../helpers/media/industry-discovery.js";
 import {
   pinIndustryOrganization,
   listIndustryPins,
@@ -41,17 +40,16 @@ import {
   listApprovedIndustryIdentityLinks,
 } from "../../helpers/media/industry-directory.js";
 import { getMediaSourceResearchLinks } from "../../helpers/media/media-source-adapters.js";
-
-type IndustryCategory = "anime-studio" | "game-company" | "screen-company" | "tv-network" | "music-label" | "publisher" | "knowledge";
-
-type IndustryRecord =
-  | { kind: "anime-studio"; item: AniListPublicEntity }
-  | { kind: "game-company"; item: IgdbCompany }
-  | { kind: "screen-company"; item: TmdbOrganization }
-  | { kind: "tv-network"; item: TmdbOrganization; discoveredFrom: string }
-  | { kind: "music-label"; item: MusicLabelResult }
-  | { kind: "knowledge"; item: WikidataEntity }
-  | { kind: "source"; item: MediaSourceSearchRecord };
+import {
+  correctionModal,
+  identityLinkModal,
+  industryHomePayload,
+  industryPinsPayload,
+  industryReviewModal,
+  industryReviewQueuePayload,
+  industryResultsPayload,
+  searchModal,
+} from "./industry-presenters.js";
 
 interface IndustrySession {
   ownerId: string;
@@ -60,118 +58,12 @@ interface IndustrySession {
   createdAt: number;
 }
 
-const SESSION_TTL_MS = 15 * 60_000;
-
-function nameOf(record: IndustryRecord): string {
-  if (record.kind === "knowledge") return record.item.label;
-  if (record.kind === "source") return record.item.title;
-  return record.item.name;
-}
-
-function sourceOf(record: IndustryRecord): string {
-  switch (record.kind) {
-    case "anime-studio": return record.item.url;
-    case "game-company": return record.item.sourceUrl;
-    case "screen-company":
-    case "tv-network": return record.item.sourceUrl;
-    case "music-label": return record.item.sourceUrl;
-    case "knowledge": return record.item.url;
-    case "source": return record.item.url;
-  }
-}
-
-function categoryTitle(category: IndustryCategory): string {
-  const labels: Record<IndustryCategory, string> = {
-    "anime-studio": "Animation studios",
-    "game-company": "Game developers and publishers",
-    "screen-company": "Film and television companies",
-    "tv-network": "Television networks",
-    "music-label": "Music labels",
-    publisher: "Book publishers",
-    knowledge: "Wikidata organizations",
-  };
-  return labels[category];
-}
-
-function correctionModal(token: string, index: number): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId("industry:correction:" + token + ":" + index)
-    .setTitle("Suggest organization correction")
-    .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("field").setLabel("Field name")
-          .setStyle(TextInputStyle.Short).setMaxLength(80).setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("value").setLabel("Proposed value")
-          .setStyle(TextInputStyle.Paragraph).setMaxLength(1_000).setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("evidence").setLabel("HTTPS evidence URL")
-          .setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(true),
-      ),
-    );
-}
-
-function searchModal(category: IndustryCategory): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId("industry:search:" + category)
-    .setTitle(("Search " + categoryTitle(category)).slice(0, 45))
-    .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("query")
-        .setLabel("Organization or company name")
-        .setStyle(TextInputStyle.Short)
-        .setMinLength(2)
-        .setMaxLength(100)
-        .setRequired(true),
-    ));
-}
-
-function identityLinkModal(token: string, index: number, title: string): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId("industry:link:" + token + ":" + index)
-    .setTitle(("Link provider identity · " + title).slice(0, 45))
-    .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("target").setLabel("Target provider:id")
-          .setStyle(TextInputStyle.Short).setMaxLength(220).setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("name").setLabel("Target organization name")
-          .setStyle(TextInputStyle.Short).setMaxLength(200).setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("url").setLabel("Canonical target HTTPS URL")
-          .setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("evidence").setLabel("HTTPS evidence for identity match")
-          .setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(true),
-      ),
-    );
-}
-
-function industryReviewModal(kind: "correction" | "identity", id: string, title: string): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId("industry:review:" + kind + ":" + id)
-    .setTitle(("Review " + kind + " #" + id).slice(0, 45))
-    .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("decision").setLabel("Decision: approve or reject")
-          .setStyle(TextInputStyle.Short).setMinLength(6).setMaxLength(8).setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder().setCustomId("note").setLabel("Review note (optional)")
-          .setStyle(TextInputStyle.Paragraph).setMaxLength(500).setRequired(false),
-      ),
-    );
-}
-
 function safeField(value: string | null | undefined, fallback = "Not supplied"): string {
   const clean = value?.trim();
   return clean ? clean.slice(0, 950) : fallback;
 }
+
+
 
 export class IndustryCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
@@ -196,7 +88,7 @@ export class IndustryCommand implements FeatureCommand {
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.reply({
-      ...this.homePayload(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false),
+      ...industryHomePayload(canManageGuild(interaction)),
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -205,11 +97,11 @@ export class IndustryCommand implements FeatureCommand {
     if (!interaction.customId.startsWith("industry:")) return false;
     const [, action, token, indexValue] = interaction.customId.split(":");
     if (action === "home") {
-      await interaction.update(this.homePayload(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false));
+      await interaction.update(industryHomePayload(canManageGuild(interaction)));
       return true;
     }
     if (action === "review") {
-      if (!interaction.guildId || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      if (!interaction.guildId || !canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to review Industry submissions.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -217,7 +109,7 @@ export class IndustryCommand implements FeatureCommand {
         listPendingIndustryCorrections(interaction.guildId),
         listPendingIndustryIdentityLinks(interaction.guildId),
       ]);
-      await interaction.update(this.reviewQueuePayload(corrections, links));
+      await interaction.update(industryReviewQueuePayload(corrections, links));
       return true;
     }
     if (action === "link" && token && indexValue) {
@@ -247,9 +139,9 @@ export class IndustryCommand implements FeatureCommand {
         return true;
       }
       const pins = await listIndustryPins(interaction.guildId);
-      await interaction.update(this.pinsPayload(
+      await interaction.update(industryPinsPayload(
         pins,
-        interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false,
+        canManageGuild(interaction),
       ));
       return true;
     }
@@ -258,7 +150,7 @@ export class IndustryCommand implements FeatureCommand {
       return true;
     }
     if (action === "pin" && token && indexValue) {
-      if (!interaction.guildId || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      if (!interaction.guildId || !canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to pin organizations.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -269,7 +161,7 @@ export class IndustryCommand implements FeatureCommand {
         await interaction.reply({ content: "This organization selection expired. Search again to pin it.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      const identity = this.providerIdentity(record);
+      const identity = industryProviderIdentity(record);
       const inserted = await pinIndustryOrganization({
         guildId: interaction.guildId,
         provider: identity.provider,
@@ -293,7 +185,7 @@ export class IndustryCommand implements FeatureCommand {
 
   async handleModal(interaction: ModalSubmitInteraction): Promise<boolean> {
     if (interaction.customId.startsWith("industry:review:")) {
-      if (!interaction.guildId || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      if (!interaction.guildId || !canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to review Industry submissions.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -341,7 +233,7 @@ export class IndustryCommand implements FeatureCommand {
         await interaction.reply({ content: "Enter the target as provider:id, for example igdb:company:123.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      const identity = this.providerIdentity(record);
+      const identity = industryProviderIdentity(record);
       try {
         const id = await createIndustryIdentityLinkRequest({
           guildId: interaction.guildId,
@@ -376,7 +268,7 @@ export class IndustryCommand implements FeatureCommand {
         await interaction.reply({ content: "This organization selection expired. Search again to suggest a correction.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      const identity = this.providerIdentity(record);
+      const identity = industryProviderIdentity(record);
       try {
         const id = await createIndustryCorrectionRequest({
           guildId: interaction.guildId,
@@ -402,20 +294,27 @@ export class IndustryCommand implements FeatureCommand {
     const query = interaction.fields.getTextInputValue("query").trim();
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
-      const records = await this.search(query, category);
+      const records = await searchIndustryOrganizations(query, category, {
+        anilist: this.anilist,
+        igdb: this.igdb,
+        tmdb: this.tmdb,
+        music: this.music,
+        mediaSources: this.mediaSources,
+        wikidata: this.wikidata,
+      });
       if (!records.length) {
         await interaction.editReply({ content: "No matching organizations were returned by the connected provider. Check the provider's source directory and try another category." });
         return true;
       }
       const token = randomUUID().replaceAll("-", "").slice(0, 12);
-      this.pruneSessions();
+      pruneUserGuildSessions(this.sessions);
       this.sessions.set(token, {
         ownerId: interaction.user.id,
         guildId: interaction.guildId ?? "dm",
         records,
         createdAt: Date.now(),
       });
-      await interaction.editReply(this.resultsPayload(token, category, records));
+      await interaction.editReply(industryResultsPayload(token, category, records));
     } catch (error) {
       await interaction.editReply({ content: error instanceof Error ? error.message : "The selected organization provider is temporarily unavailable." });
     }
@@ -424,7 +323,7 @@ export class IndustryCommand implements FeatureCommand {
 
   async handleSelect(interaction: StringSelectMenuInteraction): Promise<boolean> {
     if (interaction.customId === "industry:review-select") {
-      if (!interaction.guildId || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      if (!interaction.guildId || !canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to review Industry submissions.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -445,14 +344,11 @@ export class IndustryCommand implements FeatureCommand {
         await interaction.reply({ content: "You cannot review your own Industry submission.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      const title = kind === "correction"
-        ? (request as Awaited<ReturnType<typeof getIndustryCorrectionRequest>>)?.organization_name ?? "organization"
-        : (request as Awaited<ReturnType<typeof getIndustryIdentityLinkRequest>>)?.source_name ?? "organization";
-      await interaction.showModal(industryReviewModal(kind, requestId, title));
+      await interaction.showModal(industryReviewModal(kind, requestId));
       return true;
     }
     if (interaction.customId === "industry:unpin") {
-      if (!interaction.guildId || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      if (!interaction.guildId || !canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to remove directory entries.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -464,9 +360,9 @@ export class IndustryCommand implements FeatureCommand {
       await interaction.deferUpdate();
       const removed = await removeIndustryPin(interaction.guildId, pinId);
       const pins = await listIndustryPins(interaction.guildId);
-      await interaction.editReply(this.pinsPayload(
+      await interaction.editReply(industryPinsPayload(
         pins,
-        interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild),
+        canManageGuild(interaction),
         removed ? "The organization was removed from this server's directory." : "That organization was already removed.",
       ));
       return true;
@@ -488,181 +384,7 @@ export class IndustryCommand implements FeatureCommand {
     return true;
   }
 
-  private homePayload(canReview = false) {
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOURS.primary)
-      .setTitle("Industry directory")
-      .setDescription([
-        "Discover the organizations behind media: studios, game companies, screen production, networks and music labels.",
-        "",
-        "Profiles keep provider identities separate. Similar names are not merged without evidence, and missing credits remain missing.",
-      ].join("\n"));
-    const categories: Array<[string, IndustryCategory]> = [
-      ["Animation studios", "anime-studio"],
-      ["Game companies", "game-company"],
-      ["Film / TV companies", "screen-company"],
-      ["TV networks", "tv-network"],
-      ["Music labels", "music-label"],
-      ["Book publishers", "publisher"],
-      ["Wikidata", "knowledge"],
-    ];
-    const rows = categories.reduce<ActionRowBuilder<ButtonBuilder>[]>((result, item, index) => {
-      const rowIndex = Math.floor(index / 3);
-      result[rowIndex] ??= new ActionRowBuilder<ButtonBuilder>();
-      result[rowIndex]!.addComponents(new ButtonBuilder()
-        .setCustomId("industry:search:" + item[1])
-        .setLabel(item[0])
-        .setStyle(ButtonStyle.Secondary));
-      return result;
-    }, []);
-    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("industry:pins").setLabel("Server directory").setStyle(ButtonStyle.Secondary),
-      ...(canReview ? [new ButtonBuilder().setCustomId("industry:review").setLabel("Review submissions").setStyle(ButtonStyle.Secondary)] : []),
-    ));
-    return { embeds: [embed], components: rows };
-  }
 
-  private reviewQueuePayload(
-    corrections: Awaited<ReturnType<typeof listPendingIndustryCorrections>>,
-    links: Awaited<ReturnType<typeof listPendingIndustryIdentityLinks>>,
-  ) {
-    const items = [
-      ...corrections.map(request => ({
-        value: "correction:" + request.id,
-        label: ("Correction #" + request.id + " · " + request.organization_name).slice(0, 100),
-        description: (request.field_name + " · " + request.proposed_value).slice(0, 100),
-      })),
-      ...links.map(request => ({
-        value: "identity:" + request.id,
-        label: ("Identity #" + request.id + " · " + request.source_name).slice(0, 100),
-        description: (request.source_provider + " → " + request.target_provider + ": " + request.target_name).slice(0, 100),
-      })),
-    ].slice(0, 25);
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOURS.primary)
-      .setTitle("Pending Industry submissions")
-      .setDescription(items.length
-        ? items.map(item => "**" + item.label + "**\n" + item.description).join("\n\n").slice(0, 3_800)
-        : "There are no pending Industry corrections or identity links for this server.");
-    const components: Array<ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>> = [];
-    if (items.length) {
-      components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId("industry:review-select")
-          .setPlaceholder("Choose a submission to review")
-          .addOptions(items.map(item => ({ label: item.label, description: item.description, value: item.value }))),
-      ));
-    }
-    components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("industry:home").setLabel("Industry home").setStyle(ButtonStyle.Secondary),
-    ));
-    return { embeds: [embed], components };
-  }
-
-  private pinsPayload(
-    pins: Awaited<ReturnType<typeof listIndustryPins>>,
-    canManage: boolean,
-    status?: string,
-  ) {
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOURS.primary)
-      .setTitle("Server industry directory")
-      .setDescription([
-        ...(status ? [status, ""] : []),
-        pins.map((pin, index) =>
-          (index + 1) + ". **[" + pin.displayName + "](" + pin.sourceUrl + ")**\n"
-            + pin.category.replaceAll("-", " ") + " · " + pin.provider,
-        ).join("\n\n") || "This server has not pinned any organizations yet.",
-      ].join("\n").slice(0, 4_000));
-    const components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [];
-    if (canManage && pins.length) {
-      const select = new StringSelectMenuBuilder()
-        .setCustomId("industry:unpin")
-        .setPlaceholder("Select an organization to remove")
-        .setMinValues(1)
-        .setMaxValues(1)
-        .addOptions(pins.slice(0, 25).map(pin => ({
-          label: pin.displayName.slice(0, 100),
-          description: (pin.category.replaceAll("-", " ") + " · " + pin.provider).slice(0, 100),
-          value: pin.id,
-        })));
-      components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select));
-    }
-    components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("industry:home").setLabel("Industry home").setStyle(ButtonStyle.Secondary),
-    ));
-    return { embeds: [embed], components };
-  }
-
-  private resultsPayload(token: string, category: IndustryCategory, records: IndustryRecord[]) {
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOURS.primary)
-      .setTitle(categoryTitle(category))
-      .setDescription(records.slice(0, 10).map((record, index) =>
-        (index + 1) + ". **[" + nameOf(record).slice(0, 100) + "](" + sourceOf(record) + ")**\n"
-          + this.recordProvider(record),
-      ).join("\n\n").slice(0, 4000));
-    const select = new StringSelectMenuBuilder()
-      .setCustomId("industry:select:" + token)
-      .setPlaceholder("Choose an organization")
-      .addOptions(records.slice(0, 25).map((record, index) => ({
-        label: nameOf(record).slice(0, 100),
-        description: this.recordProvider(record).slice(0, 100),
-        value: String(index),
-      })));
-    return {
-      embeds: [embed],
-      components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
-    };
-  }
-
-  private async search(query: string, category: IndustryCategory): Promise<IndustryRecord[]> {
-    if (query.length < 2 || query.length > 100) return [];
-    switch (category) {
-      case "anime-studio": {
-        const [anilist, external] = await Promise.all([
-          this.anilist.searchStudios(query),
-          this.mediaSources.searchOrganizations(query),
-        ]);
-        return [
-          ...anilist.map(item => ({ kind: "anime-studio", item }) as IndustryRecord),
-          ...external.filter(item => item.organizationType === "Animation studio")
-            .map(item => ({ kind: "source", item }) as IndustryRecord),
-        ].slice(0, 25);
-      }
-      case "game-company":
-        return (await this.igdb.searchCompanies(query)).map(item => ({ kind: "game-company", item }));
-      case "screen-company":
-        return (await this.tmdb.searchCompanies(query)).map(item => ({ kind: "screen-company", item }));
-      case "tv-network": {
-        const shows = await this.tmdb.search(query, "tv");
-        const resolved = await Promise.allSettled(shows.slice(0, 6).map(async show => ({
-          title: show.title,
-          networks: await this.tmdb.networksForTv(show.id),
-        })));
-        const unique = new Map<string, IndustryRecord>();
-        for (const result of resolved) {
-          if (result.status !== "fulfilled") continue;
-          for (const item of result.value.networks) {
-            unique.set("tmdb:" + item.id, { kind: "tv-network", item, discoveredFrom: result.value.title });
-          }
-        }
-        const external = await this.mediaSources.searchOrganizations(query);
-        for (const item of external.filter(source => source.organizationType === "Television network")) {
-          unique.set("media-source:" + item.sourceId + ":" + item.providerId, { kind: "source", item });
-        }
-        return [...unique.values()].slice(0, 20);
-      }
-      case "music-label":
-        return (await this.music.searchLabels(query)).map(item => ({ kind: "music-label", item }));
-      case "publisher":
-        return (await this.mediaSources.searchOrganizations(query))
-          .filter(item => item.organizationType === "Publisher")
-          .map(item => ({ kind: "source", item }));
-      case "knowledge":
-        return (await this.wikidata.searchEntities(query)).map(item => ({ kind: "knowledge", item }));
-    }
-  }
 
   private async profilePayload(token: string, record: IndustryRecord, guildId: string | null) {
     const embed = new EmbedBuilder()
@@ -754,27 +476,11 @@ export class IndustryCommand implements FeatureCommand {
         break;
       }
       case "knowledge": {
-        const relations = await this.wikidata.organizationRelations(record.item.id).catch(() => []);
         embed.setDescription(safeField(record.item.description, "Wikidata does not supply a description."));
         embed.addFields(
           { name: "Wikidata ID", value: record.item.id, inline: true },
           { name: "Entity page", value: record.item.url, inline: false },
         );
-        for (const relation of relations) {
-          if (relation.subjectId === record.item.id) {
-            related.push({
-              title: relation.objectLabel ?? relation.objectId,
-              url: "https://www.wikidata.org/wiki/" + relation.objectId,
-              role: relation.propertyId === "P749" ? "Parent organization" : "Subsidiary",
-            });
-          } else {
-            related.push({
-              title: relation.subjectLabel ?? relation.subjectId,
-              url: "https://www.wikidata.org/wiki/" + relation.subjectId,
-              role: relation.propertyId === "P749" ? "Parent organization" : "Subsidiary",
-            });
-          }
-        }
         break;
       }
       case "source": {
@@ -790,7 +496,7 @@ export class IndustryCommand implements FeatureCommand {
     }
 
     if (guildId) {
-      const identity = this.providerIdentity(record);
+      const identity = industryProviderIdentity(record);
       const [corrections, identityLinks] = await Promise.all([
         listApprovedIndustryCorrections({ guildId, provider: identity.provider, providerId: identity.providerId }),
         listApprovedIndustryIdentityLinks({ guildId, provider: identity.provider, providerId: identity.providerId }),
@@ -810,6 +516,64 @@ export class IndustryCommand implements FeatureCommand {
             + item.provider + ":" + item.provider_id + " · [Evidence](" + item.evidence_url + ")").join("\n").slice(0, 1_000),
           inline: false,
         });
+      }
+
+      const wikidataIds = (record.kind === "knowledge" ? [record.item.id] : identityLinks
+        .filter(item => item.provider === "wikidata:entity" && /^Q[1-9]\d{0,11}$/i.test(item.provider_id))
+        .map(item => item.provider_id))
+        .filter((id, index, values) => values.indexOf(id) === index)
+        .slice(0, 2);
+      const histories = await Promise.allSettled(wikidataIds.map(id => this.wikidata.organizationHistory(id)));
+      for (const result of histories) {
+        if (result.status !== "fulfilled") continue;
+        const history = result.value;
+        const historyLines = [
+          ...history.events.map(item =>
+            (item.type === "inception" ? "Inception" : "Dissolved") + ": **" + item.date.value + "** (" + item.date.precision + ")"
+              + (item.sourceUrls.length ? " · " + item.sourceUrls.slice(0, 2).join(" · ") : " · no external reference URL supplied"),
+          ),
+          ...history.officialNames.map(item =>
+            "Official name: **" + item.value + "**"
+              + (item.validFrom || item.validUntil
+                ? " (" + (item.validFrom ? "from " + item.validFrom.value : "start unknown")
+                  + (item.validUntil ? ", until " + item.validUntil.value : ", end unknown") + ")"
+                : " (date range not supplied)")
+              + (item.sourceUrls.length ? " · " + item.sourceUrls.slice(0, 2).join(" · ") : " · no external reference URL supplied"),
+          ),
+        ].slice(0, 10);
+        if (history.aliases.length) {
+          embed.addFields({
+            name: "Other Wikidata names",
+            value: history.aliases.slice(0, 8).join(" · ").slice(0, 900),
+            inline: false,
+          });
+        }
+        if (historyLines.length) {
+          embed.addFields({
+            name: "Wikidata organization history · " + history.entityId,
+            value: historyLines.join("\n").slice(0, 1_000),
+            inline: false,
+          });
+        }
+        const relationLines = history.relations.flatMap(relation => {
+          const role = wikidataRelationRole(relation, history.entityId);
+          if (!role) return [];
+          const isSubject = relation.subjectId === history.entityId;
+          const relatedId = isSubject ? relation.objectId : relation.subjectId;
+          const relatedName = isSubject ? relation.objectLabel : relation.subjectLabel;
+          const referenceUrl = relation.sourceUrls?.[0];
+          return [
+            role + ": **" + safeField(relatedName, relatedId) + "** · https://www.wikidata.org/wiki/" + relatedId
+              + (referenceUrl ? " · " + referenceUrl : " · Wikidata statement without an external reference URL"),
+          ];
+        }).slice(0, 8);
+        if (relationLines.length) {
+          embed.addFields({
+            name: "Wikidata organization relationships",
+            value: relationLines.join("\n").slice(0, 1_000),
+            inline: false,
+          });
+        }
       }
     }
     embed.addFields({
@@ -863,49 +627,9 @@ export class IndustryCommand implements FeatureCommand {
     return this.sessions.get(token)?.records.indexOf(record) ?? -1;
   }
 
-  private providerIdentity(record: IndustryRecord): { provider: string; providerId: string } {
-    switch (record.kind) {
-      case "anime-studio": return { provider: "anilist:studio", providerId: String(record.item.id) };
-      case "game-company": return { provider: "igdb:company", providerId: String(record.item.id) };
-      case "screen-company": return { provider: "tmdb:company", providerId: String(record.item.id) };
-      case "tv-network": return { provider: "tmdb:network", providerId: String(record.item.id) };
-      case "music-label": return { provider: "musicbrainz:label", providerId: record.item.id };
-      case "knowledge": return { provider: "wikidata:entity", providerId: record.item.id };
-      case "source": return { provider: "media-source:" + record.item.sourceId, providerId: record.item.providerId };
-    }
-  }
 
-  private recordProvider(record: IndustryRecord): string {
-    switch (record.kind) {
-      case "anime-studio": return "AniList · Animation studio metadata";
-      case "game-company": return "IGDB · Developer / publisher credits";
-      case "screen-company": return "TMDB · Film and television production";
-      case "tv-network": return "TMDB · Network credit, discovered from " + record.discoveredFrom;
-      case "music-label": return "MusicBrainz · Label metadata";
-      case "knowledge": return "Wikidata · Knowledge graph entity";
-      case "source": return record.item.sourceName + " · " + (record.item.organizationType ?? "Organization metadata");
-    }
-  }
 
   private getSession(token: string, ownerId: string, guildId: string | null): IndustrySession | null {
-    const session = this.sessions.get(token);
-    if (!session || session.ownerId !== ownerId || session.guildId !== (guildId ?? "dm")
-      || Date.now() - session.createdAt > SESSION_TTL_MS) {
-      this.sessions.delete(token);
-      return null;
-    }
-    return session;
-  }
-
-  private pruneSessions(): void {
-    const now = Date.now();
-    for (const [token, session] of this.sessions) {
-      if (now - session.createdAt > SESSION_TTL_MS) this.sessions.delete(token);
-    }
-    while (this.sessions.size > 200) {
-      const oldest = this.sessions.keys().next().value;
-      if (oldest === undefined) break;
-      this.sessions.delete(oldest);
-    }
+    return getUserGuildSession(this.sessions, token, ownerId, guildId);
   }
 }

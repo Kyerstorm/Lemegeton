@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction, type RoleSelectMenuInteraction, type ChannelSelectMenuInteraction
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { canManageGuild, canModerateGuild, memberRoleIds as exchangeRoleIds } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
@@ -23,17 +24,6 @@ import {
 } from "../../helpers/community/exchange.js";
 
 
-function isManager(interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction | ChatInputCommandInteraction): boolean {
-  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
-    || interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-    || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
-}
-
-function canManageGuild(interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction | ChatInputCommandInteraction): boolean {
-  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
-    || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
-}
-
 interface ExchangeSearchSession {
   ownerId: string;
   guildId: string;
@@ -43,14 +33,6 @@ interface ExchangeSearchSession {
 }
 
 const EXCHANGE_SESSION_TTL_MS = 15 * 60_000;
-
-function exchangeRoleIds(interaction: { member: unknown }): string[] {
-  const member = interaction.member as { roles?: string[] | { cache?: { keys(): IterableIterator<string> } } } | null;
-  const roles = member?.roles;
-  if (Array.isArray(roles)) return roles;
-  if (roles && typeof roles === "object" && "cache" in roles && roles.cache) return [...roles.cache.keys()];
-  return [];
-}
 
 function parseExchangeRequestDetails(value: string): {
   lengthConstraints?: string; complexityConstraints?: string; examplesLiked?: string; examplesAvoided?: string;
@@ -98,7 +80,7 @@ export class ExchangeCommand implements FeatureCommand {
       await interaction.reply({ content: "Exchange is available inside a server.", flags: MessageFlags.Ephemeral });
       return;
     }
-    await interaction.reply({ ...this.homePayload(canManageGuild(interaction), isManager(interaction)), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ ...this.homePayload(canManageGuild(interaction), canModerateGuild(interaction)), flags: MessageFlags.Ephemeral });
   }
 
   async handleButton(interaction: ButtonInteraction): Promise<boolean> {
@@ -130,7 +112,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "home") {
-      await interaction.update(this.homePayload(canManageGuild(interaction), isManager(interaction)));
+      await interaction.update(this.homePayload(canManageGuild(interaction), canModerateGuild(interaction)));
       return true;
     }
     if (action === "external-toggle") {
@@ -143,7 +125,7 @@ export class ExchangeCommand implements FeatureCommand {
         await setExchangeGuildExternalDiscovery({
           guildId: interaction.guildId, actorId: interaction.user.id, enabled: !enabled, canManageGuild: true,
         });
-        await interaction.update(this.homePayload(true, isManager(interaction)));
+        await interaction.update(this.homePayload(true, canModerateGuild(interaction)));
       } catch (error) {
         await interaction.reply({ content: error instanceof Error ? error.message : "Cross-server discovery could not be updated.", flags: MessageFlags.Ephemeral });
       }
@@ -159,7 +141,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "external-reports") {
-      if (!isManager(interaction)) {
+      if (!canModerateGuild(interaction)) {
         await interaction.reply({ content: "Manage Messages permission is required to review external Exchange reports.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -167,7 +149,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "external-report-hide" || action === "external-report-dismissed") {
-      if (!requestId || !isManager(interaction)) {
+      if (!requestId || !canModerateGuild(interaction)) {
         await interaction.reply({ content: "Manage Messages permission is required to review external Exchange reports.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -184,7 +166,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "reports") {
-      if (!isManager(interaction)) {
+      if (!canModerateGuild(interaction)) {
         await interaction.reply({ content: "Manage Messages permission is required to review Exchange reports.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -192,7 +174,7 @@ export class ExchangeCommand implements FeatureCommand {
       return true;
     }
     if (action === "report-dismissed" || action === "report-remove") {
-      if (!requestId || !isManager(interaction)) {
+      if (!requestId || !canModerateGuild(interaction)) {
         await interaction.reply({ content: "Manage Messages permission is required to review Exchange reports.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -418,7 +400,7 @@ export class ExchangeCommand implements FeatureCommand {
           guildId: interaction.guildId,
           requestId,
           actorId: interaction.user.id,
-          canModerate: isManager(interaction),
+          canModerate: canModerateGuild(interaction),
           solved: action === "solve",
         });
         const updated = await getExchangeRequest(interaction.guildId, requestId, interaction.user.id, exchangeRoleIds(interaction));
@@ -496,7 +478,7 @@ export class ExchangeCommand implements FeatureCommand {
     }
 
     if (interaction.customId === "exchange:external-report-list") {
-      if (!isManager(interaction)) {
+      if (!canModerateGuild(interaction)) {
         await interaction.reply({ content: "Manage Messages permission is required to inspect external Exchange reports.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -511,7 +493,7 @@ export class ExchangeCommand implements FeatureCommand {
     }
 
     if (interaction.customId === "exchange:report-list") {
-      if (!isManager(interaction)) {
+      if (!canModerateGuild(interaction)) {
         await interaction.reply({ content: "Manage Messages permission is required to inspect Exchange reports.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -639,7 +621,7 @@ export class ExchangeCommand implements FeatureCommand {
     try {
       const externalReviewMatch = /^exchange:external-report-review-submit:(hide|dismiss):([0-9]+)$/.exec(interaction.customId);
       if (externalReviewMatch) {
-        if (!isManager(interaction)) {
+        if (!canModerateGuild(interaction)) {
           await interaction.reply({ content: "Manage Messages permission is required to review external Exchange reports.", flags: MessageFlags.Ephemeral });
           return true;
         }
@@ -691,7 +673,7 @@ export class ExchangeCommand implements FeatureCommand {
 
       const reviewMatch = /^exchange:report-review-submit:(remove|dismiss):([0-9]+)$/.exec(interaction.customId);
       if (reviewMatch) {
-        if (!isManager(interaction)) {
+        if (!canModerateGuild(interaction)) {
           await interaction.reply({ content: "Manage Messages permission is required to review Exchange reports.", flags: MessageFlags.Ephemeral });
           return true;
         }

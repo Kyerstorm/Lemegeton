@@ -1,8 +1,9 @@
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { canModerateGuild } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import {
@@ -16,13 +17,6 @@ import {
   respondRelayInvitation, hideRelayContribution, reviewRelayContribution, setRelayChainStatus,
   setRelayJoinPolicy, submitRelayContribution, voteRelayContribution,
 } from "../../helpers/community/relay.js";
-
-function isRelayModerator(interaction:ButtonInteraction|StringSelectMenuInteraction|ModalSubmitInteraction):boolean{
-  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-    ||interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
-    ||interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
-}
-
 
 export class RelayCommand implements FeatureCommand{
   readonly data=new SlashCommandBuilder().setName("relay")
@@ -98,7 +92,7 @@ export class RelayCommand implements FeatureCommand{
     }
 
     if(action==="view"){
-      await interaction.update(this.chainPayload(details,interaction.user.id,isRelayModerator(interaction)));
+      await interaction.update(this.chainPayload(details,interaction.user.id,canModerateGuild(interaction)));
       return true;
     }
     if(action==="join"){
@@ -170,7 +164,7 @@ export class RelayCommand implements FeatureCommand{
         });
         const latest=await getRelayChain(interaction.guildId,chainId,details.branch?.id,interaction.user.id);
         if(!latest)throw new Error("The Relay branch could not be reloaded.");
-        await interaction.update(this.chainPayload(latest,interaction.user.id,isRelayModerator(interaction)));
+        await interaction.update(this.chainPayload(latest,interaction.user.id,canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"Participation rules could not be changed.",flags:MessageFlags.Ephemeral});
       }
@@ -179,7 +173,7 @@ export class RelayCommand implements FeatureCommand{
     if(action==="moderate"){
       const eligible=details.contributions.filter(row=>row.is_hidden===0
         &&["accepted","pending","revision_requested"].includes(row.status)).slice(-25);
-      if(!isRelayModerator(interaction)||!eligible.length){
+      if(!canModerateGuild(interaction)||!eligible.length){
         await interaction.reply({content:"There are no contributions available for moderation.",flags:MessageFlags.Ephemeral});
         return true;
       }
@@ -205,7 +199,7 @@ export class RelayCommand implements FeatureCommand{
         await setRelayChainStatus({guildId:interaction.guildId,chainId,actorId:interaction.user.id,status});
         const latest=await getRelayChain(interaction.guildId,chainId,details.branch?.id,interaction.user.id);
         if(!latest)throw new Error("The Relay chain could not be reloaded.");
-        await interaction.update(this.chainPayload(latest,interaction.user.id,isRelayModerator(interaction)));
+        await interaction.update(this.chainPayload(latest,interaction.user.id,canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"Could not update the chain.",flags:MessageFlags.Ephemeral});
       }
@@ -232,7 +226,7 @@ export class RelayCommand implements FeatureCommand{
         }
         const latest=await getRelayChain(interaction.guildId,chainId,details.branch?.id,interaction.user.id);
         if(!latest)throw new Error("The Relay branch could not be reloaded.");
-        await interaction.update(this.chainPayload(latest,interaction.user.id,isRelayModerator(interaction)));
+        await interaction.update(this.chainPayload(latest,interaction.user.id,canModerateGuild(interaction)));
       }catch(error){
         await interaction.reply({content:error instanceof Error?error.message:"The contribution could not be reviewed.",flags:MessageFlags.Ephemeral});
       }
@@ -292,7 +286,7 @@ export class RelayCommand implements FeatureCommand{
         await interaction.reply({content:"That chain is no longer available.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.update(this.chainPayload(details,interaction.user.id,isRelayModerator(interaction)));
+      await interaction.update(this.chainPayload(details,interaction.user.id,canModerateGuild(interaction)));
       return true;
     }
     if(parts[1]==="branch-list"){
@@ -302,7 +296,7 @@ export class RelayCommand implements FeatureCommand{
         await interaction.reply({content:"That branch is no longer available.",flags:MessageFlags.Ephemeral});
         return true;
       }
-      await interaction.update(this.chainPayload(details,interaction.user.id,isRelayModerator(interaction)));
+      await interaction.update(this.chainPayload(details,interaction.user.id,canModerateGuild(interaction)));
       return true;
     }
     if(parts[1]==="branch-parent"){
@@ -319,7 +313,7 @@ export class RelayCommand implements FeatureCommand{
     }
     if(parts[1]==="moderate-select"){
       const chainId=parts[2],branchId=parts[3],contributionId=interaction.values[0];
-      if(!isRelayModerator(interaction)){
+      if(!canModerateGuild(interaction)){
         await interaction.reply({content:"Manage Messages or Manage Server permission is required to moderate Relay contributions.",flags:MessageFlags.Ephemeral});
         return true;
       }
@@ -411,7 +405,7 @@ export class RelayCommand implements FeatureCommand{
     try{
       const moderationMatch=/^relay:moderate-submit:([0-9]+):([0-9]+):([0-9]+)$/.exec(interaction.customId);
       if(moderationMatch){
-        if(!isRelayModerator(interaction)){
+        if(!canModerateGuild(interaction)){
           await interaction.reply({content:"Manage Messages or Manage Server permission is required to moderate Relay contributions.",flags:MessageFlags.Ephemeral});
           return true;
         }

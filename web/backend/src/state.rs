@@ -8,6 +8,7 @@ pub use crate::guilds::{authorized_guild, manageable_guilds};
 use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
 use crate::store::DashboardStore;
+use crate::security::is_discord_snowflake;
 use crate::cap::CapConfig;
 use lemegeton_cache_node::{CacheConfig, CacheManager};
 use uuid::Uuid;
@@ -73,7 +74,7 @@ pub fn now_secs() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_o
 pub fn new_token() -> String { format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()) }
 pub fn is_owner(state: &AppState, user_id: &str) -> bool { state.config.owner_ids.contains(user_id) }
 pub async fn is_bot_moderator(state: &AppState, user_id: &str) -> ApiResult<bool> {
-    if !(17..=20).contains(&user_id.len()) || !user_id.bytes().all(|byte| byte.is_ascii_digit()) {
+    if !is_discord_snowflake(user_id) {
         return Ok(false);
     }
     let result = bridge_json(state, Method::GET, &format!("/moderators/{user_id}"), None).await?;

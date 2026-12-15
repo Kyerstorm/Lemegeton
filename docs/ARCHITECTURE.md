@@ -43,6 +43,14 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `web/frontend/` · `web/backend/` | Next.js dashboard and Rust/Axum control plane |
 | `tests/` · `.github/workflows/` | Bot, provider, storage, dashboard, security, and repository checks |
 
+## Command and presentation boundaries
+
+Feature command modules in `src/commands/` own Discord registration and interaction routing, interaction-boundary permission checks, and responses. Their adjacent `*-presenters.ts` modules own embeds, buttons, selects, modals, and response payload construction. Both pass typed context and results to shared domain services rather than implementing provider aggregation or domain rules in Discord handlers.
+
+`helpers/` owns reusable application and domain behavior: provider aggregation, source-to-domain mapping, chronology construction, validation, persistence, and guild-scoped services. Helpers do not import command or presenter modules, and domain helpers do not depend on Discord component builders. Provider transport stays in `helpers/integration/`; capability logic stays in the corresponding `helpers/media/`, `helpers/community/`, or other domain module.
+
+Shared interaction-session ownership, guild scoping, expiry, and bounded cleanup live in `helpers/runtime/interaction-sessions.ts`. Feature services retain their own payload types and feature-specific access rules. Community services share the common required-text and guild-permission policies through `helpers/security/security.ts`, while Council's ranked-choice calculation and Expedition's input normalization remain isolated as pure domain helpers.
+
 ## Multi-guild boundaries
 
 - Server-owned state must be keyed by the invoking `guild_id`; shared media metadata is not shared guild configuration.

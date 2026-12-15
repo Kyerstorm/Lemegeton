@@ -18,6 +18,7 @@ import {
 import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import { homeEmbed } from "../../helpers/runtime/discord.js";
 import {
@@ -336,9 +337,7 @@ export class PlayCommand implements FeatureCommand {
         default: throw new Error("That game action is not available.");
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The game action failed.";
-      const issueHash = await createInteractionIssueLog(interaction, "/play", error);
-      const response = issueHash ? `${message}\n\n${issueHashNotice(issueHash)}` : message;
+      const response = await loggedCommandErrorMessage(interaction, "/play", error, "The game action failed.");
       await interaction.reply({ content: response, flags: MessageFlags.Ephemeral }).catch(async () => {
         await interaction.followUp({ content: response, flags: MessageFlags.Ephemeral });
       });

@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use crate::ui;
+use crate::security::is_discord_snowflake;
 use crate::cap::verify_token;
 use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, token_response_cookie,
     expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
@@ -208,16 +209,12 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: HeaderMap, Q
     response
 }
 
-fn is_dashboard_snowflake(value: &str) -> bool {
-    (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
-}
-
 pub async fn guild_page(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path((user_id, guild_id)): Path<(String, String)>,
 ) -> Response {
-    if !is_dashboard_snowflake(&user_id) || !is_dashboard_snowflake(&guild_id) {
+    if !is_discord_snowflake(&user_id) || !is_discord_snowflake(&guild_id) {
         return ui::not_found_html().await;
     }
     let (_, session) = match session_from_headers(&state, &headers).await {

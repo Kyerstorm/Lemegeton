@@ -69,7 +69,7 @@ export class SteamClient {
     const direct = validateSteamId(input);
     if (direct) return direct;
     if (!this.apiKey) throw new Error("Steam linking is unavailable because STEAM_API_KEY is not configured.");
-    const vanity = input.trim().replace(/^https?:\/\/(www\.)?steamcommunity\.com\/id\ 
+    const vanity = input.trim().replace(/^https?:\/\/(www\.)?steamcommunity\.com\/id\//i, "").replace(/\/$/, "");
     if (!/^[A-Za-z0-9_-]{2,64}$/.test(vanity)) throw new Error("Enter a valid SteamID64 or Steam vanity name.");
     const url = new URL("https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/");
     url.searchParams.set("key", this.apiKey);

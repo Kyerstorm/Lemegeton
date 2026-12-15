@@ -25,6 +25,8 @@ import { homeEmbed } from "../../helpers/runtime/discord.js";
 import { AniListClient } from "../../helpers/integration/anilist.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
+import { canManageGuild } from "../../helpers/commands/permissions.js";
 import {
   FEATURE_NAMES,
   getFeatureSettings,
@@ -762,12 +764,6 @@ async function serverDiagnostics(
   return embed;
 }
 
-function canManage(
-  interaction: ButtonInteraction | ChatInputCommandInteraction | ChannelSelectMenuInteraction | StringSelectMenuInteraction | ModalSubmitInteraction,
-): boolean {
-  return interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false;
-}
-
 async function mediaFollowsPanel(guildId: string): Promise<{
   embeds: EmbedBuilder[];
   components: SettingsRow[];
@@ -901,7 +897,7 @@ export class SettingsCommand implements FeatureCommand {
     }
     if (action === "retention") {
       const settings = await getGuildRetentionSettings(interaction.guildId);
-      if (!canConfigureGuildLeaveAction(settings.invited_by, interaction.user.id, canManage(interaction))) {
+      if (!canConfigureGuildLeaveAction(settings.invited_by, interaction.user.id, canManageGuild(interaction))) {
         await interaction.reply({content:"Only the person who invited Lemegeton or a member with Manage Server permission can choose this setting.",flags:MessageFlags.Ephemeral});
         return;
       }
@@ -913,7 +909,7 @@ export class SettingsCommand implements FeatureCommand {
       return;
     }
     if (action === "automation") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to configure media automation.", flags: MessageFlags.Ephemeral });
         return;
       }
@@ -921,7 +917,7 @@ export class SettingsCommand implements FeatureCommand {
       return;
     }
     if (action === "media-follows") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to manage title follows.", flags: MessageFlags.Ephemeral });
         return;
       }
@@ -929,7 +925,7 @@ export class SettingsCommand implements FeatureCommand {
       return;
     }
     if (action === "media-digest") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to configure media digests.", flags: MessageFlags.Ephemeral });
         return;
       }
@@ -937,7 +933,7 @@ export class SettingsCommand implements FeatureCommand {
       return;
     }
     if (action === "diagnostics") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({content:"Manage Server permission is required to run diagnostics.",flags:MessageFlags.Ephemeral});
         return;
       }
@@ -962,7 +958,7 @@ export class SettingsCommand implements FeatureCommand {
       return;
     }
     if (action === "media-region") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({content:"Manage Server permission is required to change the media region.",flags:MessageFlags.Ephemeral});
         return;
       }
@@ -988,7 +984,7 @@ export class SettingsCommand implements FeatureCommand {
         await interaction.reply({ content: "Choose a feature to change.", flags: MessageFlags.Ephemeral });
         return;
       }
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({
           content: "Manage Server permission is required to change feature availability.",
           flags: MessageFlags.Ephemeral,
@@ -1044,7 +1040,7 @@ export class SettingsCommand implements FeatureCommand {
       return false;
     }
     if (section === "automation") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to configure media automation.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -1059,7 +1055,7 @@ export class SettingsCommand implements FeatureCommand {
       return false;
     }
     if (section === "media-digest") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to configure media digests.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -1089,7 +1085,7 @@ export class SettingsCommand implements FeatureCommand {
     if (section === "retention") {
       if (target !== "delete" && target !== "retain") return false;
       const settings = await getGuildRetentionSettings(interaction.guildId);
-      if (!canConfigureGuildLeaveAction(settings.invited_by, interaction.user.id, canManage(interaction))) {
+      if (!canConfigureGuildLeaveAction(settings.invited_by, interaction.user.id, canManageGuild(interaction))) {
         await interaction.reply({content:"Only the person who invited Lemegeton or a member with Manage Server permission can change this setting.",flags:MessageFlags.Ephemeral});
         return true;
       }
@@ -1098,7 +1094,7 @@ export class SettingsCommand implements FeatureCommand {
       return true;
     }
     if (section !== "toggle" && section !== "notifications" && section !== "media-region" && section !== "media-follows") return false;
-    if (!canManage(interaction)) {
+    if (!canManageGuild(interaction)) {
       await interaction.reply({
         content: "Manage Server permission is required to change server settings.",
         flags: MessageFlags.Ephemeral,
@@ -1203,7 +1199,7 @@ export class SettingsCommand implements FeatureCommand {
   async handleModal(interaction: ModalSubmitInteraction): Promise<boolean> {
     if (interaction.customId !== "settings:media-region" && interaction.customId !== "settings:media-follows:add" && interaction.customId !== "settings:media-subscriptions:add" && interaction.customId !== "settings:automation:add" && interaction.customId !== "settings:media-digest:configure") return false;
     if (!interaction.guildId) return false;
-    if (!canManage(interaction as ModalSubmitInteraction)) {
+    if (!canManageGuild(interaction as ModalSubmitInteraction)) {
       await interaction.reply({ content: "Manage Server permission is required to change server media settings.", flags: MessageFlags.Ephemeral });
       return true;
     }
@@ -1297,9 +1293,8 @@ export class SettingsCommand implements FeatureCommand {
       await interaction.reply({ content: "Default media availability region saved as " + region + ".", flags: MessageFlags.Ephemeral });
       return true;
     } catch (error) {
-      const issueHash = await createInteractionIssueLog(interaction, "/settings", error, { action: interaction.customId });
-      const message = error instanceof Error ? error.message : "The setting could not be saved.";
-      await interaction.reply({ content: issueHash ? message + "\n\n" + issueHashNotice(issueHash) : message, flags: MessageFlags.Ephemeral });
+      const message = await loggedCommandErrorMessage(interaction, "/settings", error, "The setting could not be saved.", { action: interaction.customId });
+      await interaction.reply({ content: message, flags: MessageFlags.Ephemeral });
       return true;
     }
   }
@@ -1312,7 +1307,7 @@ export class SettingsCommand implements FeatureCommand {
       && (interaction.customId === "settings:media-digest:categories"
         || interaction.customId === "settings:media-digest:entity-types"
         || interaction.customId === "settings:media-digest:entities")) {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to configure media digests.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -1341,7 +1336,7 @@ export class SettingsCommand implements FeatureCommand {
       return true;
     }
     if (interaction.isStringSelectMenu() && interaction.customId === "settings:automation:toggle") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to manage media automation.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -1352,7 +1347,7 @@ export class SettingsCommand implements FeatureCommand {
       return true;
     }
     if (interaction.isStringSelectMenu() && interaction.customId === "settings:media-subscriptions:remove") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to manage media follows.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -1366,7 +1361,7 @@ export class SettingsCommand implements FeatureCommand {
       return true;
     }
     if (interaction.isStringSelectMenu() && interaction.customId === "settings:media-follows:remove") {
-      if (!canManage(interaction)) {
+      if (!canManageGuild(interaction)) {
         await interaction.reply({ content: "Manage Server permission is required to manage title follows.", flags: MessageFlags.Ephemeral });
         return true;
       }
@@ -1380,7 +1375,7 @@ export class SettingsCommand implements FeatureCommand {
       return true;
     }
     if (!interaction.isChannelSelectMenu() || interaction.customId !== "settings:notifications:channel") return false;
-    if (!canManage(interaction)) {
+    if (!canManageGuild(interaction)) {
       await interaction.reply({
         content: "Manage Server permission is required to change notification settings.",
         flags: MessageFlags.Ephemeral,

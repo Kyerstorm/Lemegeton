@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText } from "../security/security.js";
+import { cleanText, requireCleanText } from "../security/security.js";
 
 export type CasebookStatus = "draft" | "published" | "paused" | "closed" | "cancelled";
 export type CasebookUnlockMode = "manual" | "all" | "any";
@@ -103,11 +103,7 @@ export interface CasebookPreview {
   events: CasebookEvent[];
 }
 
-function required(value: string, maximum: number, label: string): string {
-  const result = cleanText(value, maximum);
-  if (!result) throw new Error(label + " is required.");
-  return result;
-}
+
 function solutionKey(secret: string): Buffer {
   if (Buffer.byteLength(secret, "utf8") < 32) throw new Error("The Casebook solution secret must be at least 32 bytes.");
   return createHash("sha256").update(secret + "::Lemegeton::Casebook::v1").digest();
@@ -312,9 +308,9 @@ export async function createCasebookCase(input: {
   guildId: string; authorId: string; title: string; premise: string; solution: string;
   solutionSecret: string; fictionalConfirmed: boolean;
 }): Promise<string> {
-  const title = required(input.title, 180, "Case title");
-  const premise = required(input.premise, 2_000, "Case premise");
-  const solution = required(input.solution, 2_000, "Case solution");
+  const title = requireCleanText(input.title, 180, "Case title");
+  const premise = requireCleanText(input.premise, 2_000, "Case premise");
+  const solution = requireCleanText(input.solution, 2_000, "Case solution");
   if (input.fictionalConfirmed !== true) throw new Error("Casebooks only support invented characters and events. Confirm the fictional-only rule to continue.");
   const encrypted = encryptSolution(input.solutionSecret, solution);
   const row = await queryOne<{ id: string }>(
@@ -447,8 +443,8 @@ export async function addCasebookEvidence(input: {
   guildId: string; caseId: string; authorId: string; title: string; description: string;
   redHerring?: boolean; unlockMode?: CasebookUnlockMode; requiredEvidenceIds?: readonly string[];
 }): Promise<string> {
-  const title = required(input.title, 180, "Evidence title");
-  const description = required(input.description, 1_000, "Evidence description");
+  const title = requireCleanText(input.title, 180, "Evidence title");
+  const description = requireCleanText(input.description, 1_000, "Evidence description");
   const unlockMode = input.unlockMode ?? "manual";
   const requiredIds = normalizeIds(input.requiredEvidenceIds);
   if (!["manual", "all", "any"].includes(unlockMode)) throw new Error("Choose manual, all or any evidence unlock conditions.");
@@ -506,8 +502,8 @@ export async function editCasebookEvidence(input: {
   guildId: string; caseId: string; evidenceId: string; authorId: string;
   title: string; description: string; redHerring: boolean;
 }): Promise<void> {
-  const title = required(input.title, 180, "Evidence title");
-  const description = required(input.description, 1_000, "Evidence description");
+  const title = requireCleanText(input.title, 180, "Evidence title");
+  const description = requireCleanText(input.description, 1_000, "Evidence description");
   await transaction(async client => {
     await assertCaseAuthor(client, input.guildId, input.caseId, input.authorId, ["draft", "published", "paused"]);
     await snapshotEvidence(client, {
@@ -561,7 +557,7 @@ export async function rollbackCasebookEvidence(input: {
 export async function createCasebookTeam(input: {
   guildId: string; caseId: string; userId: string; name: string;
 }): Promise<string> {
-  const name = required(input.name, 40, "Team name");
+  const name = requireCleanText(input.name, 40, "Team name");
   return transaction(async client => {
     const caseResult = await client.query(
       "SELECT status,is_hidden FROM casebook_cases WHERE id=$1 AND guild_id=$2 FOR UPDATE",
@@ -631,8 +627,8 @@ export async function joinCasebookTeam(input: {
 export async function addCasebookEntity(input: {
   guildId: string; caseId: string; authorId: string; entityType: CasebookEntityType; name: string; description: string;
 }): Promise<string> {
-  const name = required(input.name, 100, "Entity name");
-  const description = required(input.description, 700, "Entity description");
+  const name = requireCleanText(input.name, 100, "Entity name");
+  const description = requireCleanText(input.description, 700, "Entity description");
   if (!["suspect", "location", "object", "organization"].includes(input.entityType)) throw new Error("Choose a supported fictional entity type.");
   return transaction(async client => {
     await assertCaseAuthor(client, input.guildId, input.caseId, input.authorId, ["draft"]);
@@ -651,8 +647,8 @@ export async function addCasebookRelationship(input: {
   relationshipType: string; description: string; evidenceIds?: readonly string[];
 }): Promise<string> {
   if (input.sourceEntityId === input.targetEntityId) throw new Error("An entity cannot be related to itself.");
-  const relationshipType = required(input.relationshipType, 60, "Relationship type");
-  const description = required(input.description, 500, "Relationship description");
+  const relationshipType = requireCleanText(input.relationshipType, 60, "Relationship type");
+  const description = requireCleanText(input.description, 500, "Relationship description");
   const evidenceIds = normalizeIds(input.evidenceIds);
   return transaction(async client => {
     await assertCaseAuthor(client, input.guildId, input.caseId, input.authorId, ["draft"]);
@@ -675,9 +671,9 @@ export async function addCasebookEvent(input: {
   guildId: string; caseId: string; authorId: string; occurredAt: string; title: string;
   description: string; requiredEvidenceIds?: readonly string[];
 }): Promise<string> {
-  const occurredAt = required(input.occurredAt, 80, "Event time or date");
-  const title = required(input.title, 120, "Event title");
-  const description = required(input.description, 700, "Event description");
+  const occurredAt = requireCleanText(input.occurredAt, 80, "Event time or date");
+  const title = requireCleanText(input.title, 120, "Event title");
+  const description = requireCleanText(input.description, 700, "Event description");
   const evidenceIds = normalizeIds(input.requiredEvidenceIds);
   return transaction(async client => {
     await assertCaseAuthor(client, input.guildId, input.caseId, input.authorId, ["draft"]);
@@ -696,8 +692,8 @@ export async function addCasebookEvent(input: {
 export async function addCasebookHint(input: {
   guildId: string; caseId: string; authorId: string; title: string; content: string;
 }): Promise<string> {
-  const title = required(input.title, 100, "Hint title");
-  const content = required(input.content, 500, "Hint");
+  const title = requireCleanText(input.title, 100, "Hint title");
+  const content = requireCleanText(input.content, 500, "Hint");
   return transaction(async client => {
     await assertCaseAuthor(client, input.guildId, input.caseId, input.authorId, ["draft"]);
     const count = await client.query("SELECT COALESCE(MAX(hint_order),0)+1 AS next_order FROM casebook_hints WHERE case_id=$1 AND guild_id=$2", [input.caseId, input.guildId]);
@@ -741,8 +737,8 @@ export async function addCasebookSolutionPath(input: {
   guildId: string; caseId: string; authorId: string; pathName: string; solution: string;
   solutionSecret: string; evidenceIds?: readonly string[];
 }): Promise<string> {
-  const pathName = required(input.pathName, 100, "Solution path name");
-  const solution = required(input.solution, 1_500, "Solution path");
+  const pathName = requireCleanText(input.pathName, 100, "Solution path name");
+  const solution = requireCleanText(input.solution, 1_500, "Solution path");
   const evidenceIds = normalizeIds(input.evidenceIds);
   const encrypted = encryptSolution(input.solutionSecret, solution);
   return transaction(async client => {
@@ -882,7 +878,7 @@ export async function submitCasebookTheory(input: {
   guildId: string; caseId: string; userId: string; theory: string;
   teamId?: string | null; citedEvidenceIds?: readonly string[];
 }): Promise<string> {
-  const theory = required(input.theory, 1_500, "Theory");
+  const theory = requireCleanText(input.theory, 1_500, "Theory");
   const cited = normalizeIds(input.citedEvidenceIds);
   return transaction(async client => {
     const caseResult = await client.query(
@@ -1006,7 +1002,7 @@ export async function getRevealedCasebookSolution(input: {
 export async function createCasebookReport(input: {
   guildId: string; caseId: string; targetType: CasebookReportTarget; targetId: string; reporterId: string; reason: string;
 }): Promise<string> {
-  const reason = required(input.reason, 700, "Report reason");
+  const reason = requireCleanText(input.reason, 700, "Report reason");
   if (!["case", "evidence", "theory", "entity", "relationship", "event"].includes(input.targetType) || !/^\d{1,20}$/.test(input.targetId)) {
     throw new Error("Choose a valid case item to report.");
   }
@@ -1049,7 +1045,7 @@ export async function reviewCasebookReport(input: {
   guildId: string; caseId: string; reportId: string; reviewerId: string;
   decision: "hide" | "dismiss"; reason: string; canModerate: boolean;
 }): Promise<void> {
-  const reason = required(input.reason, 500, "Review note");
+  const reason = requireCleanText(input.reason, 500, "Review note");
   if (!input.canModerate) throw new Error("Only a server moderator can review casebook reports.");
   const tables: Record<CasebookReportTarget, string> = {
     case: "casebook_cases", evidence: "casebook_evidence", theory: "casebook_theories",

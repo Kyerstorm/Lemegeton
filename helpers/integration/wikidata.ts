@@ -22,6 +22,35 @@ export interface WikidataRelation {
   objectLabel: string | null;
   propertyId: string;
   kind: WikidataRelationKind;
+  sourceUrls?: string[];
+}
+
+export interface WikidataOrganizationDate {
+  value: string;
+  precision: "day" | "month" | "year";
+}
+
+export interface WikidataOrganizationEvent {
+  type: "inception" | "dissolution";
+  date: WikidataOrganizationDate;
+  sourceUrls: string[];
+}
+
+export interface WikidataOfficialName {
+  value: string;
+  language: string;
+  validFrom: WikidataOrganizationDate | null;
+  validUntil: WikidataOrganizationDate | null;
+  sourceUrls: string[];
+}
+
+export interface WikidataOrganizationHistory {
+  entityId: string;
+  label: string | null;
+  aliases: string[];
+  events: WikidataOrganizationEvent[];
+  officialNames: WikidataOfficialName[];
+  relations: WikidataRelation[];
 }
 
 type JsonObject = Record<string, unknown>;
@@ -99,6 +128,23 @@ function propertyIdFromUri(value: unknown): string | null {
   return match?.[1]?.toUpperCase() ?? null;
 }
 
+function safeReferenceUrl(value: unknown): string | null {
+  const raw = cleanString(value, 2_000);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function relationSourceUrls(row: JsonObject): string[] {
+  const url = safeReferenceUrl(object(row.referenceUrl)?.value);
+  return url ? [url] : [];
+}
+
 export function parseWikidataRelations(payload: unknown, kind: WikidataRelationKind): WikidataRelation[] {
   const bindings = object(object(payload)?.results)?.bindings;
   if (!Array.isArray(bindings)) return [];
@@ -112,34 +158,163 @@ export function parseWikidataRelations(payload: unknown, kind: WikidataRelationK
     const objectId = entityIdFromUri(target?.value);
     const propertyId = propertyIdFromUri(property?.value);
     if (!subjectId || !objectId || !propertyId) continue;
-    const relation = {
+    const key = [subjectId, propertyId, objectId].join(":");
+    const referenceUrls = relationSourceUrls(row ?? {});
+    const existing = unique.get(key);
+    if (existing) {
+      const sourceUrls = existing.sourceUrls ?? (existing.sourceUrls = []);
+      sourceUrls.push(...referenceUrls.filter(url => !sourceUrls.includes(url)));
+      continue;
+    }
+    unique.set(key, {
       subjectId,
       objectId,
       subjectLabel: cleanString(object(row?.subjectLabel)?.value, 200),
       objectLabel: cleanString(object(row?.objectLabel)?.value, 200),
       propertyId,
       kind,
-    };
-    unique.set([subjectId, propertyId, objectId].join(":"), relation);
+      sourceUrls: referenceUrls,
+    });
   }
   return [...unique.values()].slice(0, 40);
 }
 
+function wikidataDate(value: unknown): WikidataOrganizationDate | null {
+  const time = object(value);
+  const raw = cleanString(time?.time, 80);
+  const precision = time?.precision;
+  if (!raw || typeof precision !== "number") return null;
+  const match = /^([+-])(\d{4,})-(\d{2})-(\d{2})T/.exec(raw);
+  if (!match) return null;
+  const yearDigits = match[2]!.replace(/^0+(?=\d)/, "");
+  const year = (match[1] === "-" ? "-" : "") + yearDigits;
+  if (precision === 9) return { value: year, precision: "year" };
+  const month = Number(match[3]);
+  if (month < 1 || month > 12) return null;
+  const monthText = String(month).padStart(2, "0");
+  if (precision === 10) return { value: year + "-" + monthText, precision: "month" };
+  if (precision !== 11) return null;
+  const day = Number(match[4]);
+  const absoluteYear = Math.abs(Number(year));
+  const leapYear = absoluteYear % 4 === 0 && (absoluteYear % 100 !== 0 || absoluteYear % 400 === 0);
+  const monthLengths = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (!Number.isInteger(day) || day < 1 || day > monthLengths[month - 1]!) return null;
+  return { value: year + "-" + monthText + "-" + String(day).padStart(2, "0"), precision: "day" };
+}
+
+function claimValue(statement: unknown): unknown {
+  const mainSnak = object(object(statement)?.mainsnak);
+  return object(mainSnak?.datavalue)?.value;
+}
+
+function qualifierDate(statement: unknown, property: "P580" | "P582"): WikidataOrganizationDate | null {
+  const qualifiers = object(object(statement)?.qualifiers);
+  const values = qualifiers?.[property];
+  if (!Array.isArray(values) || !values.length) return null;
+  const snak = object(values[0]);
+  return wikidataDate(object(snak?.datavalue)?.value);
+}
+
+function statementSourceUrls(statement: unknown): string[] {
+  const references = object(statement)?.references;
+  if (!Array.isArray(references)) return [];
+  const urls = new Set<string>();
+  for (const reference of references) {
+    const snaks = object(object(reference)?.snaks);
+    const values = snaks?.P854;
+    if (!Array.isArray(values)) continue;
+    for (const value of values) {
+      const url = safeReferenceUrl(object(object(value)?.datavalue)?.value);
+      if (url) urls.add(url);
+    }
+  }
+  return [...urls].slice(0, 5);
+}
+
+export function parseWikidataOrganizationHistory(
+  payload: unknown,
+  requestedId: string,
+): Omit<WikidataOrganizationHistory, "relations"> {
+  const id = validQid(requestedId);
+  if (!id) throw new TypeError("Wikidata identifiers must use a valid QID such as Q42.");
+  const entities = object(object(payload)?.entities);
+  const entity = object(entities?.[id]);
+  const claims = object(entity?.claims) ?? {};
+  const labels = object(entity?.labels);
+  const aliases = object(entity?.aliases);
+  const englishAliases = aliases?.en;
+  const events: WikidataOrganizationEvent[] = [];
+  for (const [property, type] of [["P571", "inception"], ["P576", "dissolution"]] as const) {
+    const statements = claims[property];
+    if (!Array.isArray(statements)) continue;
+    for (const statement of statements) {
+      const date = wikidataDate(claimValue(statement));
+      if (date) events.push({ type, date, sourceUrls: statementSourceUrls(statement) });
+    }
+  }
+  const officialNames: WikidataOfficialName[] = [];
+  const nameClaims = claims.P1448;
+  if (Array.isArray(nameClaims)) {
+    for (const statement of nameClaims) {
+      const value = object(claimValue(statement));
+      const name = cleanString(value?.text, 200);
+      if (!name) continue;
+      officialNames.push({
+        value: name,
+        language: cleanString(value?.language, 20) ?? "unknown",
+        validFrom: qualifierDate(statement, "P580"),
+        validUntil: qualifierDate(statement, "P582"),
+        sourceUrls: statementSourceUrls(statement),
+      });
+    }
+  }
+  const aliasValues = Array.isArray(englishAliases)
+    ? englishAliases.flatMap(value => {
+      const alias = cleanString(object(value)?.value, 200);
+      return alias ? [alias] : [];
+    }).filter((value, index, list) => list.indexOf(value) === index).slice(0, 12)
+    : [];
+  return {
+    entityId: id,
+    label: cleanString(object(labels?.en)?.value, 200),
+    aliases: aliasValues,
+    events: events.slice(0, 12),
+    officialNames: officialNames.slice(0, 12),
+  };
+}
+
 function relationQuery(id: string, properties: readonly string[]): string {
-  const values = properties.map(property => "wdt:" + property).join(" ");
+  const values = properties.map(property =>
+    "(wdt:" + property + " p:" + property + " ps:" + property + ")",
+  ).join(" ");
   return [
     "PREFIX wd: <http://www.wikidata.org/entity/>",
     "PREFIX wdt: <http://www.wikidata.org/prop/direct/>",
+    "PREFIX p: <http://www.wikidata.org/prop/>",
+    "PREFIX ps: <http://www.wikidata.org/prop/statement/>",
+    "PREFIX prov: <http://www.w3.org/ns/prov#>",
+    "PREFIX pr: <http://www.wikidata.org/prop/reference/>",
     "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
-    "SELECT ?subject ?property ?object ?subjectLabel ?objectLabel WHERE {",
-    "  VALUES ?property { " + values + " }",
-    "  { BIND(wd:" + id + " AS ?subject) ?subject ?property ?object . }",
+    "SELECT ?subject ?property ?object ?subjectLabel ?objectLabel ?referenceUrl WHERE {",
+    "  VALUES (?property ?statementProperty ?valueProperty) { " + values + " }",
+    "  {",
+    "    BIND(wd:" + id + " AS ?subject)",
+    "    ?subject ?property ?object .",
+    "    ?subject ?statementProperty ?statement .",
+    "    ?statement ?valueProperty ?object .",
+    "  }",
     "  UNION",
-    "  { ?subject ?property wd:" + id + " . BIND(wd:" + id + " AS ?object) }",
+    "  {",
+    "    ?subject ?property wd:" + id + " .",
+    "    BIND(wd:" + id + " AS ?object)",
+    "    ?subject ?statementProperty ?statement .",
+    "    ?statement ?valueProperty wd:" + id + " .",
+    "  }",
+    "  OPTIONAL { ?statement prov:wasDerivedFrom ?reference . ?reference pr:P854 ?referenceUrl . }",
     '  OPTIONAL { ?subject rdfs:label ?subjectLabel . FILTER(LANG(?subjectLabel) = "en") }',
     '  OPTIONAL { ?object rdfs:label ?objectLabel . FILTER(LANG(?objectLabel) = "en") }',
     "}",
-    "LIMIT 40",
+    "LIMIT 80",
   ].join("\n");
 }
 
@@ -178,7 +353,29 @@ export class WikidataClient {
   }
 
   async organizationRelations(value: string): Promise<WikidataRelation[]> {
-    return this.fetchRelations(value, "organization", ["P749", "P355"]);
+    return this.fetchRelations(value, "organization", ["P749", "P355", "P127", "P1365", "P1366", "P112"]);
+  }
+
+  async organizationHistory(value: string): Promise<WikidataOrganizationHistory> {
+    const id = validQid(value);
+    if (!id) throw new TypeError("Wikidata identifiers must use a valid QID such as Q42.");
+    const key = "organization-history:" + id;
+    const hit = cached<WikidataOrganizationHistory>(key);
+    if (hit) return hit;
+
+    const url = new URL(ENTITY_API);
+    url.search = new URLSearchParams({
+      action: "wbgetentities",
+      ids: id,
+      props: "claims|labels|aliases",
+      languages: "en",
+      format: "json",
+    }).toString();
+    const [details, relations] = await Promise.all([
+      this.request(url, payload => parseWikidataOrganizationHistory(payload, id)),
+      this.organizationRelations(id),
+    ]);
+    return remember(key, { ...details, relations });
   }
 
   private async fetchRelations(

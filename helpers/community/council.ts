@@ -1,21 +1,21 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { query, queryOne, transaction, type DatabaseConnection } from "../../src/utility/database/libsql/database.js";
+import { cleanText, requireCleanText } from "../security/security.js";
 import { logger } from "../runtime/logger.js";
-import { cleanText } from "../security/security.js";
+import {
+  calculateRankedCouncilTally,
+  type CouncilBallot,
+  type CouncilTallyEntry,
+  type CouncilTallyRound,
+} from "./council-tally.js";
+export type { CouncilBallot, CouncilTallyEntry, CouncilTallyRound } from "./council-tally.js";
+
 
 export type CouncilStatus = "review" | "deliberation" | "frozen" | "voting" | "passed" | "failed" | "cancelled";
 export type CouncilVotingMethod = "single" | "multiple" | "ranked";
-export interface CouncilBallot { option_key: string; option_label: string; position: number; }
-export interface CouncilTallyEntry { option_key: string; option_label: string; votes: number; }
-export interface CouncilTallyRound {
-  round: number;
-  active_votes: number;
-  exhausted_votes: number;
-  counts: CouncilTallyEntry[];
-  eliminated_option_key: string | null;
-  winner_option_key: string | null;
-  tied_option_keys: string[];
-}
+
+
+
 export interface CouncilAmendment {
   id: string;
   author_id: string;
@@ -89,94 +89,6 @@ let councilWorkerRunning = false;
 let councilWorkerTimer: ReturnType<typeof setInterval> | undefined;
 let councilWorkerPromise: Promise<void> | undefined;
 
-function calculateRankedCouncilTally(
-  options: readonly CouncilBallot[],
-  votes: readonly { ballot_value: string }[],
-): { tally: CouncilTallyEntry[]; rounds: CouncilTallyRound[]; winnerOptionKey: string | null } {
-  const rankings = votes.map(({ ballot_value }) => {
-    try {
-      const parsed: unknown = JSON.parse(ballot_value);
-      return Array.isArray(parsed)
-        ? parsed.filter((value): value is string => typeof value === "string")
-        : [];
-    } catch {
-      return [];
-    }
-  });
-  const remaining = new Set(options.map(option => option.option_key));
-  const rounds: CouncilTallyRound[] = [];
-  let winnerOptionKey: string | null = null;
-
-  while (remaining.size > 0) {
-    const counts = new Map([...remaining].map(key => [key, 0]));
-    let activeVotes = 0;
-    for (const ranking of rankings) {
-      const preferred = ranking.find(key => remaining.has(key));
-      if (!preferred) continue;
-      counts.set(preferred, (counts.get(preferred) ?? 0) + 1);
-      activeVotes += 1;
-    }
-
-    const countRows = options.filter(option => remaining.has(option.option_key)).map(option => ({
-      option_key: option.option_key,
-      option_label: option.option_label,
-      votes: counts.get(option.option_key) ?? 0,
-    }));
-    const round: CouncilTallyRound = {
-      round: rounds.length + 1,
-      active_votes: activeVotes,
-      exhausted_votes: votes.length - activeVotes,
-      counts: countRows,
-      eliminated_option_key: null,
-      winner_option_key: null,
-      tied_option_keys: [],
-    };
-
-    if (activeVotes === 0) {
-      rounds.push(round);
-      break;
-    }
-
-    const highest = Math.max(...countRows.map(option => option.votes));
-    const leaders = countRows.filter(option => option.votes === highest);
-    if (leaders.length === 1 && highest * 2 > activeVotes) {
-      winnerOptionKey = leaders[0]!.option_key;
-      round.winner_option_key = winnerOptionKey;
-      rounds.push(round);
-      break;
-    }
-
-    const lowestVotes = Math.min(...countRows.map(option => option.votes));
-    const lowest = countRows.filter(option => option.votes === lowestVotes);
-    if (lowest.length !== 1) {
-      round.tied_option_keys = lowest.map(option => option.option_key);
-      rounds.push(round);
-      break;
-    }
-
-    round.eliminated_option_key = lowest[0]!.option_key;
-    rounds.push(round);
-    remaining.delete(lowest[0]!.option_key);
-  }
-
-  const finalRound = rounds[rounds.length - 1];
-  const finalCounts = new Map(finalRound?.counts.map(option => [option.option_key, option.votes]) ?? []);
-  return {
-    tally: options.map(option => ({
-      option_key: option.option_key,
-      option_label: option.option_label,
-      votes: finalCounts.get(option.option_key) ?? 0,
-    })),
-    rounds,
-    winnerOptionKey,
-  };
-}
-
-function required(value: string, maximum: number, label: string): string {
-  const clean = cleanText(value, maximum);
-  if (!clean) throw new Error(label + " is required.");
-  return clean;
-}
 
 function parseOptions(value: readonly string[]): Array<{ key: string; label: string }> {
   const unique = new Map<string,string>();
@@ -358,8 +270,8 @@ export async function createCouncilProposal(input: {
   evidence?: readonly string[];
   memberRoleIds?: readonly string[];
 }): Promise<string> {
-  const title = required(input.title, 180, "Proposal title");
-  const description = required(input.description, 2_000, "Proposal description");
+  const title = requireCleanText(input.title, 180, "Proposal title");
+  const description = requireCleanText(input.description, 2_000, "Proposal description");
   const options = parseOptions(input.options);
   const evidence = parseEvidenceLinks(input.evidence);
   const method = input.votingMethod ?? "single";
@@ -747,7 +659,7 @@ export async function addCouncilEvidence(input: {
 export async function submitCouncilDiscussion(input: {
   guildId: string; proposalId: string; authorId: string; message: string; memberRoleIds?: readonly string[];
 }): Promise<string> {
-  const text = required(input.message, 1_000, "Discussion note");
+  const text = requireCleanText(input.message, 1_000, "Discussion note");
   if (text.length < 3) throw new Error("Discussion notes must contain at least three characters.");
   return transaction(async client => {
     const proposalResult = await client.query(
@@ -789,7 +701,7 @@ export async function submitCouncilDiscussion(input: {
 export async function submitCouncilAmendment(input: {
   guildId: string; proposalId: string; authorId: string; amendment: string; memberRoleIds?: readonly string[];
 }): Promise<string> {
-  const amendment = required(input.amendment, 1_000, "Amendment");
+  const amendment = requireCleanText(input.amendment, 1_000, "Amendment");
   return transaction(async client => {
     const proposalResult = await client.query(
       "SELECT status FROM council_proposals WHERE id=$1 AND guild_id=$2",
@@ -832,7 +744,7 @@ export async function reviewCouncilAmendment(input: {
   guildId: string; proposalId: string; amendmentId: string; reviewerId: string;
   accept: boolean; note?: string; canModerate?: boolean;
 }): Promise<void> {
-  const reason = required(input.note ?? "", 500, "Review reason");
+  const reason = requireCleanText(input.note ?? "", 500, "Review reason");
   if (reason.length < 8) throw new Error("The review reason must contain at least eight characters.");
   await transaction(async client => {
     const result = await client.query(
@@ -879,8 +791,8 @@ export async function mergeCouncilAmendments(input: {
   guildId: string; proposalId: string; reviewerId: string; amendmentIds: readonly string[];
   mergedText: string; reason: string; canModerate?: boolean;
 }): Promise<string> {
-  const mergedText = required(input.mergedText, 2_000, "Merged proposal text");
-  const reason = required(input.reason, 500, "Merge reason");
+  const mergedText = requireCleanText(input.mergedText, 2_000, "Merged proposal text");
+  const reason = requireCleanText(input.reason, 500, "Merge reason");
   if (reason.length < 8) throw new Error("The merge reason must contain at least eight characters.");
   const ids = [...new Set(input.amendmentIds.map(value => value.trim()).filter(Boolean))];
   if (ids.length < 2 || ids.length > 10) {
@@ -960,7 +872,7 @@ export async function advanceCouncilProposal(input: {
     if (!proposal) throw new Error("That proposal was not found in this server.");
 
     if (input.action === "cancel") {
-      const reason = required(input.reason ?? "", 500, "Cancellation reason");
+      const reason = requireCleanText(input.reason ?? "", 500, "Cancellation reason");
       if (reason.length < 8) throw new Error("The cancellation reason must contain at least eight characters.");
       if (!input.canModerate) throw new Error("Only a server moderator can cancel a Council proposal.");
       if (!["review", "deliberation", "frozen", "voting"].includes(proposal.status)) {
@@ -1248,7 +1160,7 @@ export async function closeCouncilVoting(input: {
 export async function reopenCouncilProposal(input: {
   guildId: string; proposalId: string; actorId: string; canModerate: boolean; reason: string;
 }): Promise<void> {
-  const reason = required(input.reason, 500, "Reopening reason");
+  const reason = requireCleanText(input.reason, 500, "Reopening reason");
   if (reason.length < 8) throw new Error("The reopening reason must contain at least eight characters.");
   if (!input.canModerate) throw new Error("Only a server moderator can reopen a Council proposal.");
   const previous = await getCouncilProposal(input.guildId, input.proposalId);

@@ -1,6 +1,7 @@
 use axum::{extract::{Path, Query, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, response::{IntoResponse, Response}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use crate::security::is_discord_snowflake;
 use std::{collections::HashMap, time::Instant};
 use crate::state::{authorized_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
 
@@ -188,7 +189,7 @@ pub async fn server_settings(
     Path(guild_id): Path<String>,
 ) -> ApiResult<Json<Value>> {
     let (_, session) = session_from_headers(&state, &headers).await?;
-    if !(17..=20).contains(&guild_id.len()) || !guild_id.bytes().all(|byte| byte.is_ascii_digit()) {
+    if !is_discord_snowflake(&guild_id) {
         return Err(ApiError::bad_request("Invalid guild identifier."));
     }
     let path = format!("/guilds/{guild_id}/settings?actor_id={}", urlencoding::encode(&session.user.id));
@@ -202,7 +203,7 @@ pub async fn save_server_settings(
     Json(mut body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
-    if !(17..=20).contains(&guild_id.len()) || !guild_id.bytes().all(|byte| byte.is_ascii_digit()) {
+    if !is_discord_snowflake(&guild_id) {
         return Err(ApiError::bad_request("Invalid guild identifier."));
     }
     let object = body.as_object_mut().ok_or_else(|| ApiError::bad_request("Server settings must be a JSON object."))?;

@@ -1,9 +1,10 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
-  PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
+  SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { canModerateGuild } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
@@ -28,10 +29,6 @@ function casebookModal(
   })));
 }
 
-function canModerate(interaction: { memberPermissions: { has(permission: bigint): boolean } | null }): boolean {
-  return Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
-    || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild));
-}
 function modalValue(interaction: ModalSubmitInteraction, id: string): string {
   return interaction.fields.getTextInputValue(id).trim();
 }
@@ -109,7 +106,7 @@ export class CasebookCommand implements FeatureCommand {
     if (action === "browse") {
       await interaction.deferUpdate();
       await interaction.editReply(await this.browsePayload(
-        interaction.guildId, interaction.user.id, canModerate(interaction),
+        interaction.guildId, interaction.user.id, canModerateGuild(interaction),
       ));
       return true;
     }
@@ -137,7 +134,7 @@ export class CasebookCommand implements FeatureCommand {
       return true;
     }
     if (!caseId) return false;
-    const moderator = canModerate(interaction);
+    const moderator = canModerateGuild(interaction);
     const item = await getCasebookCase(interaction.guildId, caseId, interaction.user.id, moderator);
     if (!item) {
       await interaction.reply({ content: "That case was not found in this server.", flags: MessageFlags.Ephemeral });
@@ -229,7 +226,7 @@ export class CasebookCommand implements FeatureCommand {
     const parts = interaction.customId.split(":");
     const action = parts[1];
     const caseId = parts[2];
-    const moderator = canModerate(interaction);
+    const moderator = canModerateGuild(interaction);
     if (action === "list") {
       const id = interaction.values[0];
       const item = id ? await getCasebookCase(interaction.guildId, id, interaction.user.id, moderator) : null;
@@ -378,7 +375,7 @@ export class CasebookCommand implements FeatureCommand {
     const parts = interaction.customId.split(":");
     const action = parts[1];
     const caseId = parts[2];
-    const moderator = canModerate(interaction);
+    const moderator = canModerateGuild(interaction);
     try {
       if (action === "create-submit") {
         if (!this.solutionSecret) {

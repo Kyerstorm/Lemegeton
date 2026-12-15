@@ -12,6 +12,10 @@ use crate::{rate_limit::{check_request, RateLimitError}, state::{bridge_json, ne
 
 const MAX_HTML_BODY_BYTES: usize = 5 * 1024 * 1024;
 
+pub(crate) fn is_discord_snowflake(value: &str) -> bool {
+    (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 fn html_tag_end(html: &str, start: usize) -> Option<usize> {
     let mut quote = None;
     for (index, byte) in html.as_bytes().iter().enumerate().skip(start) {
@@ -279,6 +283,17 @@ mod tests {
             legacy_session_db_path: None,
             trusted_proxy_ips: HashSet::new(),
         })
+    }
+
+    #[test]
+    fn discord_snowflakes_require_17_to_20_ascii_digits() {
+        assert!(is_discord_snowflake("12345678901234567"));
+        assert!(is_discord_snowflake("12345678901234567890"));
+        assert!(!is_discord_snowflake(""));
+        assert!(!is_discord_snowflake("1234567890123456"));
+        assert!(!is_discord_snowflake("123456789012345678901"));
+        assert!(!is_discord_snowflake("1234567890123456x"));
+        assert!(!is_discord_snowflake("１２３４５６７８９０１２３４５６７"));
     }
 
     #[test]
