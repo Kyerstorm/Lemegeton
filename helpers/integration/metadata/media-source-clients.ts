@@ -1,12 +1,12 @@
-import type { BotConfig } from "../runtime/config.js";
+import type { BotConfig } from "../../runtime/config.js";
 import {
   fetchJson,
   fetchXml,
-} from "./web-scraper.js";
-import { MEDIA_SOURCES, getMediaSource } from "../media/media-source-registry.js";
+} from "../web-scraper.js";
+import { MEDIA_SOURCES, getMediaSource } from "../../media/media-source-registry.js";
 import { MediaWikiClient, MEDIA_WIKI_SOURCE_IDS } from "./mediawiki.js";
-import { getMusicRuntime } from "./music.js";
-import { GoogleBooksClient } from "./google-books.js";
+import { getMusicRuntime } from "../music/music.js";
+import { GoogleBooksClient } from "../books/google-books.js";
 
 export type MediaSourceSearchCategory = "anime" | "manga" | "screen" | "book" | "music" | "community";
 

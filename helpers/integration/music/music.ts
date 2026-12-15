@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { emoji } from "../emoji.js";
+import { emoji } from "../../emoji.js";
 import {
   ChannelType,
   EmbedBuilder,
@@ -7,11 +7,11 @@ import {
   TextChannel,
   type Client,
 } from "discord.js";
-import { query, transaction } from "../../src/utility/database/libsql/database.js";
-import type { BotConfig } from "../runtime/config.js";
-import { fetchProviderResponse } from "./provider-http.js";
-import { logger } from "../runtime/logger.js";
-import { isFeatureEnabled } from "../runtime/settings.js";
+import { query, transaction } from "../../../src/utility/database/libsql/database.js";
+import type { BotConfig } from "../../runtime/config.js";
+import { fetchProviderResponse } from "../provider-http.js";
+import { logger } from "../../runtime/logger.js";
+import { isFeatureEnabled } from "../../runtime/settings.js";
 
 export type MusicProvider = "spotify" | "youtube" | "soundcloud";
 

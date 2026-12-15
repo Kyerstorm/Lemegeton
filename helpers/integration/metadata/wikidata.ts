@@ -1,4 +1,4 @@
-import { fetchProviderResponse, providerCacheOptions } from "./provider-http.js";
+import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
 
 const ENTITY_API = "https://www.wikidata.org/w/api.php";
 const QUERY_API = "https://query-next.wikidata.org/sparql";

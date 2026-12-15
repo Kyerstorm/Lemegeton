@@ -1,5 +1,5 @@
-import type { BotConfig } from "../runtime/config.js";
-import { fetchProviderResponse, providerCacheOptions } from "./provider-http.js";
+import type { BotConfig } from "../../runtime/config.js";
+import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
 
 const MUSICBRAINZ_API = "https://musicbrainz.org/ws/2";
 const LASTFM_API = "https://ws.audioscrobbler.com/2.0/";

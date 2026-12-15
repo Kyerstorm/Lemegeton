@@ -1,8 +1,8 @@
 import { load } from "cheerio";
-import type { BotConfig } from "../runtime/config.js";
-import { scoreTitleSearchMatch } from "../media/title-matching.js";
+import type { BotConfig } from "../../runtime/config.js";
+import { scoreTitleSearchMatch } from "../../media/title-matching.js";
 import { getMusicRuntime } from "./music.js";
-import { fetchJson, fetchPublicPage } from "./web-scraper.js";
+import { fetchJson, fetchPublicPage } from "../web-scraper.js";
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;

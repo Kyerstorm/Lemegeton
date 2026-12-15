@@ -1,4 +1,4 @@
-import { fetchJson } from "./web-scraper.js";
+import { fetchJson } from "../web-scraper.js";
 
 export interface MediaWikiPage {
   pageId: number;
