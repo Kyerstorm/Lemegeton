@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { AlbumLinkResult } from "../integration/album-links.js";
-import type { AlbumReviewsResult } from "../integration/album-reviews.js";
+import type { AlbumLinkResult } from "../integration/music/album-links.js";
+import type { AlbumReviewsResult } from "../integration/music/album-reviews.js";
 
 export interface AlbumLookupSession {
   id: string;

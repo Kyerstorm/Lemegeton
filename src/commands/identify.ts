@@ -11,7 +11,7 @@ import { canModerateGuild } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
-import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
+import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/metadata/media-source-clients.js";
 import {
   addIdentifyCandidate, addIdentifyEvidence, closeIdentifyCase, createIdentifyCase,
   findSimilarIdentifyCases, getIdentifyCase, getIdentifyCaseReport, listIdentifyCaseReports,

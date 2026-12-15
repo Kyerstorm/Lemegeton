@@ -4,7 +4,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "../../helpers/runtime/backup-encryption.js";
+import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "../../helpers/storage/backup/backup-encryption.js";
 import { generatePqcKemKeyPair } from "../../helpers/security/pqc.js";
 
 test("PQC backup encryption authenticates streamed data with ML-KEM-wrapped data keys", async () => {

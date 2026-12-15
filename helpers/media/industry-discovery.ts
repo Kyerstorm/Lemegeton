@@ -1,15 +1,15 @@
-import { AniListClient } from "../integration/anilist.js";
-import { IgdbClient } from "../integration/igdb.js";
-import { TmdbClient } from "../integration/tmdb.js";
-import { MusicDiscovery } from "../integration/music-discovery.js";
-import { WikidataClient } from "../integration/wikidata.js";
-import { MediaSourceClients } from "../integration/media-source-clients.js";
-import type { AniListPublicEntity } from "../integration/anilist.js";
-import type { IgdbCompany } from "../integration/igdb.js";
-import type { TmdbOrganization } from "../integration/tmdb.js";
-import type { MusicLabelResult } from "../integration/music-discovery.js";
-import type { WikidataEntity } from "../integration/wikidata.js";
-import type { MediaSourceSearchRecord } from "../integration/media-source-clients.js";
+import { AniListClient } from "../integration/anime/anilist.js";
+import { IgdbClient } from "../integration/gaming/igdb.js";
+import { TmdbClient } from "../integration/metadata/tmdb.js";
+import { MusicDiscovery } from "../integration/music/music-discovery.js";
+import { WikidataClient } from "../integration/metadata/wikidata.js";
+import { MediaSourceClients } from "../integration/metadata/media-source-clients.js";
+import type { AniListPublicEntity } from "../integration/anime/anilist.js";
+import type { IgdbCompany } from "../integration/gaming/igdb.js";
+import type { TmdbOrganization } from "../integration/metadata/tmdb.js";
+import type { MusicLabelResult } from "../integration/music/music-discovery.js";
+import type { WikidataEntity } from "../integration/metadata/wikidata.js";
+import type { MediaSourceSearchRecord } from "../integration/metadata/media-source-clients.js";
 
 export type IndustryCategory = "anime-studio" | "game-company" | "screen-company" | "tv-network" | "music-label" | "publisher" | "knowledge";
 

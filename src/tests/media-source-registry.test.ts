@@ -11,7 +11,7 @@ import {
   getMediaSourceIntegrationCoverage,
   getMediaSourceIntegrationMode,
   MEDIA_SOURCE_INTEGRATION_MODES,
-} from "../../helpers/integration/media-source-clients.js";
+} from "../../helpers/integration/metadata/media-source-clients.js";
 
 test("source registry covers every requested source exactly once", () => {
   const ids = MEDIA_SOURCES.map(source => source.id);
@@ -56,7 +56,7 @@ test("source lookup and search are normalized and deterministic", () => {
 
 test("every inventory source has one explicit integration route", async () => {
   const { getMediaSourceIntegrationCoverage, getMediaSourceIntegrationMode } =
-    await import("../../helpers/integration/media-source-clients.js");
+    await import("../../helpers/integration/metadata/media-source-clients.js");
   const coverage = getMediaSourceIntegrationCoverage();
   assert.equal(coverage.length, MEDIA_SOURCES.length);
   assert.deepEqual(

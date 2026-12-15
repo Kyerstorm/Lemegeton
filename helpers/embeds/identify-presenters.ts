@@ -5,7 +5,7 @@ import {
   EmbedBuilder,
   StringSelectMenuBuilder,
 } from "discord.js";
-import type { MediaSourceSearchRecord } from "../integration/media-source-clients.js";
+import type { MediaSourceSearchRecord } from "../integration/metadata/media-source-clients.js";
 import type {
   getIdentifyCase,
   getIdentifyCaseReport,

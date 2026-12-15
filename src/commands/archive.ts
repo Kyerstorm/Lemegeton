@@ -27,8 +27,8 @@ import {
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { findAlbumLinks } from "../../helpers/integration/album-links.js";
-import { findAlbumReviews } from "../../helpers/integration/album-reviews.js";
+import { findAlbumLinks } from "../../helpers/integration/music/album-links.js";
+import { findAlbumReviews } from "../../helpers/integration/music/album-reviews.js";
 import { emoji } from "../../helpers/emoji.js";
 import { albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
 import {

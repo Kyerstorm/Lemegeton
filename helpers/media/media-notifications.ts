@@ -13,9 +13,9 @@ import {
 } from "discord.js";
 import { emoji } from "../emoji.js";
 import { logger } from "../runtime/logger.js";
-import { AniListClient, type AniListEntityKind, type AniListMedia, type AniListMediaType, type AniListPublicEntity, type AniListRecentlyFinishedMedia } from "../integration/anilist.js";
-import { TmdbClient } from "../integration/tmdb.js";
-import { IgdbClient } from "../integration/igdb.js";
+import { AniListClient, type AniListEntityKind, type AniListMedia, type AniListMediaType, type AniListPublicEntity, type AniListRecentlyFinishedMedia } from "../integration/anime/anilist.js";
+import { TmdbClient } from "../integration/metadata/tmdb.js";
+import { IgdbClient } from "../integration/gaming/igdb.js";
 import { upcomingProviderReleases } from "../community/community-sessions.js";
 import { getGuildMediaRegion } from "./media-region.js";
 import type { BotConfig } from "../runtime/config.js";

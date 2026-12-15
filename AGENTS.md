@@ -18,10 +18,12 @@ Confirm each path and its contents before editing; the architecture may evolve.
 - `src/utility/database/libsql/`: shared libSQL schema, queries, SQL translation and Rust storage binding. `src/utility/database/rocksdb/` contains the private RocksDB wrapper and C++ addon; the root `database.ts` compatibility file is removed.
 - `helpers/runtime/`: typed configuration, lifecycle, logging, diagnostics, issue references and retention policy.
 - `helpers/dashboard/`: private dashboard bridge, guild permissions and dashboard configuration services.
-- `helpers/integration/`: provider clients and provider-specific request/response handling (AniList, Steam, IGDB, Google Books, TMDB, Atlas, the shared web scraper, and the Botasaurus and Firecrawl bridges).
+- `helpers/profiles/`: linked profile services and AniList leaderboard calculations.
+- `helpers/storage/`: cross-feature outbox, database search and object-storage services; `helpers/storage/backup/` owns backup encryption, backup operations and scheduling.
+- `helpers/integration/`: provider clients grouped under `anime/`, `manga/`, `books/`, `gaming/`, `metadata/`, `music/`, and `webnovels/`; shared HTTP, web scraping, and Botasaurus/Firecrawl bridges remain at the integration root.
 - `workers/`: the isolated optional Botasaurus Python browser worker and the single-source Rust package that embeds Firecrawl Local.
 - `helpers/`: shared domain services, security, embeds, archive/community/custom-role/media helpers.
-- `helpers/embeds/`: reusable Discord presentation modules; `helpers/commands/metadata.ts` owns command identifiers and deployment scope metadata; `helpers/storage/` owns cross-feature backup, outbox, search and object-storage services.
+- `helpers/embeds/`: reusable Discord presentation modules; `helpers/commands/metadata.ts` owns command identifiers and deployment scope metadata.
 - `src/commands/`: Discord interaction handlers for feature commands; presentation-only modules are imported from `helpers/embeds/`. The seven dashboard-configurable feature commands (`discover`, `archive`, `community`, `play`, `profile`, `custom-role`, and `music`) plus the protected server-setup command `settings`.
 - `src/standalone/`: standalone top-level commands such as `help`, `privacy`, `feedback`, utility commands, and restricted operations commands. Do not fold the documented standalone exceptions into feature commands.
 - `src/utility/`: database/native storage packages and their build tooling.

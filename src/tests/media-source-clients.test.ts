@@ -7,7 +7,7 @@ import {
   parseMalResults,
   parseRedditSearch,
   parseShikimoriResults,
-} from "../../helpers/integration/media-source-clients.js";
+} from "../../helpers/integration/metadata/media-source-clients.js";
 import { getMediaSourceResearchLinks } from "../../helpers/media/media-source-adapters.js";
 
 test("MyAnimeList parsing keeps only general-audience and teen ratings", () => {

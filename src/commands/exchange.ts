@@ -10,7 +10,7 @@ import { canManageGuild, canModerateGuild, memberRoleIds as exchangeRoleIds } fr
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
+import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/metadata/media-source-clients.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
   deleteExchangeRequest, EXCHANGE_MEDIA_CATEGORIES, findSimilarExchangeRequests,

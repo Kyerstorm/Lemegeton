@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AniListClient } from "../../helpers/integration/anilist.js";
-import { GoogleBooksClient } from "../../helpers/integration/google-books.js";
-import { IgdbClient } from "../../helpers/integration/igdb.js";
-import { SteamClient } from "../../helpers/integration/steam.js";
-import { TmdbClient } from "../../helpers/integration/tmdb.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
+import { GoogleBooksClient } from "../../helpers/integration/books/google-books.js";
+import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
+import { SteamClient } from "../../helpers/integration/gaming/steam.js";
+import { TmdbClient } from "../../helpers/integration/metadata/tmdb.js";
 
 const liveEnabled = process.env.LEMEGETON_LIVE_PROVIDER_TESTS === "1";
 const steamKey = process.env.STEAM_API_KEY?.trim() ?? "";

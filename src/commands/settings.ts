@@ -23,7 +23,7 @@ import {
 import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { homeEmbed } from "../../helpers/embeds/discord.js";
-import { AniListClient } from "../../helpers/integration/anilist.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
@@ -57,7 +57,7 @@ import {
   setGuildLeaveAction,
 } from "../../helpers/runtime/guild-retention.js";
 import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
-import { createDatabaseBackup, listDatabaseBackups, rehearseDatabaseBackup, verifyDatabaseBackup } from "../../helpers/storage/database-backups.js";
+import { createDatabaseBackup, listDatabaseBackups, rehearseDatabaseBackup, verifyDatabaseBackup } from "../../helpers/storage/backup/database-backups.js";
 import { listMediaAutomationRules, saveMediaAutomationRule, toggleMediaAutomationRule } from "../../helpers/community/community-automation.js";
 import {
   disableReleaseSchedule,

@@ -23,9 +23,9 @@ import { buildTextInputModal, type TextInputModalField } from "../../helpers/com
 import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { homeEmbed } from "../../helpers/embeds/discord.js";
-import { AniListClient } from "../../helpers/integration/anilist.js";
-import { TmdbClient } from "../../helpers/integration/tmdb.js";
-import { IgdbClient } from "../../helpers/integration/igdb.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
+import { TmdbClient } from "../../helpers/integration/metadata/tmdb.js";
+import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
 import {
   addRankingCandidate,
   closeDiscussion,

@@ -17,12 +17,12 @@ import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { canManageGuild } from "../../helpers/commands/permissions.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
-import { AniListClient } from "../../helpers/integration/anilist.js";
-import { IgdbClient } from "../../helpers/integration/igdb.js";
-import { TmdbClient } from "../../helpers/integration/tmdb.js";
-import { MusicDiscovery } from "../../helpers/integration/music-discovery.js";
-import { WikidataClient } from "../../helpers/integration/wikidata.js";
-import { MediaSourceClients } from "../../helpers/integration/media-source-clients.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
+import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
+import { TmdbClient } from "../../helpers/integration/metadata/tmdb.js";
+import { MusicDiscovery } from "../../helpers/integration/music/music-discovery.js";
+import { WikidataClient } from "../../helpers/integration/metadata/wikidata.js";
+import { MediaSourceClients } from "../../helpers/integration/metadata/media-source-clients.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { industryProviderIdentity, nameOf, searchIndustryOrganizations, sourceOf, wikidataRelationRole, type IndustryCategory, type IndustryRecord } from "../../helpers/media/industry-discovery.js";
 import {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IgdbClient } from "../../helpers/integration/igdb.js";
+import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
 
 function jsonResponse(value: unknown): Response {
   return new Response(JSON.stringify(value), {

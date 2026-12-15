@@ -4,7 +4,7 @@ import {
   normalizeAlbumPlatformUrl,
   parseAotyAlbumPage,
   findAlbumLinks,
-} from "../../helpers/integration/album-links.js";
+} from "../../helpers/integration/music/album-links.js";
 
 test("album-link validation only accepts provider-specific album destinations", () => {
   assert.deepEqual(normalizeAlbumPlatformUrl("https://open.spotify.com/album/7yMWsbfHNltTLoasYCbXBw"), {

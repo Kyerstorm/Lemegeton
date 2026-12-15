@@ -1,8 +1,8 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 import { emoji, providerEmoji } from "../emoji.js";
 import { EMBED_COLOURS } from "./core.js";
-import { albumReviewPage, type AlbumReviewsResult } from "../integration/album-reviews.js";
-import type { AlbumPlatformLink } from "../integration/album-links.js";
+import { albumReviewPage, type AlbumReviewsResult } from "../integration/music/album-reviews.js";
+import type { AlbumPlatformLink } from "../integration/music/album-links.js";
 
 function display(value: string, maximum = 220): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
