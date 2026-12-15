@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -28,13 +29,13 @@ import { query } from "../utility/database/libsql/database.js";
 import { logger } from "../../helpers/runtime/logger.js";
 import { emoji, providerEmoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { setProviderFooter } from "../../helpers/runtime/discord.js";
+import { setProviderFooter } from "../../helpers/embeds/discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import { MusicDiscovery, type MusicReleaseType } from "../../helpers/integration/music-discovery.js";
 import { findAlbumLinks } from "../../helpers/integration/album-links.js";
 import { findAlbumReviews } from "../../helpers/integration/album-reviews.js";
-import { albumLinkRows, albumRatingsPayload } from "../../helpers/media/album-presenter.js";
+import { albumLinkRows, albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
 import {
   createAlbumLookupSession,
   getAlbumLookupSession,
@@ -44,7 +45,7 @@ import {
   classifyArchiveUpload,
   downloadArchiveUpload,
   stripArchiveImageMetadata,
-} from "../../helpers/media/media-storage.js";
+} from "../../helpers/storage/media-storage.js";
 import {
   addMusicTracker,
   cleanMusicText,
@@ -217,7 +218,7 @@ function removeConfirmation(tracker: MusicTracker): MusicPayload {
 
 export class MusicCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("music")
+    .setName(COMMAND_METADATA.music.name)
     .setDescription("Explore artists, releases, ratings and live music, and track new releases.");
 
   private readonly config: BotConfig;

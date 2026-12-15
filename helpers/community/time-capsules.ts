@@ -9,7 +9,7 @@ import {
   queueTimeCapsuleAttachmentCleanup,
   readTimeCapsuleAttachment,
   type StoredTimeCapsuleAttachment,
-} from "../media/media-storage.js";
+} from "../storage/media-storage.js";
 
 export type CapsuleAudience = "owner" | "contributors" | "guild";
 export type CapsuleStatus = "collecting" | "sealed" | "revealing" | "revealed" | "cancelled" | "failed";

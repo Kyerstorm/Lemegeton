@@ -1,9 +1,8 @@
+import { MODERATOR_COMMAND_IDS } from "../helpers/commands/metadata.js";
 import {ApplicationIntegrationType,InteractionContextType,REST,Routes} from "discord.js";
 import {loadConfig} from "../helpers/runtime/config.js";
 import {configureLogger,logger} from "../helpers/runtime/logger.js";
 import {createCommandRegistry} from "./registry.js";
-
-const MODERATOR_COMMANDS=new Set(["log","moderators","planned","adminlogin","convertlinks","github"]);
 
 async function deploy():Promise<void>{
  const config=loadConfig();
@@ -11,7 +10,7 @@ async function deploy():Promise<void>{
  const commands=createCommandRegistry(config);
  const rest=new REST({version:"10"}).setToken(config.discordToken);
  const globalCommands=commands
-  .filter(command=>!MODERATOR_COMMANDS.has(command.data.name))
+  .filter(command=>!MODERATOR_COMMAND_IDS.has(command.data.name))
   .map(command=>({
    ...command.data.toJSON(),
    contexts:[InteractionContextType.Guild],
@@ -20,7 +19,7 @@ async function deploy():Promise<void>{
  await rest.put(Routes.applicationCommands(config.applicationId),{body:globalCommands});
 
  const moderatorCommands=commands
-  .filter(command=>MODERATOR_COMMANDS.has(command.data.name))
+  .filter(command=>MODERATOR_COMMAND_IDS.has(command.data.name))
   .map(command=>command.data.toJSON());
  if(config.botModeratorGuildId){
   await rest.put(Routes.applicationGuildCommands(config.applicationId,config.botModeratorGuildId),{body:moderatorCommands});

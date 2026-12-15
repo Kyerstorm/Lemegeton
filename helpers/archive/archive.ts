@@ -12,7 +12,7 @@ import {
   archiveUploadAllowed,
   getArchiveUploadMaxBytes,
   storeArchiveUpload,
-} from "../media/media-storage.js";
+} from "../storage/media-storage.js";
 import { cleanText, isValidHttpsUrl, normalizeTags } from "../security/security.js";
 import { isFeatureEnabled } from "../runtime/settings.js";
 import { isGlobalArchiveModerator } from "./archive-access.js";

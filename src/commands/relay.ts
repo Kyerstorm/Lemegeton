@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction
@@ -19,7 +20,7 @@ import {
 } from "../../helpers/community/relay.js";
 
 export class RelayCommand implements FeatureCommand{
-  readonly data=new SlashCommandBuilder().setName("relay")
+  readonly data=new SlashCommandBuilder().setName(COMMAND_METADATA.relay.name)
     .setDescription("Create branching, turn-based collaborative works with review and Archive publication.");
 
   async execute(interaction:ChatInputCommandInteraction):Promise<void>{

@@ -17,6 +17,6 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["bot.ts", "src/**/*.ts", "helpers/**/*.ts", "tests/**/*.ts"],
+  "include": ["bot.ts", "src/**/*.ts", "helpers/**/*.ts"],
   "exclude": ["dist", "node_modules", "bot"]
 }

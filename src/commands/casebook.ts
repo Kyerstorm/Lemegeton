@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
   SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
@@ -63,7 +64,7 @@ function spoilerChunks(value: string, maximum = 1_800): string[] {
 }
 
 export class CasebookCommand implements FeatureCommand {
-  readonly data = new SlashCommandBuilder().setName("casebook")
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.casebook.name)
     .setDescription("Create, investigate and solve fictional community mysteries.");
   private readonly solutionSecret: string | null;
 

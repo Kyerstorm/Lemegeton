@@ -8,16 +8,16 @@ import type { FeatureCommand } from "../commands/command.js";
 import type { BotConfig } from "../runtime/config.js";
 import { FEATURE_NAMES, getFeatureSettings, isFeatureName, setFeatureEnabled, type FeatureName } from "../runtime/settings.js";
 import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import { databaseOutboxStats } from "../runtime/database-outbox.js";
+import { databaseOutboxStats } from "../storage/database-outbox.js";
 import { cacheInvalidateNamespace, cacheStats } from "../../src/utility/database/Redis/cache.js";
-import type { DashboardOutboxEvent } from "../runtime/database-outbox.js";
-import { searchDatabaseContent } from "../runtime/database-search.js";
+import type { DashboardOutboxEvent } from "../storage/database-outbox.js";
+import { searchDatabaseContent } from "../storage/database-search.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 
 
 import { logger } from "../runtime/logger.js";
 import { createIssueLog } from "../runtime/issue-logs.js";
-import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "../runtime/command-access.js";
+import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "../commands/command-access.js";
 import { isBotModerator } from "../commands/moderation.js";
 import { dashboardConsentStatus, saveCurrentConsent } from "../security/terms-consent.js";
 import {
@@ -30,7 +30,7 @@ import {
   normalizeAtlasProviderReference,
   safeAtlasUrl,
   type RelationshipSource,
-} from "../integration/atlas.js";
+} from "../media/atlas.js";
 import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "../media/atlas-renderer.js";
 import { DashboardBridgeError, isDashboardActorId } from "./permissions.js";
 import { getDashboardServerSettings, saveDashboardServerSettings, invitedDashboardGuildIds } from "./server-settings.js";

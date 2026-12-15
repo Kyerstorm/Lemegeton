@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { safeAtlasImageUrl, type AtlasGraphPath, type AtlasGraphResult, type AtlasRelation, type MediaCategory } from "../integration/atlas.js";
+import { safeAtlasImageUrl, type AtlasGraphPath, type AtlasGraphResult, type AtlasRelation, type MediaCategory } from "./atlas.js";
 
 const WIDTH = 1450;
 const HEIGHT = 950;

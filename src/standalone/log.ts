@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   AttachmentBuilder, EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction,
 } from "discord.js";
@@ -17,7 +18,7 @@ function display(value: unknown, limit = 950): string {
 }
 export class LogCommand implements FeatureCommand {
   constructor(private readonly moderatorGuildId: string | null, private readonly administratorId: string | null = null) {}
-  readonly data = new SlashCommandBuilder().setName("log")
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.log.name)
     .setDescription("Inspect a diagnostic issue reference (bot moderators only)")
     .addStringOption(option => option.setName("issue_hash")
       .setDescription("Paste the 40-character hexadecimal issue reference")

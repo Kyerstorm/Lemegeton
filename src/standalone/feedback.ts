@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, EmbedBuilder, MessageFlags, ModalBuilder, SlashCommandBuilder,
   TextInputBuilder, TextInputStyle, type ChatInputCommandInteraction, type ModalSubmitInteraction,
@@ -29,7 +30,7 @@ function feedbackModal(): ModalBuilder {
 export class FeedbackCommand implements FeatureCommand {
   constructor(private readonly feedbackChannelId: string | null = null) {}
 
-  readonly data = new SlashCommandBuilder().setName("feedback").setDescription("Submit an idea or report a problem");
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.feedback.name).setDescription("Submit an idea or report a problem");
   async execute(interaction: ChatInputCommandInteraction): Promise<void> { await interaction.showModal(feedbackModal()); }
   async handleModal(interaction: ModalSubmitInteraction): Promise<boolean> {
     if (interaction.customId !== "feedback:submit") return false;

@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -21,7 +22,7 @@ import {
 } from "discord.js";
 import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { homeEmbed } from "../../helpers/runtime/discord.js";
+import { homeEmbed } from "../../helpers/embeds/discord.js";
 import { AniListClient } from "../../helpers/integration/anilist.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
@@ -56,7 +57,7 @@ import {
   setGuildLeaveAction,
 } from "../../helpers/runtime/guild-retention.js";
 import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
-import { createDatabaseBackup, listDatabaseBackups, rehearseDatabaseBackup, verifyDatabaseBackup } from "../../helpers/runtime/database-backups.js";
+import { createDatabaseBackup, listDatabaseBackups, rehearseDatabaseBackup, verifyDatabaseBackup } from "../../helpers/storage/database-backups.js";
 import { listMediaAutomationRules, saveMediaAutomationRule, toggleMediaAutomationRule } from "../../helpers/community/community-automation.js";
 import {
   disableReleaseSchedule,
@@ -841,7 +842,7 @@ export class SettingsCommand implements FeatureCommand {
   }
 
   readonly data = new SlashCommandBuilder()
-    .setName("settings")
+    .setName(COMMAND_METADATA.settings.name)
     .setDescription("Configure this server's features, data retention, notifications and diagnostics")
     .addStringOption((option) =>
       option.setName("action")

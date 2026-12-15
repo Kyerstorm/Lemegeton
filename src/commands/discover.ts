@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { secureRandBelow } from "../../helpers/security/crypto-random.js";
 import {
   ActionRowBuilder,
@@ -21,7 +22,7 @@ import {
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { detailsButtons, safeDescription, toEmbed, type SearchRecord } from "./discover-presenters.js";
+import { detailsButtons, safeDescription, toEmbed, type SearchRecord } from "../../helpers/embeds/discover-presenters.js";
 import { AniListClient, type AniListAiring, type AniListAiringFilters, type AniListMedia, type AniListMediaType, type AniListSearchFilters, type AniListCreator } from "../../helpers/integration/anilist.js";
 import { SteamClient } from "../../helpers/integration/steam.js";
 import { GoogleBooksClient } from "../../helpers/integration/google-books.js";
@@ -32,7 +33,7 @@ import { KitsuClient } from "../../helpers/integration/kitsu.js";
 import { RoyalRoadClient } from "../../helpers/integration/royal-road.js";
 import { WebNovelDiscoveryClient, type WebNovelMedia } from "../../helpers/integration/webnovel-discovery.js";
 import { IgdbClient } from "../../helpers/integration/igdb.js";
-import { homeEmbed, navigationButtons } from "../../helpers/runtime/discord.js";
+import { homeEmbed, navigationButtons } from "../../helpers/embeds/discord.js";
 import { TmdbClient, type TmdbTvSeason } from "../../helpers/integration/tmdb.js";
 import { getGuildMediaRegion } from "../../helpers/media/media-region.js";
 import { rankTitleSearchResults } from "../../helpers/media/title-matching.js";
@@ -52,7 +53,7 @@ import {
   type AtlasGraphResult,
   recordAtlasRelationship,
   recordProviderRelationships,
-} from "../../helpers/integration/atlas.js";
+} from "../../helpers/media/atlas.js";
 import { aniListReleaseOrder, tmdbCollectionReleaseOrder } from "../../helpers/media/franchise-order.js";
 import {
   createMediaLinkSuggestion,
@@ -289,7 +290,7 @@ export class DiscoverCommand implements FeatureCommand {
     timeout:NodeJS.Timeout;
   }>();
   readonly data = new SlashCommandBuilder()
-    .setName("discover")
+    .setName(COMMAND_METADATA.discover.name)
     .setDescription("Explore media across supported metadata providers")
     .addStringOption((option) => option.setName("query").setDescription("Search for a title").setMinLength(2).setMaxLength(100))
     .addStringOption((option) => option.setName("grid_titles").setDescription("Nine titles or exact AniList/IGDB URLs, one per line").setMaxLength(2_000))

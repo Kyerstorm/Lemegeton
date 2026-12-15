@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
@@ -9,7 +10,7 @@ import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { canModerateGuild } from "../../helpers/commands/permissions.js";
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/runtime/interaction-sessions.js";
+import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
 import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
 import {
   addIdentifyCandidate, addIdentifyEvidence, closeIdentifyCase, createIdentifyCase,
@@ -26,7 +27,7 @@ import {
   identifyReportDetailPayload,
   identifyReportQueuePayload,
   identifySolvedSearchPayload,
-} from "./identify-presenters.js";
+} from "../../helpers/embeds/identify-presenters.js";
 
 
 interface IdentifySearchSession {
@@ -39,7 +40,7 @@ interface IdentifySearchSession {
 
 export class IdentifyCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("identify")
+    .setName(COMMAND_METADATA.identify.name)
     .setDescription("Open and solve community media identification cases.");
 
   private readonly mediaSources: MediaSourceClients;

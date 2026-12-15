@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -35,8 +36,8 @@ import {
   unlinkSteamAccount,
   updateProfilePreferences,
 } from "../../helpers/runtime/profile.js";
-import { homeEmbed } from "../../helpers/runtime/discord.js";
-import { type AniListLeaderboardEntry, type AniListLeaderboardMode } from "../../helpers/runtime/anilist-leaderboard.js";
+import { homeEmbed } from "../../helpers/embeds/discord.js";
+import { type AniListLeaderboardEntry, type AniListLeaderboardMode } from "../../helpers/media/anilist-leaderboard.js";
 import { queryOne } from "../utility/database/libsql/database.js";
 import { isDiscordSnowflake, safeDisplay } from "../../helpers/security/security.js";
 
@@ -243,7 +244,7 @@ function privacyButtons(prefs: Awaited<ReturnType<typeof getProfilePreferences>>
 
 export class ProfileCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("profile")
+    .setName(COMMAND_METADATA.profile.name)
     .setDescription("Manage provider connections, profile visibility and shared interests")
     .addStringOption((option) => option.setName("action").setDescription("Profile action").addChoices(
       { name: "View a profile", value: "view" },

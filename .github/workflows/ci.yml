@@ -157,7 +157,7 @@ jobs:
         if: always()
         run: |
           set -Eeuo pipefail
-          mapfile -d '' test_files < <(find dist/tests -maxdepth 1 -type f -name '*.test.js' -print0 | sort -z)
+          mapfile -d '' test_files < <(find dist/src/tests -maxdepth 1 -type f -name '*.test.js' -print0 | sort -z)
           if (("${#test_files[@]}" == 0)); then
             echo "No compiled bot test files were emitted." >&2
             exit 1
@@ -769,9 +769,9 @@ jobs:
           set -Eeuo pipefail
           rm -rf .scraper-test-dist
           trap 'rm -rf .scraper-test-dist' EXIT
-          npx tsc --ignoreConfig --target ES2022 --module NodeNext --moduleResolution NodeNext --lib ES2022,DOM --strict --noUncheckedIndexedAccess --noImplicitOverride --skipLibCheck --esModuleInterop --verbatimModuleSyntax --rootDir . --outDir .scraper-test-dist tests/web-scraper.test.ts
-          test -s .scraper-test-dist/tests/web-scraper.test.js
-          node --test .scraper-test-dist/tests/web-scraper.test.js
+          npx tsc --ignoreConfig --target ES2022 --module NodeNext --moduleResolution NodeNext --lib ES2022,DOM --strict --noUncheckedIndexedAccess --noImplicitOverride --skipLibCheck --esModuleInterop --verbatimModuleSyntax --rootDir . --outDir .scraper-test-dist src/tests/web-scraper.test.ts
+          test -s .scraper-test-dist/src/tests/web-scraper.test.js
+          node --test .scraper-test-dist/src/tests/web-scraper.test.js
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
@@ -801,7 +801,7 @@ jobs:
           node-version: "22"
       - name: Run synthetic adversarial reverse-engineering fixtures
         continue-on-error: true
-        run: node --test tests/ai-reverse-engineering-guard.test.mjs
+        run: node --test src/tests/ai-reverse-engineering-guard.test.mjs
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
@@ -1507,7 +1507,7 @@ jobs:
         run: npm run build
       - name: Query live providers
         continue-on-error: true
-        run: node --test dist/tests/providers-live.integration.test.js
+        run: node --test dist/src/tests/providers-live.integration.test.js
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result

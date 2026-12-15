@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -29,7 +30,7 @@ import type { BotConfig } from "../../helpers/runtime/config.js";
 import { findAlbumLinks } from "../../helpers/integration/album-links.js";
 import { findAlbumReviews } from "../../helpers/integration/album-reviews.js";
 import { emoji } from "../../helpers/emoji.js";
-import { albumRatingsPayload } from "../../helpers/media/album-presenter.js";
+import { albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
 import {
   createAlbumLookupSession,
   getAlbumLookupSession,
@@ -37,7 +38,7 @@ import {
 } from "../../helpers/media/album-sessions.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
-import { homeEmbed } from "../../helpers/runtime/discord.js";
+import { homeEmbed } from "../../helpers/embeds/discord.js";
 import {
   ARCHIVE_CATEGORIES,
   searchArchiveTags,
@@ -104,7 +105,7 @@ import {
   classifyArchiveUpload,
   stripArchiveImageMetadata,
   getArchiveUploadMaxBytes,
-} from "../../helpers/media/media-storage.js";
+} from "../../helpers/storage/media-storage.js";
 import { cleanText, isGuildManager, safeDisplay } from "../../helpers/security/security.js";
 import { logger } from "../../helpers/runtime/logger.js";
 import { createArchiveSpotlight, listArchiveSpotlights, cancelArchiveSpotlight, createArchiveCollectionSpotlight, listArchiveCollectionSpotlights, cancelArchiveCollectionSpotlight, listArchiveCategoryIndex } from "../../helpers/archive/archive-curation.js";
@@ -125,7 +126,7 @@ import {
   reportModal,
   soundtrackSearchModal,
   submitModal,
-} from "./archive-presenters.js";
+} from "../../helpers/embeds/archive-presenters.js";
 
 const ACTIONS = [
   { name: "Browse approved entries", value: "browse" },
@@ -171,7 +172,7 @@ export class ArchiveCommand implements FeatureCommand {
   constructor(private readonly config: BotConfig) {}
 
   readonly data = new SlashCommandBuilder()
-    .setName("archive")
+    .setName(COMMAND_METADATA.archive.name)
     .setDescription("Browse, contribute to and curate the Community Archive")
     .addStringOption((option) => option.setName("action").setDescription("Archive action").addChoices(...ACTIONS))
     .addStringOption((option) => option.setName("category").setDescription("Contribution category").addChoices(

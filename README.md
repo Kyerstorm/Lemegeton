@@ -132,7 +132,7 @@ Command availability is enforced by the bot for the current guild. Hiding a comm
 
 A Discord interaction enters the single **discord.js** client in **bot.ts**. The command registry in **src/registry.ts** dispatches it to a command module in **src/commands/** or **src/standalone/**. Command modules keep Discord-specific interaction handling close to the platform; reusable domain operations live in **helpers/**.
 
-The helpers layer connects discovery, archives, community systems, Custom Roles, provider adapters, runtime operations and security controls. Provider-specific request and response logic stays in **helpers/integration/**, while shared media operations and provenance handling stay in **helpers/media/**. Scheduled work is started and stopped with the bot runtime.
+The helpers layer connects discovery, archives, community systems, Custom Roles, provider adapters, runtime operations, Discord presentation and persistence. Provider transport stays in **helpers/integration/**; media and community domain logic stays in **helpers/media/** and **helpers/community/**; reusable Discord presentation belongs in **helpers/embeds/**; command identifiers and deployment scopes live in **helpers/commands/metadata.ts**; backups, the outbox, search and cross-feature object storage live in **helpers/storage/**.
 
 The web dashboard is a separate control plane, not a second bot. Its Next.js frontend is statically exported, and the Rust/Axum service handles OAuth, sessions, CSRF checks, guild authorization and approved API requests. Where a dashboard action needs the bot, Rust uses the bot's private bridge. Both processes use the same authoritative libSQL store.
 
@@ -148,14 +148,17 @@ The map below is a responsibility guide to the current v3 tree. It shows the imp
 |:--|:--|
 | **`bot.ts`** | Single Discord client, gateway lifecycle, scheduled workers and private dashboard bridge startup. |
 | **`src/commands/`** | Consolidated feature commands and protected server setup. |
-| **`src/standalone/`** | Help, privacy, feedback, logging and restricted operator commands. |
-| **`src/utility/`** | Utility commands and database-specific native storage packages. |
+| **`src/standalone/`** | Help, privacy, feedback, logging, utility commands and restricted operator commands. |
+| **`src/utility/`** | Database and native storage packages plus their build tooling; top-level utility command handlers live in `src/standalone/`. |
 | **`src/integrations/`** | Message-driven integrations that are not slash-command modules. |
-| **`helpers/`** | Shared media, archive, community, Custom Roles, provider, runtime, dashboard and security services. |
+| **`helpers/commands/`** | Command contracts, access policies, permissions, interaction state, loading and static command metadata. |
+| **`helpers/embeds/`** | Reusable Discord embeds, presenters, modals, buttons, selects and presentation colours. |
+| **`helpers/storage/`** | Backups, encryption, outbox delivery, persisted search and shared media/object storage. |
+| **`helpers/`** | Archive, community, Custom Roles, provider, media, runtime, dashboard and security services. |
 | **`workers/`** | Isolated Botasaurus browser worker and the one-source Rust Firecrawl Local package; neither is a second bot runtime. |
 | **`web/frontend/`** | Next.js App Router, React interface, local assets, design system and browser tests. |
 | **`web/backend/`** | Rust/Axum dashboard service, sessions, API and authorization boundary. |
-| **`tests/`** · **`web/frontend/tests/`** | Bot, provider, storage, UI, component and browser-level test suites. |
+| **`src/tests/`** · **`web/frontend/tests/`** | Bot, provider, storage, UI, component and browser-level test suites. |
 | **`docs/`** · **`assets/`** | Architecture, feature and policy documentation; diagrams and brand artwork. |
 | **`.github/`**, **`deploy/`**, **`scripts/`** | CI/security automation, deployment definitions and build/acceptance tooling. |
 

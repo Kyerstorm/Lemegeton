@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,EmbedBuilder,FileUploadBuilder,LabelBuilder,MessageFlags,type ModalBuilder,
   PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type Guild,type ModalSubmitInteraction,
@@ -13,7 +14,7 @@ import {
   downloadTimeCapsuleUpload,
   storeTimeCapsuleAttachment,
   TIME_CAPSULE_ATTACHMENT_MAX_BYTES,
-} from "../../helpers/media/media-storage.js";
+} from "../../helpers/storage/media-storage.js";
 import {
   cancelTimeCapsule,contributeToTimeCapsule,createTimeCapsule,getTimeCapsule,
   listTimeCapsules,markFailedTimeCapsuleDelivered,moveTimeCapsuleDestination,
@@ -72,7 +73,7 @@ function formatDate(value:string):string{
 }
 
 export class CapsuleCommand implements FeatureCommand{
-  readonly data=new SlashCommandBuilder().setName("capsule")
+  readonly data=new SlashCommandBuilder().setName(COMMAND_METADATA.capsule.name)
     .setDescription("Collect a shared message and reveal it to its chosen audience at a scheduled time.");
 
   async execute(interaction:ChatInputCommandInteraction):Promise<void>{

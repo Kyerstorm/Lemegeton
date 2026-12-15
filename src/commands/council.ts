@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ThreadAutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, FileUploadBuilder, LabelBuilder,
   MessageFlags, type ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder,
@@ -214,7 +215,7 @@ async function refreshCouncilAnnouncement(
 
 export class CouncilCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("council")
+    .setName(COMMAND_METADATA.council.name)
     .setDescription("Create guild proposals, deliberate on amendments and hold accountable votes.");
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {

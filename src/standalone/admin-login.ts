@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction,
@@ -25,7 +26,7 @@ export class AdminLoginCommand implements FeatureCommand {
     this.client = new AniListClient(config.anilistApiUrl, config.anilistTimeoutMs);
   }
 
-  readonly data = new SlashCommandBuilder().setName("adminlogin")
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.adminLogin.name)
     .setDescription("Connect or replace a member's AniList account (bot moderators only)")
     .addUserOption(option => option.setName("member").setDescription("Member whose account to connect").setRequired(true))
     .addStringOption(option => option.setName("anilist_username").setDescription("Exact AniList username").setMinLength(1).setMaxLength(30).setRequired(true));

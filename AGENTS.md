@@ -16,17 +16,18 @@ Confirm each path and its contents before editing; the architecture may evolve.
 
 - `bot.ts`: Discord.js client setup, runtime lifecycle, event routing, background workers, and shutdown.
 - `src/utility/database/libsql/`: shared libSQL schema, queries, SQL translation and Rust storage binding. `src/utility/database/rocksdb/` contains the private RocksDB wrapper and C++ addon; the root `database.ts` compatibility file is removed.
-- `helpers/runtime/`: typed configuration, Discord runtime helpers, logging, diagnostics, issue references and retention policy.
+- `helpers/runtime/`: typed configuration, lifecycle, logging, diagnostics, issue references and retention policy.
 - `helpers/dashboard/`: private dashboard bridge, guild permissions and dashboard configuration services.
 - `helpers/integration/`: provider clients and provider-specific request/response handling (AniList, Steam, IGDB, Google Books, TMDB, Atlas, the shared web scraper, and the Botasaurus and Firecrawl bridges).
 - `workers/`: the isolated optional Botasaurus Python browser worker and the single-source Rust package that embeds Firecrawl Local.
 - `helpers/`: shared domain services, security, embeds, archive/community/custom-role/media helpers.
-- `src/commands/`: the seven dashboard-configurable feature commands (`discover`, `archive`, `community`, `play`, `profile`, `custom-role`, and `music`) plus the protected server-setup command `settings`.
-- `src/standalone/`: standalone top-level commands such as `help`, `privacy`, `feedback`, and restricted operations commands. Do not fold the documented standalone exceptions into feature commands.
-- `src/utility/`: utility command handlers.
+- `helpers/embeds/`: reusable Discord presentation modules; `helpers/commands/metadata.ts` owns command identifiers and deployment scope metadata; `helpers/storage/` owns cross-feature backup, outbox, search and object-storage services.
+- `src/commands/`: Discord interaction handlers for feature commands; presentation-only modules are imported from `helpers/embeds/`. The seven dashboard-configurable feature commands (`discover`, `archive`, `community`, `play`, `profile`, `custom-role`, and `music`) plus the protected server-setup command `settings`.
+- `src/standalone/`: standalone top-level commands such as `help`, `privacy`, `feedback`, utility commands, and restricted operations commands. Do not fold the documented standalone exceptions into feature commands.
+- `src/utility/`: database/native storage packages and their build tooling.
 - `src/integrations/`: non-command runtime integrations such as message-based embeds; these are not slash-command modules.
 - `src/registry.ts` and `src/deploy-commands.ts`: command inventory and registration.
-- `tests/`: TypeScript/Node tests, including isolated local libSQL and RocksDB integration tests.
+- `src/tests/`: TypeScript/Node tests, including isolated local libSQL and RocksDB integration tests.
 - `web/frontend/`: Next.js App Router frontend and React/TypeScript UI.
 - `web/backend/`: Rust/Axum dashboard service and authorization boundary.
 - `web/picker.html`, `web/picker.js`, `web/picker.css`, `web/theme.css`: browser assets served by the TypeScript Custom Roles picker. The JavaScript file is a browser asset, not a Python/runtime entry point.
@@ -149,7 +150,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 Discover the actual tests and workflows before changing verification infrastructure. Current v3 checks include:
 
 - `npm run typecheck`
-- `npm test` (builds TypeScript and runs `dist/tests/*.test.js`)
+- `npm test` (builds TypeScript and runs `dist/src/tests/*.test.js`)
 - `npm run build`
 - `npm run typecheck --prefix web/frontend`
 - `npm run build --prefix web/frontend`
@@ -183,7 +184,7 @@ When current code, docs, and source-branch behavior disagree, trace the implemen
 - Read `docs/DESIGN.md` before creating or materially changing any user-facing interface, component, embed, dashboard page, responsive layout, icon treatment, motion or visual asset.
 - `docs/DESIGN.md` is the normative source of truth for visual design: principles, color roles, typography, spacing, geometry, responsive behaviour, component presentation, motion and accessibility requirements.
 - The executable web implementation lives under `web/frontend/src/Components/DesignSystem/` (`Tokens.ts`, `Typography.ts`, `Motion.ts`, `fonts.css`, `GlobalStyles.tsx`, `responsive.tsx`, and `ThemeProvider.tsx`). These files implement the specification; they do not independently redefine it.
-- Discord is a separate platform expression: use `helpers/runtime/color-palette.ts`, `helpers/embeds/core.ts`, and `helpers/emoji.ts` for the established embed palette, builders and emoji registry. Do not apply browser-only styling rules mechanically to Discord-native components.
+- Discord is a separate platform expression: use `helpers/embeds/color-palette.ts`, `helpers/embeds/core.ts`, and `helpers/emoji.ts` for the established embed palette, builders and emoji registry. Do not apply browser-only styling rules mechanically to Discord-native components.
 - `docs/UX_GUIDELINES.md` remains authoritative for interaction contracts and product behaviour. Resolve overlap by using `docs/DESIGN.md` for visual rules and UX_GUIDELINES for interaction semantics.
 - Do not invent a universal grid or token value that is absent from the implementation. Document component-specific geometry as component-specific.
 - When design code and `docs/DESIGN.md` disagree, update both in the same change and keep `docs/README.md`, `web/README.md`, and `assets/design-system-map.svg` / `assets/design-principles-map.svg` synchronized.

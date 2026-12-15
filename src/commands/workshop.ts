@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
   type StringSelectMenuInteraction
@@ -37,7 +38,7 @@ function canContribute(item:WorkshopDetails,userId:string):boolean{
 }
 
 export class WorkshopCommand implements FeatureCommand{
-  readonly data=new SlashCommandBuilder().setName("workshop")
+  readonly data=new SlashCommandBuilder().setName(COMMAND_METADATA.workshop.name)
     .setDescription("Build collaborative projects through invited roles, reviewed sections and milestones.");
 
   async execute(interaction:ChatInputCommandInteraction):Promise<void>{

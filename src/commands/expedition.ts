@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
   SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
@@ -67,7 +68,7 @@ function modalAnswer(interaction: ModalSubmitInteraction, id: string): string {
 }
 
 export class ExpeditionCommand implements FeatureCommand {
-  readonly data = new SlashCommandBuilder().setName("expedition")
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.expedition.name)
     .setDescription("Create, manage and play persistent community expeditions.");
   private readonly answerSecret: string | null;
 

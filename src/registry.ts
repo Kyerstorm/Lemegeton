@@ -22,11 +22,11 @@ import { HelpCommand } from "./standalone/help.js";
 import { PrivacyCommand } from "./standalone/privacy.js";
 import { FeedbackCommand } from "./standalone/feedback.js";
 import { LogCommand } from "./standalone/log.js";
-import { PlannedCommand } from "./utility/planned.js";
+import { PlannedCommand } from "./standalone/planned.js";
 import { BotModeratorsCommand } from "./standalone/moderators.js";
-import { TimestampCommand } from "./utility/timestamp.js";
-import { InviteCommand } from "./utility/invite.js";
-import { ConvertLinksCommand } from "./utility/convertlinks.js";
+import { TimestampCommand } from "./standalone/timestamp.js";
+import { InviteCommand } from "./standalone/invite.js";
+import { ConvertLinksCommand } from "./standalone/convertlinks.js";
 import { AdminLoginCommand } from "./standalone/admin-login.js";
 import { GitHubCommand } from "./standalone/github.js";
 

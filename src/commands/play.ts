@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -20,7 +21,7 @@ import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
-import { homeEmbed } from "../../helpers/runtime/discord.js";
+import { homeEmbed } from "../../helpers/embeds/discord.js";
 import {
   addQuizQuestion,
   advanceGame,
@@ -47,10 +48,10 @@ import {
   type GameLeaderboardEntry,
   type EditableQuizQuestion,
   type QuizPackSummary,
-} from "../../helpers/runtime/games.js";
+} from "../../helpers/community/games.js";
 import { query } from "../utility/database/libsql/database.js";
 import { isGuildManager, isValidHttpsUrl, safeDisplay } from "../../helpers/security/security.js";
-import type { QuizPackMode } from "../../helpers/runtime/games.js";
+import type { QuizPackMode } from "../../helpers/community/games.js";
 
 function playHome(): { embeds: EmbedBuilder[]; components: ActionRowBuilder<ButtonBuilder>[] } {
   return {
@@ -213,7 +214,7 @@ function leaderboardLine(row: GameLeaderboardEntry, index: number): string {
 
 export class PlayCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("play")
+    .setName(COMMAND_METADATA.play.name)
     .setDescription("Create source-backed media games and play with your server")
     .addStringOption((option) => option.setName("action").setDescription("Game action").addChoices(
       { name: "Create question pack", value: "create-pack" },

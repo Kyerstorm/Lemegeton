@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder,
@@ -65,7 +66,7 @@ function parseExchangeCandidateNotes(value: string): { matchedPreferences?: stri
 
 export class ExchangeCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("exchange")
+    .setName(COMMAND_METADATA.exchange.name)
     .setDescription("Request and share human-powered media recommendations in this server.");
 
   private readonly mediaSources: MediaSourceClients;

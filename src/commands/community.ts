@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -21,7 +22,7 @@ import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
 import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { homeEmbed } from "../../helpers/runtime/discord.js";
+import { homeEmbed } from "../../helpers/embeds/discord.js";
 import { AniListClient } from "../../helpers/integration/anilist.js";
 import { TmdbClient } from "../../helpers/integration/tmdb.js";
 import { IgdbClient } from "../../helpers/integration/igdb.js";
@@ -167,7 +168,7 @@ function communityHome(): { embeds: EmbedBuilder[]; components: ActionRowBuilder
 
 export class CommunityCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("community")
+    .setName(COMMAND_METADATA.community.name)
     .setDescription("Run your server's Daily Drop, rankings, sessions and discussions")
     .addStringOption((option) => option.setName("action").setDescription("Community action").addChoices(
       { name: "Daily Drop setup", value: "daily-configure" },

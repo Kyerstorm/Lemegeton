@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -15,7 +16,7 @@ import {
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { canManageGuild } from "../../helpers/commands/permissions.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/runtime/interaction-sessions.js";
+import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
 import { AniListClient } from "../../helpers/integration/anilist.js";
 import { IgdbClient } from "../../helpers/integration/igdb.js";
 import { TmdbClient } from "../../helpers/integration/tmdb.js";
@@ -49,7 +50,7 @@ import {
   industryReviewQueuePayload,
   industryResultsPayload,
   searchModal,
-} from "./industry-presenters.js";
+} from "../../helpers/embeds/industry-presenters.js";
 
 interface IndustrySession {
   ownerId: string;
@@ -67,7 +68,7 @@ function safeField(value: string | null | undefined, fallback = "Not supplied"):
 
 export class IndustryCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("industry")
+    .setName(COMMAND_METADATA.industry.name)
     .setDescription("Explore studios, developers, publishers, networks, production companies and music labels.");
 
   private readonly anilist: AniListClient;

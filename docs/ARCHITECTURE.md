@@ -29,27 +29,30 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `src/utility/database/build-native.mjs` | Builds the libSQL and cache Rust N-API modules and the RocksDB C++ addon |
 | `src/registry.ts` | Command registration |
 | `src/commands/` | 17 guild-configurable feature commands plus protected `/settings` setup |
-| `src/standalone/` | Help, privacy, feedback, and restricted operator commands |
-| `src/utility/` | Link conversion, invite, timestamps, and planned-feature utility |
+| `src/utility/` | Native database/cache packages and their build tooling |
+| `src/standalone/` | Help, privacy, feedback, operator commands, invite, link conversion, planned features, and timestamps |
 | `src/integrations/` | Message-driven AniList and social embeds |
 | `helpers/archive/` | Collections, access, curation, visibility, and moderation |
 | `helpers/community/` | Daily activities, rankings, sessions, releases, and delivery |
 | `helpers/custom-roles/` | Role lifecycle, validation, icons, picker, and storage |
 | `helpers/integration/` | Provider clients, HTTP policy, and web discovery |
-| `helpers/media/` | Search, relationships, provenance, comparisons, Atlas, and storage |
-| `helpers/runtime/` | Configuration, guild retention, backups, and diagnostics |
+| `helpers/media/` | Media search, relationships, provenance, comparisons, Atlas, industry, and chronology |
+| `helpers/commands/` | Command contracts, access policy, permissions, loading/session helpers, and command metadata |
+| `helpers/embeds/` | Reusable Discord embeds, presenters, modal/button/select payloads, and presentation colours |
+| `helpers/storage/` | Backups, encryption, outbox delivery, persisted search, and cross-feature object storage |
+| `helpers/runtime/` | Configuration, lifecycle, guild retention, logging, and diagnostics |
 | `helpers/dashboard/` | Private dashboard bridge, guild permissions, Archive settings and server setup |
 | `helpers/security/` | SHA-512 utilities, PQC TypeScript bridge, consent, and security controls |
 | `web/frontend/` · `web/backend/` | Next.js dashboard and Rust/Axum control plane |
-| `tests/` · `.github/workflows/` | Bot, provider, storage, dashboard, security, and repository checks |
+| `src/tests/` · `.github/workflows/` | Bot, provider, storage, dashboard, security, and repository checks |
 
 ## Command and presentation boundaries
 
-Feature command modules in `src/commands/` own Discord registration and interaction routing, interaction-boundary permission checks, and responses. Their adjacent `*-presenters.ts` modules own embeds, buttons, selects, modals, and response payload construction. Both pass typed context and results to shared domain services rather than implementing provider aggregation or domain rules in Discord handlers.
+Feature command modules in `src/commands/` own Discord registration, interaction routing, interaction-boundary permission checks, and response lifecycle. Reusable presentation modules in `helpers/embeds/` own embeds, buttons, selects, modals, and response payload construction; command handlers compose them with typed domain services rather than implementing provider aggregation or domain rules in Discord handlers.
 
-`helpers/` owns reusable application and domain behavior: provider aggregation, source-to-domain mapping, chronology construction, validation, persistence, and guild-scoped services. Helpers do not import command or presenter modules, and domain helpers do not depend on Discord component builders. Provider transport stays in `helpers/integration/`; capability logic stays in the corresponding `helpers/media/`, `helpers/community/`, or other domain module.
+`helpers/` owns reusable application and domain behavior. `helpers/embeds/` is the Discord presentation boundary; domain services do not import command handlers or embed presenters and do not depend on Discord component builders. Command identifiers and deployment scopes are pure data in `helpers/commands/metadata.ts`. Provider transport stays in `helpers/integration/`; capability logic stays in the corresponding `helpers/media/`, `helpers/community/`, or other domain module.
 
-Shared interaction-session ownership, guild scoping, expiry, and bounded cleanup live in `helpers/runtime/interaction-sessions.ts`. Feature services retain their own payload types and feature-specific access rules. Community services share the common required-text and guild-permission policies through `helpers/security/security.ts`, while Council's ranked-choice calculation and Expedition's input normalization remain isolated as pure domain helpers.
+Shared interaction-session ownership, guild scoping, expiry, and bounded cleanup live in `helpers/commands/interaction-sessions.ts`. Feature services retain their own payload types and feature-specific access rules. Community services share the common required-text and guild-permission policies through `helpers/security/security.ts`, while Council's ranked-choice calculation and Expedition's input normalization remain isolated as pure domain helpers.
 
 ## Multi-guild boundaries
 

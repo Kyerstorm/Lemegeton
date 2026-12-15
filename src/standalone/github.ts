@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
@@ -16,7 +17,7 @@ export class GitHubCommand implements FeatureCommand {
   constructor(private readonly config: BotConfig) {}
 
   readonly data = new SlashCommandBuilder()
-    .setName("github")
+    .setName(COMMAND_METADATA.github.name)
     .setDescription("Inspect GitHub activity and the commit tracker")
     .addStringOption(option => option
       .setName("action")

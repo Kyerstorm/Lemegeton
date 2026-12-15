@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -30,10 +31,10 @@ import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtim
 import { loadConfig } from "../../helpers/runtime/config.js";
 import { createCustomRolePickerLink } from "../../helpers/custom-roles/custom-role-picker-server.js";
 import {archiveLegacyCustomRole,cancelCustomRolePending,confirmCustomRolePending,getPendingCustomRoleRemoval,withCustomRoleLock} from "../../helpers/custom-roles/custom-role-lifecycle.js";
-import { homeEmbed } from "../../helpers/runtime/discord.js";
+import { homeEmbed } from "../../helpers/embeds/discord.js";
 import { emoji, loadingMessage } from "../../helpers/emoji.js";
 import { extractCustomRoleAvatarPalette, processCustomRoleIconImage, type CustomRoleIconCrop } from "../../helpers/custom-roles/custom-role-images.js";
-import { deleteCustomRoleIconSource, readCustomRoleIconSource, storeCustomRoleIconSource } from "../../helpers/media/media-storage.js";
+import { deleteCustomRoleIconSource, readCustomRoleIconSource, storeCustomRoleIconSource } from "../../helpers/storage/media-storage.js";
 import {
   customRoleChannelAllowed,
   customRoleCooldownMessage,
@@ -255,7 +256,7 @@ type CustomRoleResult = { ok: boolean; message: string; error?: unknown };
 
 export class CustomRoleCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
-    .setName("custom-role")
+    .setName(COMMAND_METADATA.customRole.name)
     .setDescription("Create and manage your server custom role")
     .addStringOption(option => option.setName("action").setDescription("Custom role action").addChoices(
       { name: "Open panel", value: "home" },

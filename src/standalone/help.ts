@@ -1,10 +1,11 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { emoji } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 
 export class HelpCommand implements FeatureCommand {
-  readonly data = new SlashCommandBuilder().setName("help").setDescription("Explore Lemegeton's commands and features");
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.help.name).setDescription("Explore Lemegeton's commands and features");
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle(emoji.info + " Lemegeton · Help")
       .setDescription("A media discovery and community bot. Open a feature command, then use its controls to explore the available workflows.")

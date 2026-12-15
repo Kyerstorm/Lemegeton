@@ -22,7 +22,7 @@ import {
   deleteCustomRoleIconSource,
   readCustomRoleIconSource,
   storeCustomRoleIconSource,
-} from "../media/media-storage.js";
+} from "../storage/media-storage.js";
 import {
   extractCustomRoleAvatarPalette,
   processCustomRoleIconImage,

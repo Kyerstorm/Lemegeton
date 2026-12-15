@@ -1,4 +1,4 @@
-import { validateBackupEncryptionConfig } from "./backup-encryption.js";
+import { validateBackupEncryptionConfig } from "../storage/backup-encryption.js";
 
 export interface DatabaseConfig {
  path: string;

@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder,
   type ChatInputCommandInteraction, type StringSelectMenuInteraction,
@@ -29,7 +30,7 @@ function sectionRow(selected: number): ActionRowBuilder<StringSelectMenuBuilder>
   );
 }
 export class PrivacyCommand implements FeatureCommand {
-  readonly data = new SlashCommandBuilder().setName("privacy")
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.privacy.name)
     .setDescription("Read Lemegeton's privacy, data-use and encryption notice");
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.reply({ embeds: [page(0)], components: [sectionRow(0)], flags: MessageFlags.Ephemeral });

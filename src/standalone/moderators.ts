@@ -1,3 +1,4 @@
+import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -90,7 +91,7 @@ export class BotModeratorsCommand implements FeatureCommand {
     return true;
   }
 
-  readonly data = new SlashCommandBuilder().setName("moderators")
+  readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.moderators.name)
     .setDescription("Manage bot-wide moderators (bot moderators only)");
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {

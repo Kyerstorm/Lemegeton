@@ -1,5 +1,5 @@
 import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import { normalizeAtlasCategory, recordAtlasRelationship, safeAtlasUrl, type MediaCategory } from "../integration/atlas.js";
+import { normalizeAtlasCategory, recordAtlasRelationship, safeAtlasUrl, type MediaCategory } from "./atlas.js";
 
 export const MEDIA_LINK_RELATIONSHIPS = [
   "adaptation",
