@@ -1,9 +1,9 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import type { AniListUserInterests, AniListUserProfile } from "../integration/anilist.js";
-import { buildAniListLeaderboardEntry, sortAniListLeaderboardEntries, type AniListLeaderboardEntry, type AniListLeaderboardMode } from "../media/anilist-leaderboard.js";
-import { AniListClient } from "../integration/anilist.js";
-import type { SteamProfile } from "../integration/steam.js";
-import { SteamClient } from "../integration/steam.js";
+import type { AniListUserInterests, AniListUserProfile } from "../integration/anime/anilist.js";
+import { buildAniListLeaderboardEntry, sortAniListLeaderboardEntries, type AniListLeaderboardEntry, type AniListLeaderboardMode } from "./anilist-leaderboard.js";
+import { AniListClient } from "../integration/anime/anilist.js";
+import type { SteamProfile } from "../integration/gaming/steam.js";
+import { SteamClient } from "../integration/gaming/steam.js";
 import { cleanText } from "../security/security.js";
 
 export interface ProfilePreferences {

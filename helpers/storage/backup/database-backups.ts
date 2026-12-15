@@ -5,11 +5,11 @@ import { createReadStream } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { query, queryOne, backupDatabase, inspectDatabase } from "../../src/utility/database/libsql/database.js";
-import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "../../src/utility/database/rocksdb/rocksdb.js";
+import { query, queryOne, backupDatabase, inspectDatabase } from "../../../src/utility/database/libsql/database.js";
+import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "../../../src/utility/database/rocksdb/rocksdb.js";
 import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "./backup-encryption.js";
-import { logger } from "../runtime/logger.js";
-import type { BotConfig } from "../runtime/config.js";
+import { logger } from "../../runtime/logger.js";
+import type { BotConfig } from "../../runtime/config.js";
 
 export interface DatabaseBackupRecord {
   id: string;
