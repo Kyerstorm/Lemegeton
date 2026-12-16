@@ -25,6 +25,47 @@ const SECRET_QUERY_PARAMETERS = new Set([
   "client_id", "clientid", "secret", "secret_key", "authorization", "auth",
 ]);
 const MAX_CACHED_PROVIDER_BODY_BYTES = 512 * 1024;
+const MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+function limitProviderResponse(response: Response): Response {
+  if (!response.body) return response;
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
+    void response.body.cancel();
+    throw new Error("Provider response exceeded the 16 MiB response limit.");
+  }
+
+  const reader = response.body.getReader();
+  let totalBytes = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_PROVIDER_RESPONSE_BYTES) {
+          await reader.cancel();
+          controller.error(new Error("Provider response exceeded the 16 MiB response limit."));
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    },
+  });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
 
 interface ProviderAddress { address: string; family: 4 | 6; }
 type ProviderAddressLookup = (hostname: string) => Promise<ProviderAddress[]>;
@@ -280,11 +321,12 @@ export async function fetchProviderResponse(
   }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await providerHealth.run(
+    const received = await providerHealth.run(
       resolveApiProviderId(input),
       () => safeProviderFetch(fetcher, input, requestInit),
       value => isTransientProviderStatus(value.status),
     );
+    const response = limitProviderResponse(received);
     if (cache && cacheableResponse(response)) {
       const ttlSeconds = cacheTtlSeconds(response, cache.ttlSeconds);
       const body = ttlSeconds > 0 ? await readBoundedCacheBody(response, MAX_CACHED_PROVIDER_BODY_BYTES) : null;

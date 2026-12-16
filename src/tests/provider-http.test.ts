@@ -168,6 +168,33 @@ test("provider HTTP does not retry non-idempotent POST requests unless explicitl
   assert.equal(calls, 3);
 });
 
+test("provider response size limit rejects oversized declared bodies before parsing", async () => {
+  await assert.rejects(
+    () => fetchProviderResponse(
+      async () => new Response("too-large", {
+        status: 200,
+        headers: { "content-length": String(16 * 1024 * 1024 + 1) },
+      }),
+      "https://provider.example/items",
+      {},
+      { maxAttempts: 1 },
+    ),
+    /16 MiB response limit/,
+  );
+});
+
+test("provider response size limit stops streamed bodies that exceed the cap", async () => {
+  const response = new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16 * 1024 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    },
+  }), { status: 200 });
+  const result = await fetchProviderResponse(async () => response, "https://provider.example/items", {}, { maxAttempts: 1 });
+  await assert.rejects(() => result.arrayBuffer(), /16 MiB response limit/);
+});
+
 test("provider HTTP exposes network and timeout errors without retrying", async () => {
   let calls = 0;
   await assert.rejects(fetchProviderResponse(async () => {

@@ -81,7 +81,7 @@ These source-visible controls reflect the implementation after the 30 November 2
 ## 2. High-priority hardening and verification
 
 - [!] Verify the nonce-based CSP in real browsers across login, dashboard, picker, and error pages; review whether the remaining \`style-src-attr 'unsafe-inline'\` allowance can be removed.
-- [x] Shared provider API transport pins production API requests to validated public DNS answers, rejects mixed public/private results, requires HTTPS on the standard port and disables automatic redirects.
+- [x] Shared provider API transport pins production API requests to validated public DNS answers, rejects mixed public/private results, requires HTTPS on the standard port, caps streamed responses at 16 MiB and disables automatic redirects.
 - [x] The public-page scraper validates each redirect destination before issuing another request.
 - [ ] Custom fetch adapters remain trusted code; they must not be used for user-controlled destinations. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
 - [!] Produce an operator-verifiable, encrypted backup with a protected/signed integrity manifest; test a full isolated restore.
