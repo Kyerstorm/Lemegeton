@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
+import type { LookupFunction } from "node:net";
+import { isIP } from "node:net";
+import { Agent as UndiciAgent } from "undici";
+import { isPublicUnicastAddress } from "../security/public-address.js";
 import { cacheGet, cacheSet } from "../../src/utility/database/Redis/cache.js";
 import { resolveApiProviderId } from "../api/registry.js";
 import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
@@ -20,6 +25,131 @@ const SECRET_QUERY_PARAMETERS = new Set([
   "client_id", "clientid", "secret", "secret_key", "authorization", "auth",
 ]);
 const MAX_CACHED_PROVIDER_BODY_BYTES = 512 * 1024;
+
+interface ProviderAddress { address: string; family: 4 | 6; }
+type ProviderAddressLookup = (hostname: string) => Promise<ProviderAddress[]>;
+
+async function systemProviderAddressLookup(hostname: string): Promise<ProviderAddress[]> {
+  const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
+  return addresses.map(address => ({ address: address.address, family: address.family as 4 | 6 }));
+}
+
+export async function resolveProviderAddresses(
+  hostname: string,
+  lookupAll: ProviderAddressLookup = systemProviderAddressLookup,
+): Promise<ProviderAddress[]> {
+  const normalized = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+  const family = isIP(normalized);
+  if (family) {
+    if (!isPublicUnicastAddress(normalized)) {
+      throw new Error("The provider endpoint resolves to a private or reserved address.");
+    }
+    return [{ address: normalized, family: family as 4 | 6 }];
+  }
+
+  let addresses: ProviderAddress[];
+  try {
+    addresses = await lookupAll(normalized);
+  } catch {
+    throw new Error("The provider endpoint hostname could not be resolved safely.");
+  }
+  if (!addresses.length || addresses.some(address => !isPublicUnicastAddress(address.address))) {
+    throw new Error("The provider endpoint hostname resolves to a private or reserved address.");
+  }
+  return [...new Map(addresses.map(address => [address.address + "/" + address.family, address])).values()];
+}
+
+function createPinnedProviderLookup(hostname: string, addresses: ProviderAddress[]): LookupFunction {
+  const expectedHost = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+  const lookup = (
+    requestedHost: string,
+    options: number | { family?: number; all?: boolean },
+    callback: (...args: unknown[]) => void,
+  ): void => {
+    const normalizedHost = requestedHost.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+    const family = typeof options === "number" ? options : options.family;
+    const candidates = addresses.filter(address =>
+      normalizedHost === expectedHost && (!family || family === 0 || address.family === family));
+    if (!candidates.length) {
+      callback(Object.assign(new Error("No validated address is available for this provider hostname."), { code: "ENOTFOUND" }), "", 0);
+      return;
+    }
+    if (typeof options === "object" && options.all) callback(null, candidates);
+    else callback(null, candidates[0]!.address, candidates[0]!.family);
+  };
+  return lookup as unknown as LookupFunction;
+}
+
+function providerRequestUrl(input: RequestInfo | URL): URL {
+  const raw = input instanceof URL ? input.toString() : typeof input === "string" ? input : input.url;
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password
+    || (url.port && url.port !== "443")) {
+    throw new Error("Provider API requests must use HTTPS on the standard port without embedded credentials.");
+  }
+  return url;
+}
+
+async function safeProviderFetch(
+  fetcher: typeof fetch,
+  input: RequestInfo | URL,
+  init: RequestInit,
+): Promise<Response> {
+  const url = providerRequestUrl(input);
+  if (fetcher !== globalThis.fetch) return fetcher(input, init);
+
+  const hostname = url.hostname.replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+  const addresses = await resolveProviderAddresses(hostname);
+  const dispatcher = new UndiciAgent({
+    connect: { lookup: createPinnedProviderLookup(hostname, addresses) },
+  });
+
+  let response: Response;
+  try {
+    response = await fetcher(input, {
+      ...init,
+      dispatcher,
+    } as RequestInit & { dispatcher: UndiciAgent });
+  } catch (error) {
+    await dispatcher.close().catch(() => undefined);
+    throw error;
+  }
+
+  if (!response.body) {
+    await dispatcher.close();
+    return response;
+  }
+
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          await dispatcher.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        controller.error(error);
+        await dispatcher.close().catch(() => undefined);
+      }
+    },
+    async cancel(reason) {
+      try {
+        await reader.cancel(reason);
+      } finally {
+        await dispatcher.close();
+      }
+    },
+  });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
 
 function retryAfterMilliseconds(response: Response): number | null {
   const value = response.headers.get("retry-after");
@@ -152,7 +282,7 @@ export async function fetchProviderResponse(
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const response = await providerHealth.run(
       resolveApiProviderId(input),
-      () => fetcher(input, requestInit),
+      () => safeProviderFetch(fetcher, input, requestInit),
       value => isTransientProviderStatus(value.status),
     );
     if (cache && cacheableResponse(response)) {

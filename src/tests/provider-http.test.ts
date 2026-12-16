@@ -83,6 +83,59 @@ test("provider HTTP honors HTTP-date Retry-After values within and beyond the re
   }
 });
 
+test("provider DNS policy accepts global unicast answers and deduplicates results", async () => {
+  const { resolveProviderAddresses } = await import("../../helpers/integration/provider-http.js");
+  const addresses = await resolveProviderAddresses("provider.example", async hostname => {
+    assert.equal(hostname, "provider.example");
+    return [
+      { address: "8.8.8.8", family: 4 },
+      { address: "2606:4700:4700::1111", family: 6 },
+      { address: "8.8.8.8", family: 4 },
+    ];
+  });
+  assert.deepEqual(addresses, [
+    { address: "8.8.8.8", family: 4 },
+    { address: "2606:4700:4700::1111", family: 6 },
+  ]);
+  assert.deepEqual(await resolveProviderAddresses("8.8.8.8"), [
+    { address: "8.8.8.8", family: 4 },
+  ]);
+});
+
+test("provider DNS policy rejects mixed public/private and invalid DNS answers", async () => {
+  const { resolveProviderAddresses } = await import("../../helpers/integration/provider-http.js");
+  await assert.rejects(
+    () => resolveProviderAddresses("provider.example", async () => [
+      { address: "8.8.8.8", family: 4 },
+      { address: "127.0.0.1", family: 4 },
+    ]),
+    /private or reserved/,
+  );
+  await assert.rejects(
+    () => resolveProviderAddresses("provider.example", async () => []),
+    /private or reserved/,
+  );
+  await assert.rejects(
+    () => resolveProviderAddresses("127.0.0.1"),
+    /private or reserved/,
+  );
+  await assert.rejects(
+    () => resolveProviderAddresses("provider.example", async () => { throw new Error("DNS unavailable"); }),
+    /could not be resolved safely/,
+  );
+});
+
+test("provider API transport rejects non-HTTPS and non-standard ports", async () => {
+  await assert.rejects(
+    () => fetchProviderResponse(async () => new Response("unexpected"), "http://provider.example/items"),
+    /HTTPS on the standard port/,
+  );
+  await assert.rejects(
+    () => fetchProviderResponse(async () => new Response("unexpected"), "https://provider.example:8443/items"),
+    /HTTPS on the standard port/,
+  );
+});
+
 test("provider API requests never follow redirects automatically", async () => {
   let redirectMode: RequestRedirect | undefined;
   const response = await fetchProviderResponse(
