@@ -80,7 +80,8 @@ These source-visible controls reflect the implementation after the 30 November 2
 ## 2. High-priority hardening and verification
 
 - [!] Verify the nonce-based CSP in real browsers across login, dashboard, picker, and error pages; review whether the remaining \`style-src-attr 'unsafe-inline'\` allowance can be removed.
-- [!] Confirm every redirect and DNS resolution is revalidated for all user-controlled server-side fetches. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
+- [x] Shared provider API transport disables automatic redirects; the public-page scraper validates each redirect destination before issuing another request.
+- [ ] Verify custom fetch adapters and browser workers preserve DNS pinning and redirect validation for user-controlled URLs. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
 - [!] Produce an operator-verifiable, encrypted backup with a protected/signed integrity manifest; test a full isolated restore.
 - [!] Verify the final CI result fails closed when any required job fails, is cancelled or is skipped.
 - [!] Verify no test, workflow or deployment path exposes production secrets to untrusted pull-request code.

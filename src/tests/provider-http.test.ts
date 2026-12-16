@@ -83,6 +83,29 @@ test("provider HTTP honors HTTP-date Retry-After values within and beyond the re
   }
 });
 
+test("provider API requests never follow redirects automatically", async () => {
+  let redirectMode: RequestRedirect | undefined;
+  const response = await fetchProviderResponse(
+    async (_input, init) => {
+      redirectMode = init?.redirect;
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://redirect-target.example/collect" },
+      });
+    },
+    "https://provider.example/private",
+    {
+      method: "GET",
+      headers: { Authorization: "Bearer provider-secret" },
+      redirect: "follow",
+    },
+    { maxAttempts: 1 },
+  );
+
+  assert.equal(redirectMode, "manual");
+  assert.equal(response.status, 302);
+});
+
 test("provider HTTP does not retry non-idempotent POST requests unless explicitly enabled", async () => {
   let calls = 0;
   const fetcher = async () => { calls += 1; return new Response("unavailable", { status: 503 }); };

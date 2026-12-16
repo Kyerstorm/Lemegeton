@@ -135,6 +135,7 @@ export async function fetchProviderResponse(
   const maxRetryDelayMs = Math.max(0, Math.min(10_000, requestedDelay));
   const sleep = options.sleep ?? delay;
   const cache = method === "GET" ? options.cache : undefined;
+  const requestInit: RequestInit = { ...init, redirect: "manual" };
 
   if (cache) {
     const cached = await cacheGet<CachedProviderResponse>(cache.namespace, cache.key);
@@ -151,7 +152,7 @@ export async function fetchProviderResponse(
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const response = await providerHealth.run(
       resolveApiProviderId(input),
-      () => fetcher(input, init),
+      () => fetcher(input, requestInit),
       value => isTransientProviderStatus(value.status),
     );
     if (cache && cacheableResponse(response)) {

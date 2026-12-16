@@ -171,7 +171,7 @@ Every server-side URL fetch creates an SSRF boundary:
 9. validate the returned content type and payload;
 10. retain provenance and a safe canonical source URL.
 
-DNS validation without binding the connection to the validated answer is vulnerable to rebinding. Application checks must be backed by worker/network egress policy. The Custom Roles image fetcher performs DNS answer checks; the Firecrawl bridge rejects private/reserved literal addresses and the isolated worker is configured for public-only network policy. These controls should be exercised end-to-end with adversarial DNS and redirect tests.
+DNS validation without binding the connection to the validated answer is vulnerable to rebinding. Application checks must be backed by worker/network egress policy. The Custom Roles image fetcher performs DNS answer checks; the Firecrawl bridge rejects private/reserved literal addresses and the isolated worker is configured for public-only network policy. The shared provider API transport disables automatic redirects so credentials are not silently replayed to a redirect destination. Public-page scraper redirects are validated as new URLs before the next request. Custom fetch adapters remain trusted code and must preserve equivalent DNS pinning and redirect validation whenever they handle user-controlled URLs. These controls should be exercised end-to-end with adversarial DNS and redirect tests.
 
 ### 4.3 Scraping worker
 
