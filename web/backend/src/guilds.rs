@@ -99,6 +99,27 @@ pub async fn manageable_guilds(
     Ok(result)
 }
 
+pub fn can_access_setup_guild(guilds: &[DashboardGuild], guild_id: &str) -> bool {
+    is_discord_snowflake(guild_id)
+        && guilds.iter().any(|guild| guild.id == guild_id && guild.bot_installed)
+}
+
+pub async fn authorize_setup_guild(
+    state: &AppState,
+    session_id: &str,
+    session: &Session,
+    guild_id: &str,
+) -> ApiResult<()> {
+    if !is_discord_snowflake(guild_id) {
+        return Err(ApiError::bad_request("Invalid guild identifier."));
+    }
+    let guilds = manageable_guilds(state, session_id, session).await?;
+    if can_access_setup_guild(&guilds, guild_id) {
+        return Ok(());
+    }
+    Err(ApiError::forbidden("You must currently manage this server or be its recorded bot inviter, and Lemegeton must be installed."))
+}
+
 pub async fn authorized_guild(
     state: &AppState,
     headers: &HeaderMap,
@@ -129,6 +150,48 @@ mod tests {
         assert!(can_list_guild(false, true));
         assert!(can_list_guild(true, false));
         assert!(!can_list_guild(false, false));
+    }
+
+    #[test]
+    fn setup_access_requires_a_current_manageable_or_invited_bot_guild() {
+        let guilds = vec![
+            DashboardGuild {
+                id: "111111111111111111".to_string(),
+                name: "Managed".to_string(),
+                icon: None,
+                administrator: false,
+                can_manage_server: true,
+                member_count: None,
+                bot_installed: true,
+                invite_url: None,
+            },
+            DashboardGuild {
+                id: "222222222222222222".to_string(),
+                name: "Invited".to_string(),
+                icon: None,
+                administrator: false,
+                can_manage_server: false,
+                member_count: None,
+                bot_installed: true,
+                invite_url: None,
+            },
+            DashboardGuild {
+                id: "333333333333333333".to_string(),
+                name: "Not installed".to_string(),
+                icon: None,
+                administrator: false,
+                can_manage_server: true,
+                member_count: None,
+                bot_installed: false,
+                invite_url: Some("https://discord.com/oauth2/authorize".to_string()),
+            },
+        ];
+
+        assert!(can_access_setup_guild(&guilds, "111111111111111111"));
+        assert!(can_access_setup_guild(&guilds, "222222222222222222"));
+        assert!(!can_access_setup_guild(&guilds, "333333333333333333"));
+        assert!(!can_access_setup_guild(&guilds, "444444444444444444"));
+        assert!(!can_access_setup_guild(&guilds, "not-a-guild"));
     }
 
     #[test]

@@ -42,6 +42,7 @@ These source-visible controls reflect the implementation after the 30 November 2
 ### Authorisation and bridges
 
 - [x] Dashboard guild access is resolved against current Discord membership and guild permission data.
+- [x] First-run server-setup routes independently verify current guild membership and bot installation in Rust while preserving the recorded-inviter exception.
 - [x] Bot-wide moderator authority is resolved server-side by the Rust API.
 - [x] TypeScript bridge bearer authentication uses constant-time comparison.
 - [x] Rust refuses to call the bridge when its configured bridge secret is shorter than 32 characters.

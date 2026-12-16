@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use crate::security::is_discord_snowflake;
 use std::{collections::HashMap, time::Instant};
-use crate::state::{authorized_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
+use crate::state::{authorized_guild, authorize_setup_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
 
 mod atlas;
 mod commands;
@@ -188,10 +188,8 @@ pub async fn server_settings(
     headers: HeaderMap,
     Path(guild_id): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    let (_, session) = session_from_headers(&state, &headers).await?;
-    if !is_discord_snowflake(&guild_id) {
-        return Err(ApiError::bad_request("Invalid guild identifier."));
-    }
+    let (session_id, session) = session_from_headers(&state, &headers).await?;
+    authorize_setup_guild(&state, &session_id, &session, &guild_id).await?;
     let path = format!("/guilds/{guild_id}/settings?actor_id={}", urlencoding::encode(&session.user.id));
     Ok(Json(bridge_json(&state, Method::GET, &path, None).await?))
 }
@@ -202,10 +200,8 @@ pub async fn save_server_settings(
     Path(guild_id): Path<String>,
     Json(mut body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
-    let (_, session) = write_session(&state, &headers).await?;
-    if !is_discord_snowflake(&guild_id) {
-        return Err(ApiError::bad_request("Invalid guild identifier."));
-    }
+    let (session_id, session) = write_session(&state, &headers).await?;
+    authorize_setup_guild(&state, &session_id, &session, &guild_id).await?;
     let object = body.as_object_mut().ok_or_else(|| ApiError::bad_request("Server settings must be a JSON object."))?;
     object.insert("actor_id".to_string(), json!(session.user.id));
     Ok(Json(bridge_json(

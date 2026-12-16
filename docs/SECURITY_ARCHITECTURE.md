@@ -57,7 +57,7 @@ The Rust/Axum backend is the browser-facing security boundary:
 - applies security headers and consent policy;
 - calls only the configured private bridge.
 
-The TypeScript dashboard bridge is a second enforcement boundary. It authenticates the Rust service using a high-entropy bearer secret, resolves the guild from the live Discord client and rechecks the member's current guild authority before changing settings. The frontend's visibility rules are not an authorisation control.
+The TypeScript dashboard bridge is a second enforcement boundary. It authenticates the Rust service using a high-entropy bearer secret, resolves the guild from the live Discord client and rechecks the member's current guild authority before changing settings. Rust additionally verifies current Discord guild membership and the bot installation before forwarding server-setup requests; the original inviter remains an explicit setup exception, checked against the recorded inviter identity by the bridge. The frontend's visibility rules are not an authorisation control.
 
 ### Z3 — Discord application authority
 
