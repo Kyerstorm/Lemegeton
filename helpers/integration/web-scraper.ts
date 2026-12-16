@@ -958,6 +958,28 @@ return providerHealth.run(resolveApiProviderId(url), async () => {
 });
 }
 
+async function trackScrapeManyResult(
+  url: string,
+  operation: () => Promise<ScrapeManyResult>,
+): Promise<ScrapeManyResult> {
+  try {
+    return await providerHealth.run(resolveApiProviderId(url), async () => {
+      const result = await operation();
+      if ("error" in result) {
+        if (result.blocked) throw new ScrapeBlockedError(result.error);
+        throw new ScrapeRequestError(result.error);
+      }
+      return result;
+    }, result => "result" in result && isTransientProviderStatus(result.result.statusCode));
+  } catch (error) {
+    return {
+      url,
+      error: error instanceof Error ? error.message : String(error),
+      blocked: error instanceof ScrapeBlockedError,
+    };
+  }
+}
+
 export async function fetchMany(urls: string[], options: ScrapeOptions & { concurrency?: number } = {}): Promise<ScrapeManyResult[]> {
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 4, 8));
   const hasRequestCredentials = options.cookieJar !== undefined
@@ -972,7 +994,7 @@ export async function fetchMany(urls: string[], options: ScrapeOptions & { concu
       headers: options.headers,
       formats: needsRawFirecrawlHtml(options) ? ["rawHtml"] : ["html"],
     });
-    return await Promise.all(many.map(async item => {
+    return await Promise.all(many.map(item => trackScrapeManyResult(item.url, async () => {
       if ("error" in item) return item;
       try {
         return { url: item.url, result: await extractFirecrawlPage(item.result, options) };
@@ -983,21 +1005,22 @@ export async function fetchMany(urls: string[], options: ScrapeOptions & { concu
           blocked: error instanceof ScrapeBlockedError,
         };
       }
-    }));
+    })));
   }
 
   if (options.engine === "browser" && options.browserEngine !== "chromium") {
     try {
       const results = await scrapeManyWithBotasaurus(urls, options);
-      return results.map(item => "result" in item
-        ? {
-            url: item.url,
-            result: {
-              ...item.result,
-              engine: item.result.engine === "obscura" ? "obscura" : "playwright",
-            },
-          }
-        : item);
+      return await Promise.all(results.map(item => trackScrapeManyResult(item.url, async () =>
+        "result" in item
+          ? {
+              url: item.url,
+              result: {
+                ...item.result,
+                engine: item.result.engine === "obscura" ? "obscura" : "playwright",
+              },
+            }
+          : item)));
     } catch (error) {
       if (error instanceof BotasaurusUnavailableError) {
         const limit = pLimit(concurrency);
