@@ -193,11 +193,11 @@ The first-run guild retention decision is an explicit policy gate. Unset/invalid
 
 ### 5.4 Encrypted backups and recovery
 
-Backups contain a consistent libSQL snapshot, a RocksDB checkpoint and a versioned manifest describing component sizes and the RocksDB file count. The complete archive is streamed through ChaCha20-Poly1305 authenticated encryption. Its header records a format marker, key ID and random nonce; the authentication tag covers the header and encrypted stream. A SHA-256 digest and byte size for the encrypted bundle are stored in the shared database.
+Backups contain a consistent libSQL snapshot, a RocksDB checkpoint and a versioned manifest describing component sizes and the RocksDB file count. New version-2 manifests are signed with ML-DSA-65 over canonical metadata, and the signature is verified before any archive member is extracted. Historical version-1 manifests remain readable inside their authenticated encrypted bundles. Archive validation rejects duplicate members, unsafe paths, symlinks, hard links and unexpected entry types. The complete archive is streamed through ChaCha20-Poly1305 authenticated encryption. Its header records a format marker, key ID and random nonce; the authentication tag covers the header and encrypted stream. A SHA-256 digest and byte size for the encrypted bundle are stored in the shared database.
 
 The configured HTTPS off-site endpoint receives only the encrypted artifact. Its PUT contract includes a bearer token, encrypted content type and SHA-256 header; the endpoint must validate the digest before acknowledging the upload. Redirects are rejected. Retention deletes a remote object before deleting its local counterpart and retains at least three verified local recovery points. A pending or failed remote upload is not eligible for pruning.
 
-Rehearsal decrypts into a temporary directory, validates the manifest against the extracted components, opens the extracted libSQL database for integrity inspection and opens the RocksDB checkpoint through a separate native handle. It never replaces a live store. This is a component restore rehearsal, not proof of a production cutover or end-to-end Discord operation.
+Rehearsal authenticates and validates the manifest before extraction, then decrypts into a temporary directory, validates the manifest against the extracted components, opens the extracted libSQL database for integrity inspection and opens the RocksDB checkpoint through a separate native handle. It never replaces a live store. This is a component restore rehearsal, not proof of a production cutover or end-to-end Discord operation.
 
 ### 5.5 Post-quantum persisted encryption and key lifecycle
 

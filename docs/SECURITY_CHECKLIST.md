@@ -84,7 +84,8 @@ These source-visible controls reflect the implementation after the 30 November 2
 - [x] Shared provider API transport pins production API requests to validated public DNS answers, rejects mixed public/private results, requires HTTPS on the standard port, caps streamed responses at 16 MiB and disables automatic redirects.
 - [x] The public-page scraper validates each redirect destination before issuing another request.
 - [ ] Custom fetch adapters remain trusted code; they must not be used for user-controlled destinations. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
-- [!] Produce an operator-verifiable, encrypted backup with a protected/signed integrity manifest; test a full isolated restore.
+- [x] New backup manifests use ML-DSA-65 signatures over canonical component metadata; verification checks the signature before extraction and retains v1 manifest compatibility for existing encrypted backups.
+- [ ] Complete an isolated restore rehearsal and record the result for each production environment.
 - [!] Verify the final CI result fails closed when any required job fails, is cancelled or is skipped.
 - [!] Verify no test, workflow or deployment path exposes production secrets to untrusted pull-request code.
 

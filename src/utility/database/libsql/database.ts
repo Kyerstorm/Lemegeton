@@ -6,6 +6,8 @@ import {
   libSqlIntegrityCheck,
   encryptLibSqlValue,
   decryptLibSqlValue,
+  signPqcMessage,
+  verifyPqcMessage,
   libSqlQuery,
   libSqlTransaction,
   openLibSql,
@@ -15,7 +17,7 @@ import { logger } from "../../../../helpers/runtime/logger.js";
 import { applyDatabaseMigrations } from "./migrations.js";
 
 export type { DatabaseConnection };
-export { encryptLibSqlValue, decryptLibSqlValue };
+export { encryptLibSqlValue, decryptLibSqlValue, signPqcMessage, verifyPqcMessage };
 export interface DatabaseResult<T> {
   rows: T[];
   rowCount: number;

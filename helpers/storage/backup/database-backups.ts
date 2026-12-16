@@ -5,7 +5,14 @@ import { createReadStream } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { query, queryOne, backupDatabase, inspectDatabase } from "../../../src/utility/database/libsql/database.js";
+import {
+  query,
+  queryOne,
+  backupDatabase,
+  inspectDatabase,
+  signPqcMessage,
+  verifyPqcMessage,
+} from "../../../src/utility/database/libsql/database.js";
 import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "../../../src/utility/database/rocksdb/rocksdb.js";
 import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "./backup-encryption.js";
 import { logger } from "../../runtime/logger.js";
@@ -32,6 +39,127 @@ export interface DatabaseBackupRecord {
 
 const MAX_BACKUP_BYTES = 8 * 1024 * 1024 * 1024;
 const BACKUP_PROCESS_TIMEOUT_MS = 10 * 60 * 1000;
+const BACKUP_MANIFEST_CONTEXT = "database-backup-manifest:v2";
+
+interface BackupManifestPayload {
+  format: "lemegeton-database-backup";
+  version: 2;
+  created_at: string;
+  database: { file: "bot.db"; size_bytes: number };
+  rocksdb: { directory: "objects"; file_count: number; size_bytes: number };
+}
+
+interface SignedBackupManifest extends BackupManifestPayload {
+  signature: string;
+}
+
+interface VerifiedBackupManifest {
+  format: "lemegeton-database-backup";
+  version: 1 | 2;
+  database: { file: "bot.db"; size_bytes: number };
+  rocksdb: { directory: "objects"; file_count: number; size_bytes: number };
+}
+
+export function canonicalBackupManifest(manifest: BackupManifestPayload): string {
+  return JSON.stringify({
+    format: manifest.format,
+    version: manifest.version,
+    created_at: manifest.created_at,
+    database: {
+      file: manifest.database.file,
+      size_bytes: manifest.database.size_bytes,
+    },
+    rocksdb: {
+      directory: manifest.rocksdb.directory,
+      file_count: manifest.rocksdb.file_count,
+      size_bytes: manifest.rocksdb.size_bytes,
+    },
+  });
+}
+
+function signBackupManifest(manifest: BackupManifestPayload): SignedBackupManifest {
+  return {
+    ...manifest,
+    signature: signPqcMessage(BACKUP_MANIFEST_CONTEXT, canonicalBackupManifest(manifest)),
+  };
+}
+
+function verifyBackupManifest(value: unknown): VerifiedBackupManifest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("The backup manifest is invalid or unsupported.");
+  }
+  const manifest = value as Partial<SignedBackupManifest>;
+  if (manifest.format !== "lemegeton-database-backup"
+    || manifest.version !== 2
+    || typeof manifest.created_at !== "string"
+    || !Number.isFinite(Date.parse(manifest.created_at))
+    || !manifest.database
+    || manifest.database.file !== "bot.db"
+    || !Number.isSafeInteger(manifest.database.size_bytes)
+    || !manifest.rocksdb
+    || manifest.rocksdb.directory !== "objects"
+    || !Number.isSafeInteger(manifest.rocksdb.file_count)
+    || !Number.isSafeInteger(manifest.rocksdb.size_bytes)
+    || typeof manifest.signature !== "string") {
+    throw new Error("The signed backup manifest is invalid or unsupported.");
+  }
+
+  const unsigned: BackupManifestPayload = {
+    format: manifest.format,
+    version: manifest.version,
+    created_at: manifest.created_at,
+    database: { file: manifest.database.file, size_bytes: manifest.database.size_bytes },
+    rocksdb: {
+      directory: manifest.rocksdb.directory,
+      file_count: manifest.rocksdb.file_count,
+      size_bytes: manifest.rocksdb.size_bytes,
+    },
+  };
+  let valid = false;
+  try {
+    valid = verifyPqcMessage(BACKUP_MANIFEST_CONTEXT, canonicalBackupManifest(unsigned), manifest.signature);
+  } catch {
+    valid = false;
+  }
+  if (!valid) throw new Error("The backup manifest signature is invalid or its signing key is unavailable.");
+  return {
+    format: unsigned.format,
+    version: unsigned.version,
+    database: unsigned.database,
+    rocksdb: unsigned.rocksdb,
+  };
+}
+
+function readLegacyBackupManifest(value: unknown): VerifiedBackupManifest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("The backup manifest is invalid or unsupported.");
+  }
+  const manifest = value as {
+    format?: unknown;
+    version?: unknown;
+    database?: { file?: unknown; size_bytes?: unknown };
+    rocksdb?: { directory?: unknown; file_count?: unknown; size_bytes?: unknown };
+  };
+  if (manifest.format !== "lemegeton-database-backup"
+    || manifest.version !== 1
+    || manifest.database?.file !== "bot.db"
+    || !Number.isSafeInteger(manifest.database.size_bytes)
+    || manifest.rocksdb?.directory !== "objects"
+    || !Number.isSafeInteger(manifest.rocksdb.file_count)
+    || !Number.isSafeInteger(manifest.rocksdb.size_bytes)) {
+    throw new Error("The legacy backup manifest is invalid or unsupported.");
+  }
+  return {
+    format: "lemegeton-database-backup",
+    version: 1,
+    database: { file: "bot.db", size_bytes: manifest.database.size_bytes as number },
+    rocksdb: {
+      directory: "objects",
+      file_count: manifest.rocksdb.file_count as number,
+      size_bytes: manifest.rocksdb.size_bytes as number,
+    },
+  };
+}
 
 export function databaseBackupObjectKey(id: string, createdAt: Date): string {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
@@ -113,24 +241,53 @@ async function hashFile(path: string): Promise<string> {
   return digest.digest("hex");
 }
 
-async function extractVerifiedArchive(archivePath: string, directory: string): Promise<void> {
+async function validateArchiveEntries(archivePath: string): Promise<void> {
   const listing = await runProcess("tar", ["-tzf", archivePath]);
   const entries = listing.split("\n").map(path => path.trim()).filter(Boolean);
-  if (!entries.length || entries.length > 1_000_000) {
-    throw new Error("The database backup archive has an invalid file listing.");
+  if (!entries.length || entries.length > 100_000 || new Set(entries).size !== entries.length) {
+    throw new Error("The database backup archive has an invalid or duplicated file listing.");
   }
+
+  const verbose = await runProcess("tar", ["-tvzf", archivePath]);
+  const types = verbose.split("\n").filter(Boolean);
+  if (types.length !== entries.length || types.some(line => line[0] !== "-" && line[0] !== "d")) {
+    throw new Error("The database backup archive may contain only regular files and directories.");
+  }
+
   for (const entry of entries) {
     const normalized = entry.replace(/\/$/, "");
-    if (normalized.startsWith("/") || normalized.split("/").some(part => part === "..")) {
+    if (normalized.startsWith("/") || normalized.includes("\\")
+      || normalized.split("/").some(part => !part || part === "." || part === "..")) {
       throw new Error("The database backup archive contains an unsafe file path.");
     }
-    if (normalized !== "manifest.json" && normalized !== "bot.db" && normalized !== "objects" && !normalized.startsWith("objects/")) {
+    if (normalized !== "manifest.json" && normalized !== "bot.db"
+      && normalized !== "objects" && !normalized.startsWith("objects/")) {
       throw new Error("The database backup archive contains an unexpected file.");
     }
   }
-  if (!entries.includes("bot.db") || !entries.includes("objects/") || !entries.includes("manifest.json")) {
-    throw new Error("The backup must contain its manifest, libSQL database and RocksDB checkpoint.");
+  if (entries.filter(entry => entry === "manifest.json").length !== 1
+    || !entries.includes("bot.db") || !entries.includes("objects/")) {
+    throw new Error("The backup must contain one manifest, the libSQL database and the RocksDB checkpoint.");
   }
+}
+
+async function readVerifiedArchiveManifest(archivePath: string): Promise<VerifiedBackupManifest> {
+  await validateArchiveEntries(archivePath);
+  const manifestJson = await runProcess("tar", ["-xOzf", archivePath, "manifest.json"]);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(manifestJson);
+  } catch {
+    throw new Error("The backup manifest is not valid JSON.");
+  }
+  const version = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as { version?: unknown }).version
+    : undefined;
+  return version === 1 ? readLegacyBackupManifest(parsed) : verifyBackupManifest(parsed);
+}
+
+async function extractVerifiedArchive(archivePath: string, directory: string): Promise<void> {
+  await validateArchiveEntries(archivePath);
   await runProcess("tar", ["-xzf", archivePath, "--no-same-owner", "--no-same-permissions", "-C", directory]);
 }
 
@@ -174,19 +331,10 @@ async function verifyArchive(archivePath: string, expectedDigest: string, expect
       readableArchive = join(directory, "restore.tar.gz");
       await decryptBackupFile(archivePath, readableArchive);
     }
+    const manifest = await readVerifiedArchiveManifest(readableArchive);
     await extractVerifiedArchive(readableArchive, extraction);
     const databasePath = join(extraction, "bot.db");
     const objectsPath = join(extraction, "objects");
-    const manifest = JSON.parse(await readFile(join(extraction, "manifest.json"), "utf8")) as {
-      format?: string;
-      version?: number;
-      database?: { file?: string; size_bytes?: number };
-      rocksdb?: { directory?: string; file_count?: number; size_bytes?: number };
-    };
-    if (manifest.format !== "lemegeton-database-backup" || manifest.version !== 1
-      || manifest.database?.file !== "bot.db" || manifest.rocksdb?.directory !== "objects") {
-      throw new Error("The backup manifest is invalid or unsupported.");
-    }
     const databaseSize = (await stat(databasePath)).size;
     const rocksSnapshot = await directorySnapshot(objectsPath);
     if (!Number.isSafeInteger(manifest.database.size_bytes) || manifest.database.size_bytes !== databaseSize
@@ -363,13 +511,13 @@ export async function createDatabaseBackup(config: BotConfig, createdBy: string)
     await createRocksCheckpoint(objectsPath);
     const databaseSize = (await stat(databasePath)).size;
     const rocksSnapshot = await directorySnapshot(objectsPath);
-    const manifest = {
+    const manifest = signBackupManifest({
       format: "lemegeton-database-backup",
-      version: 1,
+      version: 2,
       created_at: new Date().toISOString(),
       database: { file: "bot.db", size_bytes: databaseSize },
       rocksdb: { directory: "objects", file_count: rocksSnapshot.fileCount, size_bytes: rocksSnapshot.sizeBytes },
-    };
+    });
     await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { flag: "wx", mode: 0o600 });
     await runProcess("tar", ["-czf", plainArchivePath, "-C", directory, "bot.db", "objects", "manifest.json"]);
     await encryptBackupFile(plainArchivePath, archivePath);

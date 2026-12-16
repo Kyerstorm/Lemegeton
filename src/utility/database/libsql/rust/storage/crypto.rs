@@ -255,6 +255,16 @@ mod tests {
     }
 
     #[test]
+    fn database_backup_manifest_signatures_are_context_bound_and_tamper_evident() {
+        let cipher = StorageCipher::from_single_key("backup", [17_u8; 32]).unwrap();
+        let payload = br#"{"format":"lemegeton-database-backup","version":2}"#;
+        let signature = cipher.sign("database-backup-manifest:v2", payload).unwrap();
+        assert!(cipher.verify("database-backup-manifest:v2", payload, &signature).is_ok());
+        assert!(cipher.verify("database-backup-manifest:v2", b"modified", &signature).is_err());
+        assert!(cipher.verify("different-context", payload, &signature).is_err());
+    }
+
+    #[test]
     fn ml_dsa_65_signatures_are_context_bound_and_tamper_evident() {
         let cipher = StorageCipher::from_single_key("primary", [9_u8; 32]).unwrap();
         let signature = cipher.sign("dashboard-outbox", b"event-payload").unwrap();
