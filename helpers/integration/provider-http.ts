@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { cacheGet, cacheSet } from "../../src/utility/database/Redis/cache.js";
+import { resolveApiProviderId } from "../api/registry.js";
+import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
 
 export interface ProviderHttpCacheOptions { namespace: string; key: string; ttlSeconds: number; }
 interface CachedProviderResponse { status: 200; contentType: string | null; body: string; }
@@ -147,7 +149,11 @@ export async function fetchProviderResponse(
   }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await fetcher(input, init);
+    const response = await providerHealth.run(
+      resolveApiProviderId(input),
+      () => fetcher(input, init),
+      value => isTransientProviderStatus(value.status),
+    );
     if (cache && cacheableResponse(response)) {
       const ttlSeconds = cacheTtlSeconds(response, cache.ttlSeconds);
       const body = ttlSeconds > 0 ? await readBoundedCacheBody(response, MAX_CACHED_PROVIDER_BODY_BYTES) : null;

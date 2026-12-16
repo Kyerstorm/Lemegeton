@@ -70,7 +70,7 @@ export const API_ENDPOINT_MATCHERS: readonly ApiEndpointMatcher[] = [
   { providerId: "google-books", hostname: "www.googleapis.com", pathPrefix: "/books/v1/" },
   { providerId: "youtube-data-api", hostname: "www.googleapis.com", pathPrefix: "/youtube/v3/" },
   { providerId: "bookbrainz", hostname: "api.bookbrainz.org" },
-  { providerId: "open-library", hostname: "openlibrary.org", pathPrefix: "/search/" },
+  { providerId: "open-library", hostname: "openlibrary.org", pathPrefix: "/search" },
   { providerId: "wikidata", hostname: "www.wikidata.org", pathPrefix: "/w/api.php" },
   { providerId: "musicbrainz", hostname: "musicbrainz.org", pathPrefix: "/ws/2/" },
   { providerId: "last-fm", hostname: "ws.audioscrobbler.com" },
@@ -90,7 +90,7 @@ export const API_ENDPOINT_MATCHERS: readonly ApiEndpointMatcher[] = [
 export const API_FALLBACK_ROUTES = {
   "media.anime.search": ["shikimori", "myanimelist"],
   "media.manga.search": ["shikimori", "myanimelist"],
-  "media.book.search": ["bookbrainz", "google-books"],
+  "media.book.search": ["bookbrainz", "open-library", "google-books"],
   "media.publisher.search": ["bookbrainz", "google-books"],
   "media.screen.search": ["tmdb", "trakt", "thetvdb"],
 } as const satisfies Readonly<Record<string, readonly string[]>>;

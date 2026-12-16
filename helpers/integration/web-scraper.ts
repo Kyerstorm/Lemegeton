@@ -4,6 +4,8 @@ import { Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
 import { isIP } from "node:net";
 import { isPublicUnicastAddress } from "../security/public-address.js";
+import { resolveApiProviderId } from "../api/registry.js";
+import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
 import axios from "axios";
 import { extractFromHtml } from "@extractus/article-extractor";
 import { load } from "cheerio";
@@ -547,21 +549,23 @@ export async function fetchXml<T = unknown>(
 url: string,
 options: Omit<ScrapeOptions, "engine" | "selectors" | "includeLinks" | "includeText" | "includeHtml" | "includeStructuredData"> = {},
 ): Promise<T> {
-const response = await fetchResource(url, {
-timeoutMs: options.timeoutMs,
-retries: options.retries,
-headers: options.headers,
-method: options.method,
-body: options.body,
-fetchImpl: options.fetchImpl,
-maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES,
-maxRetryDelayMs: options.maxRetryDelayMs,
+return providerHealth.run(resolveApiProviderId(url), async () => {
+  const response = await fetchResource(url, {
+    timeoutMs: options.timeoutMs,
+    retries: options.retries,
+    headers: options.headers,
+    method: options.method,
+    body: options.body,
+    fetchImpl: options.fetchImpl,
+    maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES,
+    maxRetryDelayMs: options.maxRetryDelayMs,
+  });
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType && !/(?:xml|rss|atom)/i.test(contentType)) {
+    throw new ScrapeRequestError("Expected XML from " + response.url + ", received " + contentType + ".");
+  }
+  return parseXmlDocument(response.text) as T;
 });
-const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
-if (contentType && !/(?:xml|rss|atom)/i.test(contentType)) {
-throw new ScrapeRequestError("Expected XML from " + response.url + ", received " + contentType + ".");
-}
-return parseXmlDocument(response.text) as T;
 }
 
 export function extractStructuredData(html: string): Record<string, unknown>[] {
@@ -931,23 +935,27 @@ async function fetchFirecrawlPage(url: string, options: ScrapeOptions): Promise<
 
 export async function fetchPublicPage(url: string, options: ScrapeOptions = {}): Promise<ScrapeResult> {
 const validated = validatePublicHttpUrl(url);
-if (options.engine === "firecrawl") return fetchFirecrawlPage(validated.toString(), options);
-if (options.engine === "browser") return fetchBrowserPage(validated.toString(), options);
-const response = await fetchResource(validated.toString(), { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
-const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
-if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
-throw new ScrapeRequestError("Expected HTML from " + response.url + ", received " + contentType + ".");
-}
-return await extractPageData(response.url, response.text, response.status, "fetch", options);
+return providerHealth.run(resolveApiProviderId(validated), async () => {
+  if (options.engine === "firecrawl") return fetchFirecrawlPage(validated.toString(), options);
+  if (options.engine === "browser") return fetchBrowserPage(validated.toString(), options);
+  const response = await fetchResource(validated.toString(), { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+    throw new ScrapeRequestError("Expected HTML from " + response.url + ", received " + contentType + ".");
+  }
+  return await extractPageData(response.url, response.text, response.status, "fetch", options);
+}, result => isTransientProviderStatus(result.statusCode));
 }
 
 export async function fetchJson<T = unknown>(url: string, options: Omit<ScrapeOptions, "engine" | "selectors" | "includeLinks" | "includeText" | "includeHtml"> = {}): Promise<T> {
-const response = await fetchResource(url, { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
-try {
-return JSON.parse(response.text) as T;
-} catch {
-throw new ScrapeRequestError("The provider returned invalid JSON for " + response.url + ".");
-}
+return providerHealth.run(resolveApiProviderId(url), async () => {
+  const response = await fetchResource(url, { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
+  try {
+    return JSON.parse(response.text) as T;
+  } catch {
+    throw new ScrapeRequestError("The provider returned invalid JSON for " + response.url + ".");
+  }
+});
 }
 
 export async function fetchMany(urls: string[], options: ScrapeOptions & { concurrency?: number } = {}): Promise<ScrapeManyResult[]> {
