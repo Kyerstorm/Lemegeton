@@ -45,6 +45,7 @@ These source-visible controls reflect the implementation after the 30 November 2
 - [x] First-run server-setup routes independently verify current guild membership and bot installation in Rust while preserving the recorded-inviter exception.
 - [x] Bot-wide moderator authority is resolved server-side by the Rust API.
 - [x] TypeScript bridge bearer authentication uses constant-time comparison.
+- [x] The shared Rust HTTP client refuses automatic redirects for Discord and private bridge requests, preventing bearer credential forwarding.
 - [x] Rust refuses to call the bridge when its configured bridge secret is shorter than 32 characters.
 - [x] Bridge URLs are restricted to loopback by the Rust configuration helper.
 - [x] Bridge routes perform additional actor/guild checks before protected operations.

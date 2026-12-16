@@ -1,7 +1,13 @@
 use super::*;
 use axum::{response::IntoResponse, Json};
 use serde_json::json;
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+};
     use axum::http::HeaderValue;
     async fn mock_dashboard_bridge(headers: HeaderMap) -> impl IntoResponse {
         let authorized = headers.get(header::AUTHORIZATION)
@@ -41,6 +47,59 @@ use std::collections::HashSet;
         server.abort();
     }
 
+
+    #[tokio::test]
+    async fn dashboard_http_client_does_not_follow_internal_bridge_redirects() {
+        use axum::{routing::get, Router};
+
+        let target_hits = Arc::new(AtomicUsize::new(0));
+        let target_counter = target_hits.clone();
+        let target_app = Router::new().route("/collect", get(move || {
+            let hits = target_counter.clone();
+            async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                Json(json!({"received": true}))
+            }
+        }));
+        let target_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_address = target_listener.local_addr().unwrap();
+        let target_server = tokio::spawn(async move {
+            axum::serve(target_listener, target_app).await.unwrap();
+        });
+
+        let redirect_target = format!("http://{target_address}/collect");
+        let redirect_app = Router::new().route("/guilds", get(move || {
+            let location = redirect_target.clone();
+            async move {
+                let mut response = (
+                    StatusCode::FOUND,
+                    Json(json!({"error": "redirect response"})),
+                ).into_response();
+                response.headers_mut().insert(
+                    header::LOCATION,
+                    HeaderValue::from_str(&location).unwrap(),
+                );
+                response
+            }
+        }));
+        let redirect_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let redirect_address = redirect_listener.local_addr().unwrap();
+        let redirect_server = tokio::spawn(async move {
+            axum::serve(redirect_listener, redirect_app).await.unwrap();
+        });
+
+        let mut config = test_state().config.as_ref().clone();
+        config.bridge_url = format!("http://{redirect_address}");
+        config.bridge_secret = "acceptance-bridge-secret-0123456789".to_string();
+        let state = AppState::new(config);
+        let result = bridge_json(&state, Method::GET, "/guilds", None).await;
+
+        assert!(result.is_err());
+        assert_eq!(target_hits.load(Ordering::SeqCst), 0);
+
+        redirect_server.abort();
+        target_server.abort();
+    }
 
     fn test_state() -> AppState {
         AppState::new(AppConfig {
