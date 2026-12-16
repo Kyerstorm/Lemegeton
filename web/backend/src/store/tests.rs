@@ -148,6 +148,50 @@ use super::*;
     }
 
     #[tokio::test]
+    async fn session_idle_expiry_never_exceeds_the_absolute_lifetime() {
+        let (path, directory) = temporary_database();
+        let store = DashboardStore::open(&path, None).unwrap();
+        let issued_at = 100_u64;
+        let absolute_expiry = issued_at + 30 * 24 * 60 * 60;
+        assert!(store.insert_session("absolute-session", &session(), issued_at, 5).await.unwrap());
+
+        let first = store.get_session("absolute-session", 200, 60 * 24 * 60 * 60).await.unwrap().unwrap();
+        assert_eq!(first.expires_at, absolute_expiry);
+
+        let renewed = store.get_session("absolute-session", absolute_expiry - 10, 300).await.unwrap().unwrap();
+        assert_eq!(renewed.expires_at, absolute_expiry);
+        assert!(store.get_session("absolute-session", absolute_expiry, 300).await.unwrap().is_none());
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn existing_session_tables_receive_the_absolute_expiry_column() {
+        let (path, directory) = temporary_database();
+        let legacy = lemegeton_storage::LibSqlStore::open(&path).await.unwrap();
+        legacy.execute_batch(
+            "CREATE TABLE dashboard_sessions (
+                session_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                access_expires_at INTEGER NOT NULL,
+                refresh_lease_until INTEGER
+            )"
+        ).await.unwrap();
+        drop(legacy);
+
+        let store = DashboardStore::open(&path, None).unwrap();
+        let columns = store.database.query("PRAGMA table_info(dashboard_sessions)", Vec::new()).await.unwrap();
+        assert!(columns.rows.iter().any(|row| {
+            row.get("name").and_then(JsonValue::as_str) == Some("absolute_expires_at")
+        }));
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
     async fn session_cap_and_expired_rows_are_enforced_across_instances() {
         let (path, directory) = temporary_database();
         let first = DashboardStore::open(&path, None).unwrap();

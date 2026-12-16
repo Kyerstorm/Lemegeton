@@ -28,6 +28,8 @@ These source-visible controls reflect the implementation after the 30 November 2
 - [x] OAuth callback is bound to a distinct browser nonce and uses constant-time equality for the nonce comparison.
 - [x] OAuth callback code and state inputs have length bounds.
 - [x] Dashboard sessions are stored server-side and support invalidation.
+- [x] Sliding session expiry is capped by a 30-day absolute lifetime stored separately from the encrypted session payload.
+- [x] Existing session tables are migrated idempotently; legacy sessions receive a bounded absolute lifetime on first read.
 - [x] Session refresh uses a database-backed lease to avoid concurrent refresh races.
 - [x] Logout removes the local session before attempting remote Discord token revocation.
 - [x] Authenticated write requests validate Origin and a per-session CSRF token in constant time.

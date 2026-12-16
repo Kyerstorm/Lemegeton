@@ -47,7 +47,8 @@ The Rust/Axum backend is the browser-facing security boundary:
 
 - receives the OAuth start and callback;
 - derives PKCE S256 and stores the verifier with the single-use state and browser-bound nonce;
-- stores dashboard sessions server-side;
+- stores dashboard sessions server-side with a sliding idle timeout capped by a 30-day absolute lifetime;
+- rejects and removes sessions after either expiry boundary, even when active requests continually renew the idle timeout;
 - checks session validity and refreshes Discord tokens server-side;
 - validates Origin and CSRF for state-changing requests;
 - applies request rate limits;

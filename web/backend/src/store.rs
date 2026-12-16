@@ -45,7 +45,8 @@ impl DashboardStore {
                         payload TEXT NOT NULL,
                         expires_at INTEGER NOT NULL,
                         access_expires_at INTEGER NOT NULL,
-                        refresh_lease_until INTEGER
+                        refresh_lease_until INTEGER,
+                        absolute_expires_at INTEGER NOT NULL DEFAULT 0
                     );
                     CREATE INDEX IF NOT EXISTS dashboard_sessions_expiry_idx
                         ON dashboard_sessions (expires_at);
@@ -93,6 +94,16 @@ impl DashboardStore {
                 if !has_code_verifier {
                     database.execute_batch(
                         "ALTER TABLE dashboard_oauth_states ADD COLUMN code_verifier TEXT NOT NULL DEFAULT ''"
+                    ).await?;
+                }
+
+                let session_columns = database.query("PRAGMA table_info(dashboard_sessions)", Vec::new()).await?;
+                let has_absolute_expiry = session_columns.rows.iter().any(|row| {
+                    row.get("name").and_then(JsonValue::as_str) == Some("absolute_expires_at")
+                });
+                if !has_absolute_expiry {
+                    database.execute_batch(
+                        "ALTER TABLE dashboard_sessions ADD COLUMN absolute_expires_at INTEGER NOT NULL DEFAULT 0"
                     ).await?;
                 }
 
