@@ -1,4 +1,5 @@
 import type { BotConfig } from "../../runtime/config.js";
+import { executeApiFallback, type ApiFallbackAdapter } from "../../api/fallback.js";
 import {
   fetchJson,
   fetchXml,
@@ -7,6 +8,8 @@ import { MEDIA_SOURCES, getMediaSource } from "../../media/media-source-registry
 import { MediaWikiClient, MEDIA_WIKI_SOURCE_IDS } from "./mediawiki.js";
 import { getMusicRuntime } from "../music/music.js";
 import { GoogleBooksClient } from "../books/google-books.js";
+import { OpenLibraryClient } from "../books/open-library.js";
+import { TmdbClient } from "./tmdb.js";
 
 export type MediaSourceSearchCategory = "anime" | "manga" | "screen" | "book" | "music" | "community";
 
@@ -385,6 +388,8 @@ export class MediaSourceClients {
   private redditLogin: Promise<string> | null = null;
   private readonly musicRuntime: ReturnType<typeof getMusicRuntime>;
   private readonly googleBooks: GoogleBooksClient;
+  private readonly openLibrary: OpenLibraryClient;
+  private readonly tmdb: TmdbClient;
 
   constructor(
     private readonly config: BotConfig,
@@ -392,40 +397,102 @@ export class MediaSourceClients {
   ) {
     this.musicRuntime = getMusicRuntime(config);
     this.googleBooks = new GoogleBooksClient(config.googleBooksApiKey, fetcher);
+    this.openLibrary = new OpenLibraryClient(fetcher);
+    this.tmdb = new TmdbClient(config.tmdbBearerToken, fetcher);
   }
 
   async search(query: string, category: MediaSourceSearchCategory): Promise<MediaSourceSearchRecord[]> {
     const term = queryText(query);
-    const tasks: Array<Promise<MediaSourceSearchRecord[]>> = [];
     if (category === "anime" || category === "manga") {
-      tasks.push(this.searchShikimori(term, category));
-      if (this.config.myAnimeListClientId) tasks.push(this.searchMyAnimeList(term, category));
-    } else if (category === "screen") {
-       
-       
-    } else if (category === "book") {
-      tasks.push(this.searchBookBrainz(term));
-      if (this.config.hardcoverApiToken) tasks.push(this.searchHardcover(term));
-    } else if (category === "music") {
-      tasks.push(this.searchMusicPlatforms(term));
+      const routeId = category === "anime" ? "media.anime.search" : "media.manga.search";
+      return this.searchWithFallback(routeId, [
+        { providerId: "shikimori", run: () => this.searchShikimori(term, category) },
+        {
+          providerId: "myanimelist",
+          enabled: Boolean(this.config.myAnimeListClientId),
+          run: () => this.searchMyAnimeList(term, category),
+        },
+      ]);
+    }
+    if (category === "book") {
+      return this.searchWithFallback("media.book.search", [
+        { providerId: "bookbrainz", run: () => this.searchBookBrainz(term) },
+        { providerId: "open-library", run: async () => (await this.openLibrary.searchTitle(term)).flatMap(book => {
+          const item = record("open-library", book.workId, book.title, book.sourceUrl, "book", {
+            date: book.firstPublishYear === null ? null : String(book.firstPublishYear),
+          });
+          return item ? [item] : [];
+        }) },
+        { providerId: "google-books", run: async () => (await this.googleBooks.search(term)).flatMap(book => {
+          const item = record("google-books", book.id, book.title, book.sourceUrl, "book", {
+            summary: book.description,
+            date: book.publishedDate,
+          });
+          return item ? [item] : [];
+        }) },
+      ]);
+    }
+    if (category === "screen") {
+      return this.searchWithFallback("media.screen.search", [
+        {
+          providerId: "tmdb",
+          enabled: Boolean(this.config.tmdbBearerToken),
+          run: async () => {
+            const [movies, shows] = await Promise.all([
+              this.tmdb.search(term, "movie"),
+              this.tmdb.search(term, "tv"),
+            ]);
+            return [...movies, ...shows].flatMap(media => {
+              const item = record("tmdb", String(media.id), media.title, media.sourceUrl, "screen", {
+                summary: media.overview,
+                date: media.releaseDate,
+              });
+              return item ? [item] : [];
+            });
+          },
+        },
+        {
+          providerId: "trakt",
+          enabled: Boolean(this.config.traktClientId),
+          run: () => this.searchTrakt(term),
+        },
+        {
+          providerId: "thetvdb",
+          enabled: Boolean(this.config.tvdbAccessEnabled && this.config.tvdbApiKey),
+          allowLicensed: this.config.tvdbAccessEnabled,
+          run: () => this.searchTvdb(term),
+        },
+      ]);
+    }
+    if (category === "music") {
+      const tasks: Array<Promise<MediaSourceSearchRecord[]>> = [this.searchMusicPlatforms(term)];
       if (this.config.lastFmApiKey) tasks.push(this.searchLastFm(term));
       if (this.config.setlistFmApiKey && this.config.setlistFmNonCommercialConfirmed) tasks.push(this.searchSetlistFm(term));
-    } else if (category === "community") {
-       
+      const settled = await Promise.allSettled(tasks);
+      return uniqueRecords(settled.flatMap(result => result.status === "fulfilled" ? result.value : []));
     }
+    return [];
+  }
 
-    const settled = await Promise.allSettled(tasks);
-    return uniqueRecords(settled.flatMap(result => result.status === "fulfilled" ? result.value : []));
+  private async searchWithFallback(
+    routeId: string,
+    adapters: readonly ApiFallbackAdapter<MediaSourceSearchRecord[]>[],
+  ): Promise<MediaSourceSearchRecord[]> {
+    try {
+      const results = await executeApiFallback(routeId, adapters, providers =>
+        uniqueRecords(providers.flatMap(provider => provider.value)));
+      return results;
+    } catch {
+      return [];
+    }
   }
 
   async searchOrganizations(query: string): Promise<MediaSourceSearchRecord[]> {
     const term = queryText(query);
-    const [googleBooks, bookBrainz] = await Promise.all([
-      this.searchGoogleBooksPublishers(term).catch(() => []),
-      this.searchBookBrainz(term, "publisher").catch(() => []),
+    return this.searchWithFallback("media.publisher.search", [
+      { providerId: "bookbrainz", run: () => this.searchBookBrainz(term, "publisher") },
+      { providerId: "google-books", run: () => this.searchGoogleBooksPublishers(term) },
     ]);
-    return uniqueRecords([...googleBooks, ...bookBrainz])
-      .filter(item => item.category === "organization");
   }
 
   async searchEnabledMediaWikis(query: string): Promise<MediaSourceSearchRecord[]> {
