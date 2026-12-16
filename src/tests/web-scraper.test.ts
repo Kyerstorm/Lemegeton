@@ -400,3 +400,27 @@ test("fetchMany enforces concurrency and preserves input ordering", async () => 
     "fourth",
   ]);
 });
+
+
+test("scraper requests participate in per-source circuit health", async () => {
+  const { providerHealth } = await import("../../helpers/api/provider-health.js");
+  const { fetchPublicPage: scrapePage } = await import("../../helpers/integration/web-scraper.js");
+  providerHealth.reset("novelfire");
+  const fetchImpl: typeof fetch = async () => new Response("upstream unavailable", { status: 503 });
+
+  try {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await assert.rejects(
+        scrapePage("https://novelfire.net/catalogue", { fetchImpl, retries: 0 }),
+        /HTTP 503/,
+      );
+    }
+    assert.equal(providerHealth.snapshot().find(item => item.providerId === "novelfire")?.state, "open");
+    await assert.rejects(
+      scrapePage("https://novelfire.net/catalogue", { fetchImpl, retries: 0 }),
+      /circuit is cooling down/i,
+    );
+  } finally {
+    providerHealth.reset("novelfire");
+  }
+});

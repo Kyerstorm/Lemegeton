@@ -251,3 +251,49 @@ test("source reference directory includes Novel Updates and supported search lin
   assert.ok(links.some(link => link.id === "anilist" && link.url?.includes("Example%20title")));
 });
 
+
+
+test("media search uses MyAnimeList only after the Shikimori primary fails", async () => {
+  const requestedHosts: string[] = [];
+  const fetcher: typeof fetch = async input => {
+    const url = new URL(String(input));
+    requestedHosts.push(url.hostname);
+    if (url.hostname === "shikimori.one") return new Response("temporarily unavailable", { status: 503 });
+    if (url.hostname === "api.myanimelist.net") {
+      return new Response(JSON.stringify({
+        data: [{ node: { id: 77, title: "Fallback title", rating: "PG-13", start_date: "2021" } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error("Unexpected provider " + url.hostname);
+  };
+  const clients = new MediaSourceClients(loadConfig({
+    DISCORD_TOKEN: "test-token",
+    BOT_ID: "123456789012345678",
+    MAL_CLIENT_ID: "test-client",
+  }), fetcher);
+
+  const results = await clients.search("Fallback title", "anime");
+  assert.deepEqual(results.map(item => item.sourceId), ["myanimelist"]);
+  assert.equal(requestedHosts.filter(host => host === "shikimori.one").length, 2);
+  assert.equal(requestedHosts.filter(host => host === "api.myanimelist.net").length, 1);
+});
+
+test("a successful empty primary media response does not trigger an API fallback", async () => {
+  const requestedHosts: string[] = [];
+  const fetcher: typeof fetch = async input => {
+    const url = new URL(String(input));
+    requestedHosts.push(url.hostname);
+    if (url.hostname === "shikimori.one") {
+      return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error("Fallback provider must not be called");
+  };
+  const clients = new MediaSourceClients(loadConfig({
+    DISCORD_TOKEN: "test-token",
+    BOT_ID: "123456789012345678",
+    MAL_CLIENT_ID: "test-client",
+  }), fetcher);
+
+  assert.deepEqual(await clients.search("No matching title", "anime"), []);
+  assert.deepEqual(requestedHosts, ["shikimori.one"]);
+});
