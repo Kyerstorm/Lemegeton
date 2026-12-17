@@ -553,7 +553,7 @@ export async function addCouncilEvidence(input: {
   sources: readonly string[];
   canModerate?: boolean;
 }): Promise<number> {
-  const sources = parseEvidenceLinks(input.sources);
+  const sources = parseCouncilEvidenceLinks(input.sources);
   if (!sources.length) throw new Error("Provide at least one HTTPS evidence link or attachment.");
   return transaction(async client => {
     const proposalResult = await client.query(
