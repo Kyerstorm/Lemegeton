@@ -490,7 +490,7 @@ jobs:
           done
           headers="$(curl --silent --dump-header - --output /dev/null "$base/login")"
           printf '%s\n' "$headers" | grep -Eiq '^strict-transport-security:'
-      - name: Run bounded dashboard HTTP load and recovery stress tests
+      - name: Run ten-level dashboard HTTP load and recovery stress tests
         id: stress
         if: steps.smoke.outcome == 'success'
         continue-on-error: true
@@ -505,74 +505,115 @@ jobs:
             { path: "/health/ready", requireBody: false },
             { path: "/login", requireBody: true }
           ];
-          const phases = [
-            { name: "warm-up", requests: 250, concurrency: 8 },
-            { name: "steady", requests: 1200, concurrency: 24 },
-            { name: "burst", requests: 2000, concurrency: 48 }
-          ];
-          const failures = [];
+          const levels = Array.from({ length: 10 }, (_, index) => ({
+            level: index + 1,
+            requests: (index + 1) * 10800,
+            concurrency: (index + 1) * 12
+          }));
+          const levelBudgetMs = 180000;
+          const totalBudgetMs = 12 * 60 * 1000;
+          const runStarted = performance.now();
           const percentile = (values, fraction) =>
             values[Math.max(0, Math.ceil(values.length * fraction) - 1)] ?? Infinity;
+          const findings = [];
+          let completedLevels = 0;
 
-          for (const phase of phases) {
+          if (levels.length !== 10 || levels[9].requests !== 108000) {
+            throw new Error("Stress profile must contain ten levels ending at exactly 108000 requests.");
+          }
+
+          console.log("Dashboard stress profile: ten progressive levels; Level 10 = 108000 requests.");
+          for (const level of levels) {
+            if (performance.now() - runStarted >= totalBudgetMs) {
+              findings.push("Global 12-minute stress-test budget exhausted before the next level.");
+              break;
+            }
+
             let next = 0;
-            const latencies = new Array(phase.requests);
-            const phaseFailures = [];
-            const started = performance.now();
-            await Promise.all(Array.from({ length: phase.concurrency }, async () => {
+            let completed = 0;
+            let requestFailures = 0;
+            const failureSamples = [];
+            const latencies = [];
+            const levelStarted = performance.now();
+            const levelDeadline = levelStarted + levelBudgetMs;
+
+            await Promise.all(Array.from({ length: level.concurrency }, async () => {
               while (true) {
+                if (performance.now() >= levelDeadline || performance.now() - runStarted >= totalBudgetMs) return;
                 const index = next++;
-                if (index >= phase.requests) return;
+                if (index >= level.requests) return;
                 const route = routes[index % routes.length];
-                const began = performance.now();
+                const requestStarted = performance.now();
                 try {
                   const response = await fetch(base + route.path, {
                     redirect: "manual",
-                    signal: AbortSignal.timeout(5000)
+                    signal: AbortSignal.timeout(10000)
                   });
                   const body = await response.arrayBuffer();
-                  latencies[index] = performance.now() - began;
                   if (response.status !== 200 || (route.requireBody && body.byteLength === 0)) {
-                    phaseFailures.push(`${route.path}: HTTP ${response.status}, ${body.byteLength} response bytes`);
+                    requestFailures++;
+                    if (failureSamples.length < 25) {
+                      failureSamples.push(`${route.path}: HTTP ${response.status}, ${body.byteLength} response bytes`);
+                    }
                   }
                 } catch (error) {
-                  latencies[index] = performance.now() - began;
-                  phaseFailures.push(`${route.path}: ${error?.message ?? String(error)}`);
+                  requestFailures++;
+                  if (failureSamples.length < 25) {
+                    failureSamples.push(`${route.path}: ${error?.message ?? String(error)}`);
+                  }
+                } finally {
+                  latencies.push(performance.now() - requestStarted);
+                  completed++;
                 }
               }
             }));
 
-            const elapsed = performance.now() - started;
-            const sorted = latencies.filter(Number.isFinite).sort((a, b) => a - b);
+            const elapsed = performance.now() - levelStarted;
+            const sorted = latencies.sort((a, b) => a - b);
             const p50 = percentile(sorted, 0.50);
             const p95 = percentile(sorted, 0.95);
             const p99 = percentile(sorted, 0.99);
-            const requestsPerSecond = Math.round(phase.requests / (elapsed / 1000));
+            const requestsPerSecond = Math.round(completed / (elapsed / 1000));
+            const complete = completed === level.requests;
+            const withinTime = elapsed <= levelBudgetMs && performance.now() - runStarted <= totalBudgetMs;
+            const passed = complete && withinTime && requestFailures === 0 && p95 <= 3000 && p99 <= 5000;
+
             console.log(
-              `${phase.name}: ${phase.requests} requests at concurrency ${phase.concurrency}; ` +
-              `${requestsPerSecond} req/s; p50=${p50.toFixed(1)}ms; ` +
-              `p95=${p95.toFixed(1)}ms; p99=${p99.toFixed(1)}ms; failures=${phaseFailures.length}`
+              `Level ${level.level}/10: ${completed}/${level.requests} requests; ` +
+              `concurrency=${level.concurrency}; ${requestsPerSecond} req/s; ` +
+              `p50=${p50.toFixed(1)}ms; p95=${p95.toFixed(1)}ms; p99=${p99.toFixed(1)}ms; ` +
+              `errors=${requestFailures}; result=${passed ? "PASS" : "FAIL"}`
             );
-            failures.push(...phaseFailures);
-            if (sorted.length !== phase.requests || elapsed > 90000 || p95 > 3000 || p99 > 5000) {
-              failures.push(`${phase.name}: exceeded completeness, 90s, p95 3s, or p99 5s budget`);
+
+            if (!passed) {
+              findings.push(`Level ${level.level}/10 failed completeness, time, error, p95, or p99 limits.`);
+              for (const sample of failureSamples) findings.push(`Level ${level.level}: ${sample}`);
+              console.error(`Load ramp stopped at Level ${level.level}/10; higher levels were not attempted against an unhealthy target.`);
+              break;
             }
+
+            completedLevels++;
+            await new Promise(resolve => setTimeout(resolve, 1000));
           }
 
           let recoveryPassed = 0;
           for (let index = 0; index < 10; index++) {
             try {
               const response = await fetch(base + "/health/ready", { signal: AbortSignal.timeout(5000) });
-              if (response.status !== 200) failures.push(`recovery probe ${index + 1}: HTTP ${response.status}`);
+              if (response.status !== 200) findings.push(`Recovery probe ${index + 1}: HTTP ${response.status}`);
               else recoveryPassed++;
             } catch (error) {
-              failures.push(`recovery probe ${index + 1}: ${error?.message ?? String(error)}`);
+              findings.push(`Recovery probe ${index + 1}: ${error?.message ?? String(error)}`);
             }
           }
+
+          console.log(`Completed levels: ${completedLevels}/10; Level 10 target: 108000 requests.`);
           console.log(`Post-load recovery: ${recoveryPassed}/10 readiness probes passed.`);
-          if (failures.length > 0) {
-            console.error(`Stress validation failed with ${failures.length} finding(s):`);
-            for (const failure of failures.slice(0, 25)) console.error(`- ${failure}`);
+          if (completedLevels !== 10) findings.push(`Only ${completedLevels} of 10 stress levels completed.`);
+          if (recoveryPassed !== 10) findings.push("Dashboard failed post-load readiness recovery.");
+          if (findings.length > 0) {
+            console.error(`Stress validation failed with ${findings.length} finding(s):`);
+            for (const finding of findings.slice(0, 35)) console.error(`- ${finding}`);
             process.exitCode = 1;
           }
           NODE
