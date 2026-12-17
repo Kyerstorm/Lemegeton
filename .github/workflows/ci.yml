@@ -162,7 +162,7 @@ jobs:
             echo "No compiled bot test files were emitted." >&2
             exit 1
           fi
-          node --test "${test_files[@]}"
+          node --test --experimental-test-coverage "${test_files[@]}"
         continue-on-error: true
       - name: Record this job for the final CI gate
         continue-on-error: true
@@ -412,6 +412,7 @@ jobs:
       zap_result: ${{ steps.zap.outcome }}
       sbom_result: ${{ steps.sbom.outcome }}
       sbom_upload_result: ${{ steps.sbom_upload.outcome }}
+      stress_result: ${{ steps.stress.outcome }}
     timeout-minutes: 45
     steps:
       - name: Check out v3 source
@@ -489,6 +490,97 @@ jobs:
           done
           headers="$(curl --silent --dump-header - --output /dev/null "$base/login")"
           printf '%s\n' "$headers" | grep -Eiq '^strict-transport-security:'
+      - name: Run bounded dashboard HTTP load and recovery stress tests
+        id: stress
+        if: steps.smoke.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -Eeuo pipefail
+          report="$RUNNER_TEMP/dashboard-stress-report.txt"
+          set +e
+          docker run --rm --network host --entrypoint node lemegeton:ci \
+            --input-type=commonjs - > "$report" 2>&1 <<'NODE'
+          const base = "http://127.0.0.1:18080";
+          const routes = [
+            { path: "/health/ready", requireBody: false },
+            { path: "/login", requireBody: true }
+          ];
+          const phases = [
+            { name: "warm-up", requests: 250, concurrency: 8 },
+            { name: "steady", requests: 1200, concurrency: 24 },
+            { name: "burst", requests: 2000, concurrency: 48 }
+          ];
+          const failures = [];
+          const percentile = (values, fraction) =>
+            values[Math.max(0, Math.ceil(values.length * fraction) - 1)] ?? Infinity;
+
+          for (const phase of phases) {
+            let next = 0;
+            const latencies = new Array(phase.requests);
+            const phaseFailures = [];
+            const started = performance.now();
+            await Promise.all(Array.from({ length: phase.concurrency }, async () => {
+              while (true) {
+                const index = next++;
+                if (index >= phase.requests) return;
+                const route = routes[index % routes.length];
+                const began = performance.now();
+                try {
+                  const response = await fetch(base + route.path, {
+                    redirect: "manual",
+                    signal: AbortSignal.timeout(5000)
+                  });
+                  const body = await response.arrayBuffer();
+                  latencies[index] = performance.now() - began;
+                  if (response.status !== 200 || (route.requireBody && body.byteLength === 0)) {
+                    phaseFailures.push(`${route.path}: HTTP ${response.status}, ${body.byteLength} response bytes`);
+                  }
+                } catch (error) {
+                  latencies[index] = performance.now() - began;
+                  phaseFailures.push(`${route.path}: ${error?.message ?? String(error)}`);
+                }
+              }
+            }));
+
+            const elapsed = performance.now() - started;
+            const sorted = latencies.filter(Number.isFinite).sort((a, b) => a - b);
+            const p50 = percentile(sorted, 0.50);
+            const p95 = percentile(sorted, 0.95);
+            const p99 = percentile(sorted, 0.99);
+            const requestsPerSecond = Math.round(phase.requests / (elapsed / 1000));
+            console.log(
+              `${phase.name}: ${phase.requests} requests at concurrency ${phase.concurrency}; ` +
+              `${requestsPerSecond} req/s; p50=${p50.toFixed(1)}ms; ` +
+              `p95=${p95.toFixed(1)}ms; p99=${p99.toFixed(1)}ms; failures=${phaseFailures.length}`
+            );
+            failures.push(...phaseFailures);
+            if (sorted.length !== phase.requests || elapsed > 90000 || p95 > 3000 || p99 > 5000) {
+              failures.push(`${phase.name}: exceeded completeness, 90s, p95 3s, or p99 5s budget`);
+            }
+          }
+
+          let recoveryPassed = 0;
+          for (let index = 0; index < 10; index++) {
+            try {
+              const response = await fetch(base + "/health/ready", { signal: AbortSignal.timeout(5000) });
+              if (response.status !== 200) failures.push(`recovery probe ${index + 1}: HTTP ${response.status}`);
+              else recoveryPassed++;
+            } catch (error) {
+              failures.push(`recovery probe ${index + 1}: ${error?.message ?? String(error)}`);
+            }
+          }
+          console.log(`Post-load recovery: ${recoveryPassed}/10 readiness probes passed.`);
+          if (failures.length > 0) {
+            console.error(`Stress validation failed with ${failures.length} finding(s):`);
+            for (const failure of failures.slice(0, 25)) console.error(`- ${failure}`);
+            process.exitCode = 1;
+          }
+          NODE
+          stress_status=$?
+          set -e
+          cat "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          exit "$stress_status"
       - name: Scan assembled production image with Trivy
         id: image_scan
         if: steps.image.outcome == 'success'
@@ -625,11 +717,12 @@ jobs:
           ZAP_RESULT: ${{ needs.container.outputs.zap_result }}
           SBOM_RESULT: ${{ needs.container.outputs.sbom_result }}
           SBOM_UPLOAD_RESULT: ${{ needs.container.outputs.sbom_upload_result }}
+          STRESS_RESULT: ${{ needs.container.outputs.stress_result }}
         run: |
-          printf 'Production image: %s\nRuntime contract: %s\nHardened web smoke: %s\nTrivy image scan: %s\nNuclei DAST: %s\nOWASP ZAP DAST: %s\nCycloneDX SBOM: %s\nSBOM artifact upload: %s\n' \
-            "$IMAGE_RESULT" "$RUNTIME_RESULT" "$SMOKE_RESULT" "$IMAGE_SCAN_RESULT" "$NUCLEI_RESULT" "$ZAP_RESULT" "$SBOM_RESULT" "$SBOM_UPLOAD_RESULT"
+          printf 'Production image: %s\nRuntime contract: %s\nHardened web smoke: %s\nHTTP load/stress: %s\nTrivy image scan: %s\nNuclei DAST: %s\nOWASP ZAP DAST: %s\nCycloneDX SBOM: %s\nSBOM artifact upload: %s\n' \
+            "$IMAGE_RESULT" "$RUNTIME_RESULT" "$SMOKE_RESULT" "$STRESS_RESULT" "$IMAGE_SCAN_RESULT" "$NUCLEI_RESULT" "$ZAP_RESULT" "$SBOM_RESULT" "$SBOM_UPLOAD_RESULT"
           [[ "$IMAGE_RESULT" == success && "$RUNTIME_RESULT" == success && "$SMOKE_RESULT" == success \
-            && "$IMAGE_SCAN_RESULT" == success && "$NUCLEI_RESULT" == success && "$ZAP_RESULT" == success \
+            && "$STRESS_RESULT" == success && "$IMAGE_SCAN_RESULT" == success && "$NUCLEI_RESULT" == success && "$ZAP_RESULT" == success \
             && "$SBOM_RESULT" == success && "$SBOM_UPLOAD_RESULT" == success ]]
       - name: Record this job for the final CI gate
         continue-on-error: true
@@ -739,6 +832,38 @@ jobs:
         if: always()
         run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
+
+  qa:
+    name: Release-readiness QA and repository audits
+    needs: [ci_start]
+    if: ${{ always() && !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ci_failed: ${{ steps.ci_result.outputs.failed }}
+    steps:
+      - name: Check out v3 source
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        id: node
+        continue-on-error: true
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: "22"
+      - name: Run repository release preflight and complete QA audits
+        id: preflight
+        continue-on-error: true
+        run: npm run release:preflight
+      - name: Record this job for the final CI gate
+        continue-on-error: true
+        id: ci_result
+        if: always()
+        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
   regression:
     needs: [hygiene-report]
@@ -1115,6 +1240,42 @@ jobs:
         if: always()
         run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
 
+
+  dependency-review:
+    name: Pull request dependency delta security review
+    needs: [ci_start]
+    if: ${{ always() && !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ci_failed: ${{ steps.ci_result.outputs.failed }}
+    steps:
+      - name: Review dependency changes in pull requests
+        id: review
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+        with:
+          fail-on-severity: low
+          comment-summary-in-pr: never
+          show-patched-versions: true
+      - name: Record this job for the final CI gate
+        continue-on-error: true
+        id: ci_result
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REVIEW_RESULT: ${{ steps.review.outcome }}
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" || "$REVIEW_RESULT" == "success" ]]; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          fi
 
   secrets:
     needs: [dependency-report]
@@ -1517,7 +1678,7 @@ jobs:
 
   ci-result:
     name: Final CI status (after every check)
-    needs: [ci_start, typecheck, tests, bot-report, frontend, frontend-report, rust, rust-report, container, container-report, hygiene, hygiene-report, regression, adversarial-fixtures, source-audit, analyze, bot-npm, frontend-npm, rust-cargo, dependency-report, secrets, filesystem, actionlint, zizmor, semgrep, oauth, discord, providers]
+    needs: [ci_start, typecheck, tests, bot-report, frontend, frontend-report, rust, rust-report, container, container-report, hygiene, hygiene-report, qa, regression, adversarial-fixtures, source-audit, analyze, bot-npm, frontend-npm, rust-cargo, dependency-report, dependency-review, secrets, filesystem, actionlint, zizmor, semgrep, oauth, discord, providers]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1540,6 +1701,7 @@ jobs:
             container-report=${{ needs.container-report.outputs.ci_failed }}
             hygiene=${{ needs.hygiene.outputs.ci_failed }}
             hygiene-report=${{ needs.hygiene-report.outputs.ci_failed }}
+            qa=${{ needs.qa.outputs.ci_failed }}
             regression=${{ needs.regression.outputs.ci_failed }}
             adversarial-fixtures=${{ needs.adversarial-fixtures.outputs.ci_failed }}
             source-audit=${{ needs.source-audit.outputs.ci_failed }}
@@ -1548,6 +1710,7 @@ jobs:
             frontend-npm=${{ needs.frontend-npm.outputs.ci_failed }}
             rust-cargo=${{ needs.rust-cargo.outputs.ci_failed }}
             dependency-report=${{ needs.dependency-report.outputs.ci_failed }}
+            dependency-review=${{ needs.dependency-review.outputs.ci_failed }}
             secrets=${{ needs.secrets.outputs.ci_failed }}
             filesystem=${{ needs.filesystem.outputs.ci_failed }}
             actionlint=${{ needs.actionlint.outputs.ci_failed }}
@@ -1569,6 +1732,7 @@ jobs:
             container-report=${{ needs.container-report.result }}
             hygiene=${{ needs.hygiene.result }}
             hygiene-report=${{ needs.hygiene-report.result }}
+            qa=${{ needs.qa.result }}
             regression=${{ needs.regression.result }}
             adversarial-fixtures=${{ needs.adversarial-fixtures.result }}
             source-audit=${{ needs.source-audit.result }}
@@ -1577,6 +1741,7 @@ jobs:
             frontend-npm=${{ needs.frontend-npm.result }}
             rust-cargo=${{ needs.rust-cargo.result }}
             dependency-report=${{ needs.dependency-report.result }}
+            dependency-review=${{ needs.dependency-review.result }}
             secrets=${{ needs.secrets.result }}
             filesystem=${{ needs.filesystem.result }}
             actionlint=${{ needs.actionlint.result }}
