@@ -21,7 +21,7 @@ import {
 } from "./council-domain.js";
 import type { CouncilBallot, CouncilTallyEntry, CouncilTallyRound } from "./council-tally.js";
 export type { CouncilStatus, CouncilVotingMethod } from "./council-domain.js";
-export type { CouncilBallot, CouncilTallyEntry, CouncilTallyRound } from "./council-tally.js;
+export type { CouncilBallot, CouncilTallyEntry, CouncilTallyRound } from "./council-tally.js";
 
 
 
