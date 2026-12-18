@@ -7,6 +7,31 @@ use super::*;
     static PKCE_VERIFIER_RECEIVED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
     #[test]
+    fn discord_token_validation_requires_complete_bearer_credentials_and_requested_scopes() {
+        let valid = DiscordTokenResponse {
+            access_token: Some("access-token".to_string()),
+            refresh_token: Some("refresh-token".to_string()),
+            token_type: Some("Bearer".to_string()),
+            expires_in: Some(3600),
+            scope: Some("identify guilds".to_string()),
+        };
+        assert!(valid_discord_token_response(&valid));
+
+        let mut missing_refresh = valid.clone();
+        missing_refresh.refresh_token = None;
+        assert!(!valid_discord_token_response(&missing_refresh));
+        let mut wrong_type = valid.clone();
+        wrong_type.token_type = Some("Basic".to_string());
+        assert!(!valid_discord_token_response(&wrong_type));
+        let mut missing_scope = valid.clone();
+        missing_scope.scope = Some("identify".to_string());
+        assert!(!valid_discord_token_response(&missing_scope));
+        let mut empty_expiry = valid;
+        empty_expiry.expires_in = None;
+        assert!(!valid_discord_token_response(&empty_expiry));
+    }
+
+    #[test]
     fn pkce_s256_matches_the_rfc_7636_test_vector() {
         let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
         assert_eq!(
@@ -19,7 +44,7 @@ use super::*;
         axum::extract::Form(form): axum::extract::Form<HashMap<String, String>>,
     ) -> Json<Value> {
         *PKCE_VERIFIER_RECEIVED.lock().unwrap() = form.get("code_verifier").cloned();
-        Json(json!({"access_token":"mock-access-token","refresh_token":"mock-refresh-token","expires_in":3600}))
+        Json(json!({"access_token":"mock-access-token","refresh_token":"mock-refresh-token","token_type":"Bearer","expires_in":3600,"scope":"identify guilds"}))
     }
 
     async fn mock_cap_verify(Json(form): Json<HashMap<String, String>>) -> (StatusCode, Json<Value>) {

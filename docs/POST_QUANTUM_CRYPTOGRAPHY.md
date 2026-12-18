@@ -64,6 +64,10 @@ pqc2.<key-id>.<kem-ciphertext>.<nonce>.<ciphertext-and-tag>
 
 All binary fields use unpadded base64url. The format is versioned so future algorithms and migrations can be introduced without ambiguous decoding.
 
+## Input limits
+
+The shared Rust envelope API and N-API boundary cap plaintext secrets at 64 MiB and cryptographic contexts at 256 bytes. PQC2 and legacy envelope parsers reject oversized encoded fields before base64 decoding, then enforce the fixed ML-KEM ciphertext, ChaCha20-Poly1305 nonce and authentication-tag lengths. These bounds are input-safety limits, not recommended payload sizes; large application objects should continue using the existing chunked object-storage path.
+
 ## Post-quantum signatures
 
 The shared Rust cipher exposes ML-DSA-65 signing and verification for application attestations. The message is domain-separated and binds the caller-supplied context and length-delimited payload. Signatures use a versioned `mldsa65.v1` envelope and verification is tied to the key ID.
@@ -76,7 +80,7 @@ The ML-DSA seed is derived from the existing 256-bit legacy key ring with a dedi
 
 The Rust dashboard stores access/refresh tokens, CSRF/session data, browser nonce and PKCE verifier as context-bound encrypted payloads. Session IDs and OAuth state tokens are SHA-256 hashed for database lookup; SHA-256 is used as a one-way lookup transformation, not as the encryption key.
 
-Dashboard schema migration version 3 upgrades existing plaintext and V1 encrypted values in one libSQL transaction. The migration keeps session expiry and refresh-lease values, converts OAuth nonce/verifier fields, hashes old lookup tokens, and records the migration only after all row updates succeed. If a required historical key is missing or authentication fails, migration aborts instead of silently treating ciphertext as plaintext.
+Dashboard schema migration version 3 upgrades existing plaintext and V1 encrypted values in one libSQL transaction. Version 4 adds unique refresh-lease tokens and a monotonically increasing credential generation so delayed refresh responses cannot commit after a lease has been released, reclaimed or superseded. The migration keeps session expiry and refresh-lease values, converts OAuth nonce/verifier fields, hashes old lookup tokens, and records the migration only after all row updates succeed. If a required historical key is missing or authentication fails, migration aborts instead of silently treating ciphertext as plaintext.
 
 The dashboard continues to use the shared libSQL database. The bot and dashboard must receive the same active and retained key rings.
 

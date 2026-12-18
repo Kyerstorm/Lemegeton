@@ -46,6 +46,8 @@ impl DashboardStore {
                         expires_at INTEGER NOT NULL,
                         access_expires_at INTEGER NOT NULL,
                         refresh_lease_until INTEGER,
+                        refresh_lease_token TEXT,
+                        token_generation INTEGER NOT NULL DEFAULT 0,
                         absolute_expires_at INTEGER NOT NULL DEFAULT 0
                     );
                     CREATE INDEX IF NOT EXISTS dashboard_sessions_expiry_idx
@@ -129,6 +131,7 @@ impl DashboardStore {
                 }
 
                 migrate_dashboard_secrets(&database, &worker_cipher).await?;
+                migrate_dashboard_refresh_leases(&database).await?;
 
                 let integrity = database.integrity_check().await?;
                 if integrity != "ok" {
@@ -279,6 +282,48 @@ impl DashboardStore {
     pub(super) fn oauth_storage_key(state_token: &str) -> String {
         oauth_storage_key(state_token)
     }
+}
+
+async fn migrate_dashboard_refresh_leases(database: &LibSqlStore) -> Result<(), String> {
+    const CHECKSUM: &str = "dashboard-refresh-lease-generation-v4";
+    let recorded = database.query(
+        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 4",
+        Vec::new(),
+    ).await?;
+    if let Some(row) = recorded.rows.first() {
+        if row.get("checksum").and_then(JsonValue::as_str) != Some(CHECKSUM) {
+            return Err("The dashboard refresh-lease migration checksum does not match this release.".to_string());
+        }
+        return Ok(());
+    }
+
+    let transaction = database.begin().await?;
+    let recorded = transaction.query(
+        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 4",
+        Vec::new(),
+    ).await?;
+    if let Some(row) = recorded.rows.first() {
+        if row.get("checksum").and_then(JsonValue::as_str) != Some(CHECKSUM) {
+            return Err("The dashboard refresh-lease migration checksum does not match this release.".to_string());
+        }
+        transaction.commit().await?;
+        return Ok(());
+    }
+    let columns = transaction.query("PRAGMA table_info(dashboard_sessions)", Vec::new()).await?;
+    let has_lease_token = columns.rows.iter().any(|row| row.get("name").and_then(JsonValue::as_str) == Some("refresh_lease_token"));
+    let has_generation = columns.rows.iter().any(|row| row.get("name").and_then(JsonValue::as_str) == Some("token_generation"));
+    if !has_lease_token {
+        transaction.query("ALTER TABLE dashboard_sessions ADD COLUMN refresh_lease_token TEXT", Vec::new()).await?;
+    }
+    if !has_generation {
+        transaction.query("ALTER TABLE dashboard_sessions ADD COLUMN token_generation INTEGER NOT NULL DEFAULT 0", Vec::new()).await?;
+    }
+    transaction.query(
+        "INSERT INTO dashboard_schema_migrations (version,name,checksum) VALUES (4,'dashboard-refresh-lease-generation',?1)",
+        vec![text(CHECKSUM)],
+    ).await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCipher) -> Result<(), String> {

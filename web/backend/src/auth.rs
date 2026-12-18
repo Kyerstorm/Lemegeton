@@ -7,8 +7,9 @@ use crate::ui;
 use crate::security::is_discord_snowflake;
 use crate::cap::verify_token;
 use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, token_response_cookie,
-    expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
+    expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, bounded_json, valid_discord_token_response, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
 use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
 
 fn pkce_code_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
@@ -77,33 +78,39 @@ pub async fn oauth_start(
         Ok(Form(body)) => body.cap_token,
         Err(_) => return ApiError::forbidden("Complete sign-in verification before continuing.").into_response(),
     };
+    if cap_token.is_empty() || cap_token.len() > 4_096 || cap_token.bytes().any(|byte| byte.is_ascii_control()) {
+        return ApiError::forbidden("Complete sign-in verification before continuing.").into_response();
+    }
     match verify_token(&state.client, &state.cap, &cap_token).await {
         Ok(true) => {}
         Ok(false) => return ApiError::forbidden("Complete sign-in verification before continuing.").into_response(),
         Err(error) => return error.into_response(),
     }
 
-    let state_token = new_token();
-    let browser_nonce = new_token();
+    let state_token = Zeroizing::new(new_token());
+    let browser_nonce = Zeroizing::new(new_token());
     let code_verifier = new_token();
     let code_challenge = pkce_code_challenge(&code_verifier);
     let oauth_state = OAuthState {
         expires_at: now_secs().saturating_add(600),
-        browser_nonce: browser_nonce.clone(),
+        browser_nonce: browser_nonce.to_string(),
         code_verifier,
     };
-    match state.store.insert_oauth_state(&state_token, &oauth_state, now_secs(), 5_000).await {
+    match state.store.insert_oauth_state(state_token.as_str(), &oauth_state, now_secs(), 5_000).await {
         Ok(true) => {}
         Ok(false) => return ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many sign-in attempts are pending. Try again shortly.").into_response(),
         Err(_) => return ApiError::unavailable().into_response(),
     }
     let url = format!("https://discord.com/oauth2/authorize?client_id={}&redirect_uri={}&response_type=code&scope=identify%20guilds&state={}&code_challenge={}&code_challenge_method=S256",
         urlencoding::encode(&state.config.client_id), urlencoding::encode(&state.config.redirect_uri),
-        urlencoding::encode(&state_token), code_challenge);
+        urlencoding::encode(state_token.as_str()), code_challenge);
     let mut response = Redirect::to(&url).into_response();
-    match HeaderValue::from_str(&oauth_state_cookie(&browser_nonce, &state)) {
+    match HeaderValue::from_str(&oauth_state_cookie(browser_nonce.as_str(), &state)) {
         Ok(cookie) => { response.headers_mut().insert(header::SET_COOKIE, cookie); }
-        Err(_) => return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a sign-in state cookie.").into_response(),
+        Err(_) => {
+            let _ = state.store.remove_oauth_state(state_token.as_str()).await;
+            return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a sign-in state cookie.").into_response();
+        },
     }
     response
 }
@@ -115,22 +122,27 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: HeaderMap, Q
     let _ = std::hint::black_box(crate::bla_shield::enclave_tarpit_0(shield_seed, 0));
     #[cfg(not(bla_shield))]
     crate::touch_bla_shield(shield_seed);
+    if headers.get(header::ORIGIN).is_some_and(|origin| {
+        origin.to_str().map_or(true, |value| value.trim_end_matches('/') != state.config.public_origin)
+    }) {
+        return clear_oauth_state_cookie(ApiError::forbidden("The sign-in response origin is not trusted.").into_response(), &state);
+    }
     if query.error.is_some() {
         if let Some(value) = query.state.as_deref() {
             if state.store.remove_oauth_state(value).await.is_err() { return clear_oauth_state_cookie(ApiError::unavailable().into_response(), &state); }
         }
         return clear_oauth_state_cookie(Redirect::to("/login?error=cancelled").into_response(), &state);
     }
-    let code = match query.code { Some(code) if !code.is_empty() && code.len() <= 2_048 => code,
-        _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_REQUEST, "Discord sign-in response is invalid. Start sign-in again.").into_response(), &state) };
-    let state_value = match query.state { Some(value) if !value.is_empty() && value.len() <= 256 => value,
-        _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_REQUEST, "Sign-in state is missing. Start sign-in again.").into_response(), &state) };
-    let saved = match state.store.take_oauth_state(&state_value, now_secs()).await {
+    let code = Zeroizing::new(match query.code { Some(code) if !code.is_empty() && code.len() <= 2_048 => code,
+        _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_REQUEST, "Discord sign-in response is invalid. Start sign-in again.").into_response(), &state) });
+    let state_value = Zeroizing::new(match query.state { Some(value) if !value.is_empty() && value.len() <= 256 => value,
+        _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_REQUEST, "Sign-in state is missing. Start sign-in again.").into_response(), &state) });
+    let saved = match state.store.take_oauth_state(state_value.as_str(), now_secs()).await {
         Ok(saved) => saved,
         Err(_) => return clear_oauth_state_cookie(ApiError::unavailable().into_response(), &state),
     };
-    let browser_nonce = cookie_value(&headers, oauth_state_cookie_name(&state))
-        .unwrap_or_default();
+    let browser_nonce = Zeroizing::new(cookie_value(&headers, oauth_state_cookie_name(&state))
+        .unwrap_or_default());
     let state_matches_browser = saved.as_ref().is_some_and(|saved| {
         saved.expires_at > now_secs()
             && !browser_nonce.is_empty()
@@ -148,57 +160,63 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: HeaderMap, Q
     ]).send().await;
     let response = match response { Ok(value) => value, Err(_) => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_GATEWAY, "Discord sign-in could not be completed. Try again.").into_response(), &state) };
     let status = response.status();
-    let tokens = match response.json::<DiscordTokenResponse>().await {
-        Ok(tokens) if status.is_success() && tokens.access_token.as_ref().is_some_and(|value| !value.is_empty()) => tokens,
+    let mut tokens = match bounded_json::<DiscordTokenResponse>(response, 16 * 1024).await {
+        Ok(tokens) if status.is_success() && valid_discord_token_response(&tokens) => tokens,
         _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::UNAUTHORIZED, "Discord sign-in failed. Try again.").into_response(), &state),
     };
-    let access = tokens.access_token.unwrap_or_default();
-    let response = state.client.get(format!("{}/users/@me", state.discord_api_base.trim_end_matches('/'))).bearer_auth(&access).send().await;
+    let access = Zeroizing::new(tokens.access_token.take().unwrap_or_default());
+    let refresh_token = Zeroizing::new(tokens.refresh_token.take().unwrap_or_default());
+    let expires_in = tokens.expires_in.unwrap_or_default();
+    let response = state.client.get(format!("{}/users/@me", state.discord_api_base.trim_end_matches('/'))).bearer_auth(access.as_str()).send().await;
     let response = match response {
         Ok(value) if value.status().is_success() => value,
         _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::UNAUTHORIZED, "Discord could not verify this account. Try again.").into_response(), &state),
     };
-    let user = match response.json::<DiscordUserResponse>().await {
-        Ok(user) if !user.id.is_empty() => user,
+    let user = match bounded_json::<DiscordUserResponse>(response, 16 * 1024).await {
+        Ok(user) if is_discord_snowflake(&user.id) && (2..=32).contains(&user.username.len())
+            && !user.username.chars().any(char::is_control) => user,
         _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_GATEWAY, "Discord returned an invalid account response.").into_response(), &state),
     };
-    let session_id = new_token();
+    let session_id = Zeroizing::new(new_token());
     let session = Session { user: DashboardUser { id: user.id, username: user.username, global_name: user.global_name, avatar: user.avatar },
-        access_token: access, refresh_token: tokens.refresh_token,
-        access_expires_at: now_secs().saturating_add(tokens.expires_in.unwrap_or(3600).saturating_sub(45).max(30)),
+        access_token: access.to_string(), refresh_token: Some(refresh_token.to_string()),
+        access_expires_at: now_secs().saturating_add(expires_in.saturating_sub(45).max(30)),
         expires_at: now_secs().saturating_add(state.config.session_ttl), csrf: new_token() };
-    match state.store.insert_session(&session_id, &session, now_secs(), 5_000).await {
+    match state.store.insert_session(session_id.as_str(), &session, now_secs(), 5_000).await {
         Ok(true) => {}
         Ok(false) => return clear_oauth_state_cookie(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many active dashboard sessions. Try again later.").into_response(), &state),
         Err(_) => return clear_oauth_state_cookie(ApiError::unavailable().into_response(), &state),
     }
-    let guilds = match manageable_guilds(&state, &session_id, &session).await {
+    let guilds = match manageable_guilds(&state, session_id.as_str(), &session).await {
         Ok(guilds) => guilds,
-        Err(error) => { let _ = state.store.remove_session(&session_id).await; return clear_oauth_state_cookie(error.into_response(), &state); }
+        Err(error) => { let _ = state.store.remove_session(session_id.as_str()).await; return clear_oauth_state_cookie(error.into_response(), &state); }
     };
     let bot_moderator = match is_bot_moderator(&state, &session.user.id).await {
         Ok(value) => value,
-        Err(error) => { let _ = state.store.remove_session(&session_id).await; return clear_oauth_state_cookie(error.into_response(), &state); }
+        Err(error) => { let _ = state.store.remove_session(session_id.as_str()).await; return clear_oauth_state_cookie(error.into_response(), &state); }
     };
     if guilds.is_empty() && !is_owner(&state, &session.user.id) && !bot_moderator {
-        let _ = state.store.remove_session(&session_id).await;
+        let _ = state.store.remove_session(session_id.as_str()).await;
         return clear_oauth_state_cookie(ApiError::new(StatusCode::FORBIDDEN, "No Discord servers were found where your account has Manage Server or Administrator permission, and this account is not a registered bot moderator.").into_response(), &state);
     }
     let consent_path = format!("/users/{}/consent", session.user.id);
     let consent = match bridge_json(&state, Method::GET, &consent_path, None).await {
         Ok(value) => value,
-        Err(error) => { let _ = state.store.remove_session(&session_id).await; return clear_oauth_state_cookie(error.into_response(), &state); }
+        Err(error) => { let _ = state.store.remove_session(session_id.as_str()).await; return clear_oauth_state_cookie(error.into_response(), &state); }
     };
     if consent.get("accepted").and_then(Value::as_bool) != Some(true) {
         if let Err(error) = bridge_json(&state, Method::POST, &consent_path, Some(json!({"accepted": true}))).await {
-            let _ = state.store.remove_session(&session_id).await;
+            let _ = state.store.remove_session(session_id.as_str()).await;
             return clear_oauth_state_cookie(error.into_response(), &state);
         }
     }
     let mut response = Redirect::to("/").into_response();
-    match HeaderValue::from_str(&token_response_cookie(&session_id, &state)) {
+    match HeaderValue::from_str(&token_response_cookie(session_id.as_str(), &state)) {
         Ok(value) => { response.headers_mut().insert(header::SET_COOKIE, value); }
-        Err(_) => return clear_oauth_state_cookie(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a secure session.").into_response(), &state),
+        Err(_) => {
+            let _ = state.store.remove_session(session_id.as_str()).await;
+            return clear_oauth_state_cookie(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a secure session.").into_response(), &state);
+        },
     }
     response = clear_oauth_state_cookie(response, &state);
     if state.config.secure_cookie {
@@ -234,14 +252,14 @@ pub async fn guild_page(
 pub async fn bootstrap(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let (session_id, session) = session_from_headers(&state, &headers).await?;
     access_token(&state, &session_id).await?;
-    let guilds = manageable_guilds(&state, &session_id, &session).await?;
+    let guilds = manageable_guilds(&state, session_id.as_str(), &session).await?;
     let bot_moderator = is_bot_moderator(&state, &session.user.id).await?;
     let selected = guilds.iter().find(|guild| guild.bot_installed).map(|guild| guild.id.clone());
     Ok(Json(json!({"user":session.user,"guilds":guilds,"selected_guild_id":selected,"csrf_token":session.csrf,"bot_moderator":bot_moderator})))
 }
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let (session_id, session) = crate::state::write_session(&state, &headers).await?;
-    state.store.remove_session(&session_id).await.map_err(|_| ApiError::unavailable())?;
+    state.store.remove_session(session_id.as_str()).await.map_err(|_| ApiError::unavailable())?;
 
 
      

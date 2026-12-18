@@ -1,5 +1,5 @@
 use axum::http::{header, HeaderMap, Method, StatusCode};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::{sync::Arc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 pub use crate::config::AppConfig;
@@ -12,6 +12,7 @@ use crate::security::is_discord_snowflake;
 use crate::cap::CapConfig;
 use lemegeton_cache_node::{CacheConfig, CacheManager};
 use uuid::Uuid;
+use zeroize::{Zeroize, Zeroizing};
 
 pub const DISCORD_API: &str = "https://discord.com/api/v10";
 pub const MANAGE_GUILD: u64 = 1 << 5;
@@ -39,6 +40,12 @@ pub struct DashboardGuild {
 }
 #[derive(Clone)]
 pub struct OAuthState { pub expires_at: u64, pub browser_nonce: String, pub code_verifier: String }
+impl Drop for OAuthState {
+    fn drop(&mut self) {
+        self.browser_nonce.zeroize();
+        self.code_verifier.zeroize();
+    }
+}
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<AppConfig>,
@@ -122,59 +129,80 @@ pub async fn access_token(state: &AppState, session_id: &str) -> ApiResult<Strin
     const MAX_WAIT_ATTEMPTS: usize = 50;
     for attempt in 0..=MAX_WAIT_ATTEMPTS {
         let now = now_secs();
-        let snapshot = state.store.get_session(session_id, now, state.config.session_ttl).await
+        let mut snapshot = state.store.get_session(session_id, now, state.config.session_ttl).await
             .map_err(|_| ApiError::unavailable())?
             .ok_or_else(ApiError::unauthorized)?;
         if snapshot.access_expires_at > now.saturating_add(15) {
-            return Ok(snapshot.access_token);
+            let access = Zeroizing::new(std::mem::take(&mut snapshot.access_token));
+            snapshot.csrf.zeroize();
+            return Ok(access.to_string());
         }
         let claim = state.store.claim_session_refresh(session_id, now, REFRESH_LEASE_SECONDS).await
             .map_err(|_| ApiError::unavailable())?;
-        let Some((snapshot, lease_until)) = claim else {
+        let Some((mut snapshot, lease_until, lease_token, generation)) = claim else {
             if attempt == MAX_WAIT_ATTEMPTS {
                 return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Discord authorization is being refreshed by another dashboard instance. Retry shortly."));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
-        let Some(refresh) = snapshot.refresh_token.clone() else {
-            state.store.invalidate_refreshed_tokens(session_id, lease_until).await
+        let refresh = snapshot.refresh_token.take().map(Zeroizing::new);
+        snapshot.access_token.zeroize();
+        snapshot.csrf.zeroize();
+        let Some(refresh) = refresh else {
+            state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await
                 .map_err(|_| ApiError::unavailable())?;
             return Err(ApiError::unauthorized());
         };
         if !state.config.oauth_ready() {
-            state.store.release_session_refresh(session_id, lease_until).await
+            state.store.release_session_refresh(session_id, lease_until, &lease_token, generation).await
                 .map_err(|_| ApiError::unavailable())?;
             return Err(ApiError::unauthorized());
         }
-        let response = match state.client.post(format!("{DISCORD_API}/oauth2/token"))
+        let response = match state.client.post(format!("{}/oauth2/token", state.discord_api_base.trim_end_matches('/')))
             .form(&[("client_id", state.config.client_id.as_str()), ("client_secret", state.config.client_secret.as_str()),
                 ("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())])
             .send().await {
                 Ok(response) => response,
                 Err(_) => {
-                    state.store.release_session_refresh(session_id, lease_until).await
+                    state.store.release_session_refresh(session_id, lease_until, &lease_token, generation).await
                         .map_err(|_| ApiError::unavailable())?;
                     return Err(ApiError::new(StatusCode::BAD_GATEWAY, "Discord authorization refresh failed."));
                 }
             };
         let status = response.status();
-        let data = response.json::<Value>().await.unwrap_or(Value::Null);
-        let token = data.get("access_token").and_then(Value::as_str).filter(|value| !value.is_empty()).map(ToOwned::to_owned);
-        if !status.is_success() || token.is_none() {
-            state.store.invalidate_refreshed_tokens(session_id, lease_until).await
+        if !status.is_success() {
+            if status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS {
+                state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await
+                    .map_err(|_| ApiError::unavailable())?;
+                return Err(ApiError::unauthorized());
+            }
+            state.store.release_session_refresh(session_id, lease_until, &lease_token, generation).await
                 .map_err(|_| ApiError::unavailable())?;
-            return Err(ApiError::unauthorized());
+            return Err(ApiError::new(StatusCode::BAD_GATEWAY, "Discord authorization refresh failed."));
         }
-        let token = token.unwrap_or_default();
-        let new_refresh = data.get("refresh_token").and_then(Value::as_str).filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned).or(snapshot.refresh_token);
-        let expiry = data.get("expires_in").and_then(Value::as_u64).unwrap_or(3600);
-        let saved = state.store.save_refreshed_tokens(
-            session_id, lease_until, token.clone(), new_refresh,
+        let mut tokens = match bounded_json::<DiscordTokenResponse>(response, 16 * 1024).await {
+            Ok(tokens) if valid_discord_token_response(&tokens) => tokens,
+            _ => {
+                state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await
+                    .map_err(|_| ApiError::unavailable())?;
+                return Err(ApiError::unauthorized());
+            }
+        };
+        let token = Zeroizing::new(tokens.access_token.take().unwrap_or_default());
+        let refresh_token = Zeroizing::new(tokens.refresh_token.take().unwrap_or_default());
+        let expiry = tokens.expires_in.unwrap_or_default();
+        let saved = match state.store.save_refreshed_tokens(
+            session_id, lease_until, &lease_token, generation, token.to_string(), refresh_token.to_string(),
             now_secs().saturating_add(expiry.saturating_sub(45).max(30)), now_secs(),
-        ).await.map_err(|_| ApiError::unavailable())?;
-        return if saved { Ok(token) } else { Err(ApiError::unauthorized()) };
+        ).await {
+            Ok(saved) => saved,
+            Err(_) => {
+                let _ = state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await;
+                return Err(ApiError::unavailable());
+            }
+        };
+        return if saved { Ok(token.to_string()) } else { Err(ApiError::unauthorized()) };
     }
     Err(ApiError::unavailable())
 }
@@ -251,8 +279,51 @@ async fn bridge_json_at(
     }
     Ok(data)
 }
-#[derive(Deserialize)]
-pub struct DiscordTokenResponse { pub access_token: Option<String>, pub refresh_token: Option<String>, pub expires_in: Option<u64> }
+#[derive(Clone, Deserialize)]
+pub struct DiscordTokenResponse {
+    pub access_token: Option<String>,
+    pub refresh_token: Option<String>,
+    pub token_type: Option<String>,
+    pub expires_in: Option<u64>,
+    pub scope: Option<String>,
+}
+impl Drop for DiscordTokenResponse {
+    fn drop(&mut self) {
+        if let Some(token) = self.access_token.as_mut() { token.zeroize(); }
+        if let Some(token) = self.refresh_token.as_mut() { token.zeroize(); }
+    }
+}
+
+pub async fn bounded_json<T: DeserializeOwned>(mut response: reqwest::Response, maximum: usize) -> Result<T, ()> {
+    if response.content_length().is_some_and(|length| length > maximum as u64) {
+        return Err(());
+    }
+    let capacity = response.content_length().unwrap_or(0).min(maximum as u64) as usize;
+    let mut body = Vec::with_capacity(capacity);
+    while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
+        if body.len().saturating_add(chunk.len()) > maximum {
+            return Err(());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| ())
+}
+
+fn valid_oauth_token(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 8_192
+        && value.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+}
+
+pub fn valid_discord_token_response(tokens: &DiscordTokenResponse) -> bool {
+    let scopes = tokens.scope.as_deref().unwrap_or_default();
+    tokens.access_token.as_deref().is_some_and(valid_oauth_token)
+        && tokens.refresh_token.as_deref().is_some_and(valid_oauth_token)
+        && tokens.token_type.as_deref().is_some_and(|value| value.eq_ignore_ascii_case("Bearer"))
+        && tokens.expires_in.is_some_and(|seconds| (60..=31_536_000).contains(&seconds))
+        && scopes.len() <= 1_024
+        && ["identify", "guilds"].iter().all(|required| scopes.split_ascii_whitespace().any(|scope| scope == *required))
+}
+
 #[derive(Deserialize)]
 pub struct DiscordUserResponse { pub id: String, pub username: String, pub global_name: Option<String>, pub avatar: Option<String> }
 #[derive(Deserialize)]

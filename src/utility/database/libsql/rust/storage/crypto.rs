@@ -1,4 +1,4 @@
-use crate::pqc::PqcKeyRing;
+use crate::pqc::{PqcKeyRing, MAX_ENVELOPE_BYTES, MAX_SECRET_BYTES};
 use aws_lc_rs::{
     hkdf::{self, KeyType, Salt},
     signature::{KeyPair, PqdsaKeyPair, UnparsedPublicKey, ML_DSA_65, ML_DSA_65_SIGNING},
@@ -95,6 +95,9 @@ impl StorageCipher {
     }
 
     fn decrypt_legacy(&self, context: &str, envelope: &str) -> Result<String, String> {
+        if envelope.len() > MAX_ENVELOPE_BYTES {
+            return Err("The legacy encrypted value exceeds the supported size limit.".to_string());
+        }
         let mut parts = envelope.split('.');
         if parts.next() != Some("v1") {
             return Err("The persisted value is not a supported PQC or legacy envelope.".to_string());
@@ -104,7 +107,7 @@ impl StorageCipher {
             .ok_or_else(|| "The legacy encrypted value has an invalid nonce.".to_string())?;
         let ciphertext = parts.next().and_then(|value| URL_SAFE_NO_PAD.decode(value).ok())
             .ok_or_else(|| "The legacy encrypted value has invalid ciphertext.".to_string())?;
-        if parts.next().is_some() || nonce.len() != 12 {
+        if parts.next().is_some() || !valid_key_id(key_id) || nonce.len() != 12 || ciphertext.len() < 16 || ciphertext.len() > MAX_SECRET_BYTES + 16 {
             return Err("The legacy encrypted value has an invalid envelope.".to_string());
         }
         let key = self.keys.get(key_id)
