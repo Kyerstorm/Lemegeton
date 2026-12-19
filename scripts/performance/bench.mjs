@@ -1,5 +1,5 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { arch, cpus, availableParallelism, platform, release, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
@@ -21,26 +21,61 @@ function percentile(values, ratio) {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * ratio) - 1))] ?? 0;
 }
-async function measure(name, iterations, operation) {
+const benchmarkTotals = { attemptedRequests: 0, successfulRequests: 0, failedRequests: 0 };
+const runCpuStarted = process.cpuUsage();
+
+async function measure(name, iterations, operation, requestsPerIteration = 1) {
   for (let index = 0; index < Math.min(10, iterations); index += 1) await operation(index, true);
   const samples = [];
+  const failureSamples = [];
+  const memoryBefore = process.memoryUsage();
+  const cpuStarted = process.cpuUsage();
+  let failures = 0;
   const started = performance.now();
   for (let index = 0; index < iterations; index += 1) {
     const operationStarted = performance.now();
-    await operation(index, false);
-    samples.push(performance.now() - operationStarted);
+    try {
+      await operation(index, false);
+    } catch (error) {
+      failures += 1;
+      if (failureSamples.length < 5) failureSamples.push(error instanceof Error ? error.message : String(error));
+    } finally {
+      samples.push(performance.now() - operationStarted);
+    }
   }
   const elapsedMs = performance.now() - started;
+  const cpu = process.cpuUsage(cpuStarted);
+  const memoryAfter = process.memoryUsage();
+  const attemptedRequests = iterations * requestsPerIteration;
+  const successfulRequests = (iterations - failures) * requestsPerIteration;
+  benchmarkTotals.attemptedRequests += attemptedRequests;
+  benchmarkTotals.successfulRequests += successfulRequests;
+  benchmarkTotals.failedRequests += failures * requestsPerIteration;
   const result = {
-    name, iterations, elapsed_ms: Number(elapsedMs.toFixed(2)),
-    operations_per_second: Number((iterations / (elapsedMs / 1000)).toFixed(2)),
+    name,
+    iterations,
+    attempted_requests: attemptedRequests,
+    successful_requests: successfulRequests,
+    failed_requests: failures * requestsPerIteration,
+    elapsed_ms: Number(elapsedMs.toFixed(2)),
+    operations_per_second: Number(((iterations - failures) / (elapsedMs / 1000)).toFixed(2)),
+    requests_per_second: Number((successfulRequests / (elapsedMs / 1000)).toFixed(2)),
     p50_ms: Number(percentile(samples, 0.50).toFixed(3)),
     p95_ms: Number(percentile(samples, 0.95).toFixed(3)),
     p99_ms: Number(percentile(samples, 0.99).toFixed(3)),
+    cpu_user_ms: Number((cpu.user / 1000).toFixed(2)),
+    cpu_system_ms: Number((cpu.system / 1000).toFixed(2)),
+    rss_before_bytes: memoryBefore.rss,
+    rss_after_bytes: memoryAfter.rss,
+    rss_delta_bytes: memoryAfter.rss - memoryBefore.rss,
+    heap_before_bytes: memoryBefore.heapUsed,
+    heap_after_bytes: memoryAfter.heapUsed,
+    heap_delta_bytes: memoryAfter.heapUsed - memoryBefore.heapUsed,
+    failure_samples: failureSamples,
   };
   results.push(result);
-  process.stdout.write(name + ": " + result.operations_per_second + " ops/s; p50=" + result.p50_ms +
-    "ms; p95=" + result.p95_ms + "ms; p99=" + result.p99_ms + "ms\n");
+  process.stdout.write(name + ": " + result.requests_per_second + " requests/s; p50=" + result.p50_ms +
+    "ms; p95=" + result.p95_ms + "ms; p99=" + result.p99_ms + "ms; failures=" + result.failed_requests + "\n");
   return result;
 }
 
@@ -59,14 +94,14 @@ try {
   rocks = await load("dist/src/utility/database/rocksdb/rocksdb.js");
   const pqc = await load("dist/helpers/security/pqc.js");
 
-  await measure("runtime/session-map-hit", 20_000, () => {
-    const session = { ownerId: "111111111111111111", guildId: "222222222222222222", createdAt: 1_000 };
-    const sessions = new Map([["token", session]]);
+  const session = { ownerId: "111111111111111111", guildId: "222222222222222222", createdAt: 1_000 };
+  const sessions = new Map([["token", session]]);
+  await measure("runtime/session-map-hit", 200_000, () => {
     if (runtime.getUserGuildSession(sessions, "token", session.ownerId, session.guildId, 1_001) !== session) {
       throw new Error("Interaction session lookup changed its result.");
     }
   });
-  await measure("media/clue-normalization", 20_000, () => {
+  await measure("media/clue-normalization", 200_000, () => {
     const clues = games.normalizeMediaClues([
       "title: An original title", "creator: An author", "release: 2020s", "franchise: Shared universe",
     ]);
@@ -76,22 +111,22 @@ try {
   await database.initDatabase({ path: join(temporary, "bot.db"), primaryGuildId: null });
   databaseReady = true;
   await database.query("CREATE TABLE IF NOT EXISTS performance_probe (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)");
-  await measure("libsql/parameterized-upsert", 500, index => database.query(
+  await measure("libsql/parameterized-upsert", 10_000, index => database.query(
     "INSERT INTO performance_probe (id,payload) VALUES ($1,$2) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
     [index, "lemegeton-performance-" + index],
   ));
-  await measure("libsql/point-read", 1_000, async index => {
-    const row = await database.queryOne("SELECT payload FROM performance_probe WHERE id = $1", [index % 500]);
+  await measure("libsql/point-read", 20_000, async index => {
+    const row = await database.queryOne("SELECT payload FROM performance_probe WHERE id = $1", [index % 10_000]);
     if (typeof row?.payload !== "string") throw new Error("libSQL point read returned no payload.");
   });
-  await measure("libsql/transaction-read-write", 100, index => database.transaction(async client => {
+  await measure("libsql/transaction-read-write", 1_000, index => database.transaction(async client => {
     await client.query(
       "INSERT INTO performance_probe (id,payload) VALUES ($1,$2) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
       [10_000 + index, "transaction-" + index],
     );
     const selected = await client.query("SELECT id FROM performance_probe WHERE id = $1", [10_000 + index]);
     if (selected.rows.length !== 1) throw new Error("libSQL transaction did not read its inserted row.");
-  }));
+  }), 2);
 
   await cache.openCache({
     redisUrl: process.env.REDIS_TEST_URL || null,
@@ -106,12 +141,12 @@ try {
   cacheReady = true;
   await cache.cacheSet("performance", "warm", { value: "warm" }, 300);
   if ((await cache.cacheGet("performance", "warm"))?.value !== "warm") throw new Error("Cache warm-up returned no value.");
-  await measure("cache/moka-read-through", 5_000, async index => {
+  await measure("cache/moka-write-through-read-after-write", 100_000, async index => {
     const key = "entry-" + (index % 250);
     await cache.cacheSet("performance", key, { index, value: "x".repeat(128) }, 300);
     const value = await cache.cacheGet("performance", key);
     if (value?.index !== index) throw new Error("Cache read-after-write returned a stale value.");
-  });
+  }, 2);
   const cacheStats = { moka_and_tiered: await cache.cacheStats() };
   if (process.env.REDIS_TEST_URL) {
     await cache.closeCache();
@@ -184,14 +219,45 @@ try {
     for (const key of keys) await rocks.deleteRocksObject(key);
   }
 
+  const finalCpu = process.cpuUsage(runCpuStarted);
+  const memory = process.memoryUsage();
+  const resourceUsage = process.resourceUsage();
   const report = {
-    schema_version: 1,
+    schema_version: 2,
     branch: "lemegeton-v3",
     commit: process.env.GITHUB_SHA || null,
     started_at: startedAt,
     finished_at: new Date().toISOString(),
-    environment: { node: process.version, platform: process.platform, arch: process.arch, redis_configured: Boolean(process.env.REDIS_TEST_URL) },
-    memory: { rss_bytes: process.memoryUsage().rss, heap_used_bytes: process.memoryUsage().heapUsed },
+    environment: {
+      node: process.version,
+      platform,
+      release: release(),
+      arch,
+      cpu_model: cpus()[0]?.model ?? "unknown",
+      logical_cpu_count: availableParallelism(),
+      total_memory_bytes: totalmem(),
+      redis_configured: Boolean(process.env.REDIS_TEST_URL),
+    },
+    totals: {
+      benchmark_requests: benchmarkTotals.attemptedRequests,
+      successful_requests: benchmarkTotals.successfulRequests,
+      failed_requests: benchmarkTotals.failedRequests,
+      cpu_user_ms: Number((finalCpu.user / 1000).toFixed(2)),
+      cpu_system_ms: Number((finalCpu.system / 1000).toFixed(2)),
+    },
+    memory: {
+      rss_bytes: memory.rss,
+      heap_used_bytes: memory.heapUsed,
+      external_bytes: memory.external,
+      array_buffers_bytes: memory.arrayBuffers,
+      peak_rss_kb: resourceUsage.maxRSS,
+    },
+    resource_usage: {
+      minor_page_faults: resourceUsage.minorPageFault,
+      major_page_faults: resourceUsage.majorPageFault,
+      voluntary_context_switches: resourceUsage.voluntaryContextSwitches,
+      involuntary_context_switches: resourceUsage.involuntaryContextSwitches,
+    },
     event_loop_delay_ms: {
       mean: Number((delay.mean / 1e6).toFixed(3)),
       p95: Number((delay.percentile(95) / 1e6).toFixed(3)),
@@ -205,6 +271,13 @@ try {
     ? resolve(process.env.PERFORMANCE_REPORT_PATH)
     : join(tmpdir(), "lemegeton-performance-" + Date.now() + ".json");
   await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+  process.stdout.write("Benchmark requests: " + benchmarkTotals.attemptedRequests.toLocaleString() +
+    " attempted; " + benchmarkTotals.failedRequests + " failed.\n");
+  if (benchmarkTotals.attemptedRequests < 596_000) {
+    process.stderr.write("The benchmark suite did not reach its 596,000-request minimum.\n");
+    process.exitCode = 1;
+  }
+  if (benchmarkTotals.failedRequests > 0) process.exitCode = 1;
   process.stdout.write("Performance report: " + reportPath + "\n");
 } catch (error) {
   process.stderr.write((error instanceof Error ? error.stack : String(error)) + "\n");

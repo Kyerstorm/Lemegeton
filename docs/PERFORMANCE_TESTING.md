@@ -18,7 +18,9 @@ The suite measures real implementations, using disposable temporary stores:
 - Cache: Rust-backed Moka/L1 read-through with optional Redis RESP3 and redb L3 when configured.
 - RocksDB: authenticated PQC-encrypted object writes and reads at 4 KiB, 64 KiB and 1 MiB.
 
-It reports throughput, p50/p95/p99 operation latency, event-loop delay and process memory. The script validates values after writes; an incorrect result fails the run. It writes JSON to `PERFORMANCE_REPORT_PATH` when supplied, otherwise to a temporary file. No production database or object store is touched.
+It records at least **596,000 benchmark requests** per full run, including a stable interaction-session lookup fixture, media clue normalization, parameterized libSQL writes and reads, transactions, tiered cache writes/reads, and authenticated RocksDB object I/O. It reports per-suite throughput, attempted/successful/failed requests, p50/p95/p99 latency, CPU user/system time, RSS/heap deltas, process resource counters, event-loop delay, and cache-tier hit/error/eviction counters. The session map is created outside the timed loop so the lookup measurement does not include fixture construction. Each run records its Node version, OS, CPU model, logical CPU count, and host memory for comparable baselines.
+
+The script validates returned values and fails the run when an operation fails or the request minimum is not reached. It writes JSON to `PERFORMANCE_REPORT_PATH` when supplied, otherwise to a temporary file. No production database or object store is touched.
 
 CI starts an isolated Redis 7.4 service and sets `REDIS_TEST_URL`; the benchmark closes and reopens the cache to verify an actual Redis L2 hit, then reopens without Redis to verify an actual redb L3 hit. For local runs, set `REDIS_TEST_URL` to an isolated Redis instance; without it, Redis L2 is not measured.
 
