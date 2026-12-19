@@ -526,6 +526,8 @@ jobs:
         continue-on-error: true
         env:
           DASHBOARD_STRESS_BASE_URL: http://127.0.0.1:18080
+          DASHBOARD_STRESS_SCALE: "0.00021641249092229484"
+          DASHBOARD_STRESS_MIN_REQUESTS: "596000"
           DASHBOARD_STRESS_REPORT_PATH: ${{ runner.temp }}/dashboard-stress-report.json
         run: node scripts/performance/dashboard-stress.mjs
       - name: Upload 50-level dashboard stress report

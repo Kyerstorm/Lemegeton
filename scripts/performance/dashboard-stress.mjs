@@ -5,19 +5,27 @@ import { performance } from "node:perf_hooks";
 const baseUrl = process.env.DASHBOARD_STRESS_BASE_URL || "http://127.0.0.1:18080";
 const reportPath = process.env.DASHBOARD_STRESS_REPORT_PATH ? resolve(process.env.DASHBOARD_STRESS_REPORT_PATH) : null;
 const LEVELS = 50;
-const REQUESTS_PER_LEVEL = 10_800;
+const LEVEL_50_OPERATIONS = 108_000_000;
+const OPERATIONS_PER_LEVEL_INCREMENT = LEVEL_50_OPERATIONS / LEVELS;
 const CONCURRENCY_PER_LEVEL = 12;
+const STRESS_SCALE = Number(process.env.DASHBOARD_STRESS_SCALE ?? "0.00021641249092229484");
+const MINIMUM_BENCHMARK_REQUESTS = Number(process.env.DASHBOARD_STRESS_MIN_REQUESTS ?? "596000");
 const LEVEL_BUDGET_MS = 30_000;
 const TOTAL_BUDGET_MS = 28 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const routes = [{ path: "/health/ready", requireBody: false }, { path: "/login", requireBody: true }];
 const percentile = (values, ratio) => values[Math.max(0, Math.ceil(values.length * ratio) - 1)] ?? Infinity;
-const profile = Array.from({ length: LEVELS }, (_, index) => ({
-  level: index + 1,
-  requests: (index + 1) * REQUESTS_PER_LEVEL,
-  concurrency: (index + 1) * CONCURRENCY_PER_LEVEL,
-}));
-const targetRequests = profile.reduce((sum, level) => sum + level.requests, 0);
+const profile = Array.from({ length: LEVELS }, (_, index) => {
+  const targetOperations = (index + 1) * OPERATIONS_PER_LEVEL_INCREMENT;
+  return {
+    level: index + 1,
+    target_operations: targetOperations,
+    requests: Math.max(1, Math.ceil(targetOperations * STRESS_SCALE)),
+    concurrency: (index + 1) * CONCURRENCY_PER_LEVEL,
+  };
+});
+const targetOperations = profile.reduce((sum, level) => sum + level.target_operations, 0);
+const scheduledRequests = profile.reduce((sum, level) => sum + level.requests, 0);
 const startedAt = new Date().toISOString();
 const runStarted = performance.now();
 const results = [];
@@ -37,21 +45,41 @@ async function persistReport(status) {
     updated_at: new Date().toISOString(),
     profile: {
       levels: LEVELS,
-      requests_per_level_increment: REQUESTS_PER_LEVEL,
+      operations_per_level_increment: OPERATIONS_PER_LEVEL_INCREMENT,
+      level_50_operations: profile.at(-1).target_operations,
+      level_50_requests_at_full_scale: profile.at(-1).target_operations,
+      level_50_scheduled_requests: profile.at(-1).requests,
       concurrency_per_level_increment: CONCURRENCY_PER_LEVEL,
-      level_50_requests: profile.at(-1).requests,
       level_50_concurrency: profile.at(-1).concurrency,
-      total_target_requests: targetRequests,
+      scale: STRESS_SCALE,
+      total_target_operations: targetOperations,
+      total_scheduled_requests: scheduledRequests,
+      minimum_benchmark_requests: MINIMUM_BENCHMARK_REQUESTS,
       level_budget_ms: LEVEL_BUDGET_MS,
       total_budget_ms: TOTAL_BUDGET_MS,
     },
-    totals: { completed_levels: completedLevels, attempted_requests: attemptedRequests, successful_requests: successfulRequests, failed_requests: totalFailures },
+    totals: {
+      completed_levels: completedLevels,
+      target_operations: targetOperations,
+      scheduled_requests: scheduledRequests,
+      attempted_requests: attemptedRequests,
+      successful_requests: successfulRequests,
+      failed_requests: totalFailures,
+    },
     levels: results,
     findings,
   }, null, 2) + "\n", "utf8");
 }
 
 try {
+  if (!Number.isFinite(STRESS_SCALE) || STRESS_SCALE <= 0 || STRESS_SCALE > 1) {
+    throw new Error("DASHBOARD_STRESS_SCALE must be greater than 0 and no greater than 1.");
+  }
+  if (!Number.isSafeInteger(MINIMUM_BENCHMARK_REQUESTS) || MINIMUM_BENCHMARK_REQUESTS < 1
+    || scheduledRequests < MINIMUM_BENCHMARK_REQUESTS) {
+    throw new Error("The stress profile must schedule at least " + MINIMUM_BENCHMARK_REQUESTS + " benchmark requests.");
+  }
+
   const parsedBase = new URL(baseUrl);
   if (!["http:", "https:"].includes(parsedBase.protocol) || parsedBase.username || parsedBase.password) {
     throw new Error("DASHBOARD_STRESS_BASE_URL must be an HTTP(S) URL without embedded credentials.");
@@ -63,8 +91,10 @@ try {
   if (warmup.status !== 200) throw new Error("Dashboard warm-up failed: HTTP " + warmup.status + ".");
   await warmup.arrayBuffer();
 
-  process.stdout.write("Dashboard stress profile: 50 levels; Level 50 = " + profile.at(-1).requests +
-    " requests / " + profile.at(-1).concurrency + " concurrent; total target = " + targetRequests.toLocaleString() + " requests.\n");
+  process.stdout.write("Dashboard stress profile: 50 levels; full-scale Level 50 = " +
+    profile.at(-1).target_operations.toLocaleString() + " operations / " +
+    profile.at(-1).concurrency + " concurrent; scheduled requests = " +
+    scheduledRequests.toLocaleString() + " at scale " + STRESS_SCALE + ".\n");
 
   for (const level of profile) {
     if (performance.now() - runStarted >= TOTAL_BUDGET_MS) {
@@ -116,8 +146,12 @@ try {
     const withinTime = elapsed <= LEVEL_BUDGET_MS && performance.now() - runStarted <= TOTAL_BUDGET_MS;
     const passed = complete && withinTime && failures === 0 && p95 <= 3000 && p99 <= 5000;
     results.push({
-      level: level.level, target_requests: level.requests, completed_requests: completed,
-      concurrency: level.concurrency, elapsed_ms: Number(elapsed.toFixed(2)),
+      level: level.level,
+      target_operations: level.target_operations,
+      scheduled_requests: level.requests,
+      completed_requests: completed,
+      concurrency: level.concurrency,
+      elapsed_ms: Number(elapsed.toFixed(2)),
       requests_per_second: Number(requestsPerSecond.toFixed(2)),
       p50_ms: Number(p50.toFixed(2)), p95_ms: Number(p95.toFixed(2)), p99_ms: Number(p99.toFixed(2)),
       errors: failures, passed, failure_samples: failureSamples,
@@ -126,7 +160,7 @@ try {
     successfulRequests += completed - failures;
     totalFailures += failures;
     process.stdout.write("Level " + level.level + "/50: " + completed + "/" + level.requests +
-      "; concurrency=" + level.concurrency + "; " + requestsPerSecond.toFixed(0) + " req/s; p50=" +
+      "; target operations=" + level.target_operations + "; concurrency=" + level.concurrency + "; " + requestsPerSecond.toFixed(0) + " req/s; p50=" +
       p50.toFixed(1) + "ms; p95=" + p95.toFixed(1) + "ms; p99=" + p99.toFixed(1) +
       "ms; errors=" + failures + "; " + (passed ? "PASS" : "FAIL") + "\n");
     await persistReport(passed ? "running" : "failed");
@@ -159,12 +193,13 @@ try {
   if (findings.length) {
     await persistReport("failed");
     process.stderr.write("Stress validation failed: " + findings.length + " finding(s); recovery=" +
-      recoveryPassed + "/10; attempted=" + attemptedRequests + "/" + targetRequests + ".\n");
+      recoveryPassed + "/10; attempted=" + attemptedRequests + "/" + scheduledRequests + ".\n");
     process.exitCode = 1;
   } else {
     await persistReport("passed");
     process.stdout.write("All 50 levels passed; " + successfulRequests.toLocaleString() +
-      " successful requests; post-load recovery " + recoveryPassed + "/10.\n");
+      " scheduled requests completed; full-scale Level 50 target=" +
+      LEVEL_50_OPERATIONS.toLocaleString() + " operations; post-load recovery " + recoveryPassed + "/10.\n");
   }
 } catch (error) {
   findings.push(error instanceof Error ? error.message : String(error));

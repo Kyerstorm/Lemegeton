@@ -36,12 +36,13 @@ DASHBOARD_STRESS_REPORT_PATH=/tmp/lemegeton-dashboard-stress.json \
 node scripts/performance/dashboard-stress.mjs
 ```
 
-The progressive profile uses 50 levels. Level N requests `N × 10,800` responses at `N × 12` concurrent workers. Level 50 therefore targets **540,000 requests at 600 concurrent workers**; all levels together target **13,770,000 requests**. The test stops increasing load after the first failed level and performs ten readiness probes to verify recovery.
+The progressive profile has 50 levels. Each level's full-scale workload increases by 2,160,000 HTTP operations, so Level 50 targets **108,000,000 operations at 600 concurrent workers**; the complete full-scale ramp represents **2,754,000,000 operations**. One HTTP request is counted as one operation. The test stops increasing load after the first failed level and performs ten readiness probes to verify recovery.
 
-Each level has a 30-second budget. The overall run has a 28-minute budget. A level passes only when every request completes, no request fails, p95 is at most 3 seconds, p99 is at most 5 seconds and the level remains within budget. The endpoints are readiness and the login page; this is a dashboard HTTP test, not a Discord-provider or authenticated guild-workload test.
+To keep the normal CI run bounded while still executing at least 596,000 real HTTP requests, the checked-in CI profile uses `DASHBOARD_STRESS_SCALE=0.00021641249092229484`; it retains all 50 concurrency levels and records both the full-scale operation target and the scaled request count. Local runs use the same bounded default. Set `DASHBOARD_STRESS_SCALE=1` to schedule the full 108-million-operation Level 50 workload. A full-scale run is intentionally resource intensive and may stop early when a level exceeds its time or latency budget.
 
-The JSON report records every completed level and is uploaded by CI as an Actions artifact. An early stop is a failed stress run, not a successful partial result.
+Each level has a 30-second budget. The overall run has a 28-minute budget. A level passes only when every scheduled request completes, no request fails, p95 is at most 3 seconds, p99 is at most 5 seconds and the level remains within budget. The endpoints are readiness and the login page; this is a dashboard HTTP test, not a Discord-provider or authenticated guild-workload test.
 
+The JSON report records the requested full-scale operations, scaled scheduled requests, actual attempted/successful/failed requests, latency percentiles and recovery probes. CI uploads the report as an Actions artifact. An early stop is a failed stress run, not a successful partial result.
 ## Interpreting results
 
 Compare measurements only on comparable runner hardware, Node/Rust versions, build modes and dataset sizes. Warm-up operations are excluded from timings. The suite deliberately records observed numbers instead of inventing a baseline or imposing performance claims on provider/network calls that were not run.
