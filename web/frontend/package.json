@@ -18,7 +18,8 @@
     "@react-three/fiber": "9.8.2",
     "three": "0.187.0",
     "thinking-orbs": "0.3.2",
-    "motion": "^12.23.24"
+    "motion": "^12.23.24",
+    "js-cookie": "^3.0.8"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
@@ -30,7 +31,8 @@
     "@testing-library/react": "16.3.3",
     "jsdom": "26.1.0",
     "vitest": "5.1.2",
-    "bla-agents": "3.10.8"
+    "bla-agents": "3.10.8",
+    "@types/js-cookie": "^3.0.6"
   },
   "type": "module",
   "engines": {

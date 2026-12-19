@@ -1,4 +1,5 @@
 use axum::http::{header, HeaderMap, Method, StatusCode};
+use cookie::{time::Duration as CookieDuration, Cookie, SameSite};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
@@ -102,10 +103,20 @@ pub fn can_manage_guild(permissions: u64) -> bool { permissions & (MANAGE_GUILD 
 pub fn protected_command(name: &str) -> bool { matches!(name, "help" | "feedback" | "dashboard" | "privacy" | "language") }
 
 pub fn cookie_value(headers: &HeaderMap, key: &str) -> Option<String> {
-    headers.get(header::COOKIE)?.to_str().ok()?.split(';').find_map(|pair| {
-        let (name, value) = pair.trim().split_once('=')?;
-        (name == key && !value.is_empty()).then(|| value.to_string())
-    })
+    let mut matched = None;
+    for header_value in headers.get_all(header::COOKIE).iter() {
+        let value = header_value.to_str().ok()?;
+        for parsed in Cookie::split_parse(value) {
+            let Ok(cookie) = parsed else { continue };
+            if cookie.name() == key {
+                if matched.is_some() {
+                    return None;
+                }
+                matched = Some(cookie.value().to_owned());
+            }
+        }
+    }
+    matched.filter(|value: &String| !value.is_empty())
 }
 pub async fn session_from_headers(state: &AppState, headers: &HeaderMap) -> ApiResult<(String, Session)> {
     let current_cookie = if state.config.secure_cookie { "__Host-lemegeton_session" } else { "lemegeton_session" };
@@ -394,6 +405,23 @@ pub fn valid_discord_token_response(tokens: &DiscordTokenResponse) -> bool {
 pub struct DiscordUserResponse { pub id: String, pub username: String, pub global_name: Option<String>, pub avatar: Option<String> }
 #[derive(Deserialize)]
 pub struct OAuthCallback { pub code: Option<String>, pub state: Option<String>, pub error: Option<String> }
+fn build_http_only_cookie(
+    name: &str,
+    value: &str,
+    path: &str,
+    max_age_seconds: u64,
+    state: &AppState,
+) -> String {
+    Cookie::build((name, value))
+        .path(path)
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .secure(state.config.secure_cookie)
+        .max_age(CookieDuration::seconds(max_age_seconds.min(i64::MAX as u64) as i64))
+        .build()
+        .to_string()
+}
+
 pub fn oauth_state_cookie_name(state: &AppState) -> &'static str {
     if state.config.secure_cookie { "__Host-lemegeton_oauth_state" } else { "lemegeton_oauth_state" }
 }
@@ -401,41 +429,30 @@ pub fn cookie_consent_cookie_name(state: &AppState) -> &'static str {
     if state.config.secure_cookie { "__Host-lemegeton_cookie_consent" } else { "lemegeton_cookie_consent" }
 }
 pub fn oauth_state_cookie(nonce: &str, state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
-    let name = oauth_state_cookie_name(state);
-    format!("{name}={nonce}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600{secure}")
+    build_http_only_cookie(oauth_state_cookie_name(state), nonce, "/", 600, state)
 }
 pub fn expired_oauth_state_cookie(state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
-    let name = oauth_state_cookie_name(state);
-    format!("{name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}")
+    build_http_only_cookie(oauth_state_cookie_name(state), "", "/", 0, state)
 }
 pub fn expired_legacy_oauth_state_cookie(state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
-    format!("lemegeton_oauth_state=; Path=/oauth/callback; HttpOnly; SameSite=Lax; Max-Age=0{secure}")
+    build_http_only_cookie("lemegeton_oauth_state", "", "/oauth/callback", 0, state)
 }
 pub fn token_response_cookie(session_id: &str, state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
     let name = if state.config.secure_cookie { "__Host-lemegeton_session" } else { "lemegeton_session" };
-    format!("{name}={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{}", state.config.session_ttl, secure)
+    build_http_only_cookie(name, session_id, "/", state.config.session_ttl, state)
 }
 pub fn expired_cookie(state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
     let name = if state.config.secure_cookie { "__Host-lemegeton_session" } else { "lemegeton_session" };
-    format!("{name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{}", secure)
+    build_http_only_cookie(name, "", "/", 0, state)
 }
 pub fn expired_legacy_session_cookie(state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
-    format!("lemegeton_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}")
+    build_http_only_cookie("lemegeton_session", "", "/", 0, state)
 }
 pub fn expired_legacy_cookie_consent(state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
-    format!("lemegeton_cookie_consent=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}")
+    build_http_only_cookie("lemegeton_cookie_consent", "", "/", 0, state)
 }
 pub fn cookie_consent_cookie(consent_id: &str, state: &AppState) -> String {
-    let secure = if state.config.secure_cookie { "; Secure" } else { "" };
-    let name = cookie_consent_cookie_name(state);
-    format!("{name}={consent_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{}", COOKIE_CONSENT_TTL, secure)
+    build_http_only_cookie(cookie_consent_cookie_name(state), consent_id, "/", COOKIE_CONSENT_TTL, state)
 }
 #[cfg(test)]
 mod tests;

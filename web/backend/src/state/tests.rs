@@ -195,6 +195,21 @@ use std::{
         assert_eq!(cookie_value(&headers, "session").as_deref(), None);
     }
 
+    #[test]
+    fn cookie_parser_handles_multiple_headers_and_rejects_duplicate_names() {
+        let mut headers = HeaderMap::new();
+        headers.append(
+            header::COOKIE,
+            HeaderValue::from_static("theme=dark; lemegeton_session=first"),
+        );
+        headers.append(header::COOKIE, HeaderValue::from_static("other=value"));
+
+        assert_eq!(cookie_value(&headers, "lemegeton_session").as_deref(), Some("first"));
+
+        headers.append(header::COOKIE, HeaderValue::from_static("lemegeton_session=second"));
+        assert_eq!(cookie_value(&headers, "lemegeton_session"), None);
+    }
+
     #[tokio::test]
     async fn production_session_cookie_requires_the_host_prefixed_name() {
         let state = test_state();

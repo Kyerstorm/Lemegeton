@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { clearRememberedGuild } from "../../../Lib/cookies";
 
 type CookieStatus = {
   saved: boolean;
@@ -61,9 +62,7 @@ export function CookieConsentManager() {
       setSaved(true);
       setRememberServer(remember);
       setSavedRememberServer(remember);
-      if (!remember) {
-        try { window.localStorage.removeItem("lemegeton:selected-guild"); } catch {   }
-      }
+      if (!remember) clearRememberedGuild();
       setOpen(false);
       setConfiguring(false);
       window.dispatchEvent(new CustomEvent("lemegeton:cookie-consent", {
@@ -88,7 +87,7 @@ export function CookieConsentManager() {
               <h2 id="cookie-consent-title">Your privacy, your call.</h2>
               <p>
                 Lemegeton uses essential cookies to secure sign-in and remember this choice.
-                Optional storage can remember your last selected Discord server. It is off until you allow it.
+                An optional browser cookie can remember your last selected Discord server. It stays off until you allow it.
                 Read our <a href="/privacy-policy/">Privacy Policy</a>.
               </p>
             </div>
@@ -113,7 +112,7 @@ export function CookieConsentManager() {
                   </span>
                   <span>
                     <strong>Remember my selected server</strong>
-                    <p>Stores your last selected Discord server in this browser so it can be restored next time. The dashboard works without it.</p>
+                    <p>Stores your last selected Discord server in an optional browser cookie so it can be restored next time. The dashboard works without it.</p>
                   </span>
                 </label>
                 <p className="cookie-consent-note">No analytics or advertising cookies are currently used by the dashboard.</p>

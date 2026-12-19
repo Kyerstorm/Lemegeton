@@ -363,6 +363,8 @@ Apache-2.0 requires preservation of applicable copyright, licence and NOTICE mat
 
 Third-party dependencies, fonts, icons, media, trademarks, provider data and user submissions are not relicensed by the project licence. Their original terms continue to apply; consult [the third-party licence register](docs/legal/OPEN_SOURCE_LICENSES.md).
 
+See [Credits.md](Credits.md) for the direct dependency list, external service and media-source acknowledgements, and design/documentation references.
+
 ## PRIVACY, TERMS AND POLICIES
 
 These documents describe the project's current policy set. Hosted operators must still provide deployment-specific contact details, configure their providers and retention practices, and verify their own legal and operational responsibilities.
