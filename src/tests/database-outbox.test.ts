@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
 import { searchDatabaseContent } from "../../helpers/storage/database-search.js";
+import { startDatabaseOutboxWorker } from "../../helpers/storage/database-outbox.js";
 
 const GUILD_ONE = "111111111111111111";
 const GUILD_TWO = "222222222222222222";
@@ -37,6 +38,57 @@ test("database outbox triggers capture dashboard changes transactionally with gu
       [GUILD_TWO, 1],
     ]);
   } finally {
+    await closeDatabase().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("outbox workers process guild lanes concurrently while preserving each guild's event order", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-outbox-worker-"));
+  let worker: ReturnType<typeof startDatabaseOutboxWorker> | undefined;
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
+    const now = Math.floor(Date.now() / 1000);
+    await query(
+      "INSERT INTO database_event_outbox (id,guild_id,event_type,payload,status,attempts,next_attempt_at,created_at) " +
+      "VALUES ('guild-one-1',$1,'test','{}','pending',0,$3,$3)," +
+      "('guild-one-2',$1,'test','{}','pending',0,$3,$3+1)," +
+      "('guild-two-1',$2,'test','{}','pending',0,$3,$3+2)",
+      [GUILD_ONE, GUILD_TWO, now - 1],
+    );
+
+    const activeGuilds = new Set<string>();
+    const guildOneOrder: string[] = [];
+    let maximumConcurrentGuilds = 0;
+    worker = startDatabaseOutboxWorker(async event => {
+      assert.equal(activeGuilds.has(event.guild_id), false, "events from one guild must remain sequential");
+      activeGuilds.add(event.guild_id);
+      maximumConcurrentGuilds = Math.max(maximumConcurrentGuilds, activeGuilds.size);
+      if (event.guild_id === GUILD_ONE) guildOneOrder.push(event.id);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 40));
+      } finally {
+        activeGuilds.delete(event.guild_id);
+      }
+    }, 500);
+    worker.start();
+
+    const deadline = Date.now() + 5_000;
+    let delivered = 0;
+    while (Date.now() < deadline) {
+      const rows = await query<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM database_event_outbox WHERE status='delivered'",
+      );
+      delivered = Number(rows[0]?.count ?? 0);
+      if (delivered === 3) break;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+
+    assert.equal(delivered, 3);
+    assert.ok(maximumConcurrentGuilds >= 2, "independent guild lanes should run concurrently");
+    assert.deepEqual(guildOneOrder, ["guild-one-1", "guild-one-2"]);
+  } finally {
+    await worker?.stop();
     await closeDatabase().catch(() => undefined);
     await rm(directory, { recursive: true, force: true });
   }
