@@ -100,26 +100,35 @@ export async function resolveProviderAddresses(
   return [...new Map(addresses.map(address => [address.address + "/" + address.family, address])).values()];
 }
 
-function createPinnedProviderLookup(hostname: string, addresses: ProviderAddress[]): LookupFunction {
-  const expectedHost = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+function createSafeProviderLookup(): LookupFunction {
   const lookup = (
     requestedHost: string,
     options: number | { family?: number; all?: boolean },
     callback: (...args: unknown[]) => void,
   ): void => {
-    const normalizedHost = requestedHost.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
-    const family = typeof options === "number" ? options : options.family;
-    const candidates = addresses.filter(address =>
-      normalizedHost === expectedHost && (!family || family === 0 || address.family === family));
-    if (!candidates.length) {
-      callback(Object.assign(new Error("No validated address is available for this provider hostname."), { code: "ENOTFOUND" }), "", 0);
-      return;
-    }
-    if (typeof options === "object" && options.all) callback(null, candidates);
-    else callback(null, candidates[0]!.address, candidates[0]!.family);
+    void resolveProviderAddresses(requestedHost).then(addresses => {
+      const family = typeof options === "number" ? options : options.family;
+      const candidates = addresses.filter(address => !family || family === 0 || address.family === family);
+      if (!candidates.length) {
+        callback(Object.assign(new Error("No validated address is available for this provider hostname."), { code: "ENOTFOUND" }), "", 0);
+        return;
+      }
+      if (typeof options === "object" && options.all) callback(null, candidates);
+      else callback(null, candidates[0]!.address, candidates[0]!.family);
+    }).catch(error => {
+      const message = error instanceof Error ? error.message : "The provider endpoint hostname could not be resolved safely.";
+      callback(Object.assign(new Error(message), { code: "ENOTFOUND" }), "", 0);
+    });
   };
   return lookup as unknown as LookupFunction;
 }
+
+const providerDispatcher = new UndiciAgent({
+  connect: { lookup: createSafeProviderLookup() },
+  connections: 16,
+  keepAliveTimeout: 10_000,
+  keepAliveMaxTimeout: 30_000,
+});
 
 function providerRequestUrl(input: RequestInfo | URL): URL {
   const raw = input instanceof URL ? input.toString() : typeof input === "string" ? input : input.url;
@@ -136,60 +145,13 @@ async function safeProviderFetch(
   input: RequestInfo | URL,
   init: RequestInit,
 ): Promise<Response> {
-  const url = providerRequestUrl(input);
+  providerRequestUrl(input);
   if (fetcher !== globalThis.fetch) return fetcher(input, init);
 
-  const hostname = url.hostname.replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
-  const addresses = await resolveProviderAddresses(hostname);
-  const dispatcher = new UndiciAgent({
-    connect: { lookup: createPinnedProviderLookup(hostname, addresses) },
-  });
-
-  let response: Response;
-  try {
-    response = await fetcher(input, {
-      ...init,
-      dispatcher,
-    } as RequestInit & { dispatcher: UndiciAgent });
-  } catch (error) {
-    await dispatcher.close().catch(() => undefined);
-    throw error;
-  }
-
-  if (!response.body) {
-    await dispatcher.close();
-    return response;
-  }
-
-  const reader = response.body.getReader();
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-          await dispatcher.close();
-        } else {
-          controller.enqueue(value);
-        }
-      } catch (error) {
-        controller.error(error);
-        await dispatcher.close().catch(() => undefined);
-      }
-    },
-    async cancel(reason) {
-      try {
-        await reader.cancel(reason);
-      } finally {
-        await dispatcher.close();
-      }
-    },
-  });
-  return new Response(body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
+  return fetcher(input, {
+    ...init,
+    dispatcher: providerDispatcher,
+  } as RequestInit & { dispatcher: UndiciAgent });
 }
 
 function retryAfterMilliseconds(response: Response): number | null {
