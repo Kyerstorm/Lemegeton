@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, Method};
 use serde_json::Value;
 
 use crate::state::{
-    access_token, bridge_json, can_manage_guild, discord_json, session_from_headers,
+    access_token, bridge_json, can_manage_guild, discord_json, security_audit_event, session_from_headers,
     ApiError, ApiResult, AppState, DashboardGuild, Session, ADMINISTRATOR,
 };
 
@@ -130,12 +130,28 @@ pub async fn authorized_guild(
     }
     let (id, session) = session_from_headers(state, headers).await?;
     let guilds = manageable_guilds(state, &id, &session).await?;
-    let guild = guilds.into_iter().find(|guild| guild.id == guild_id)
-        .ok_or_else(|| ApiError::forbidden("You do not have permission to manage this server."))?;
+    let Some(guild) = guilds.into_iter().find(|guild| guild.id == guild_id) else {
+        let event = security_audit_event(headers, "tenant.boundary.denied", "warning", "denied",
+            Some(session.user.id.clone()), Some(guild_id.to_string()), Some("guild".to_string()), Some(guild_id.to_string()));
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a cross-guild access denial: {}", error);
+        }
+        return Err(ApiError::forbidden("You do not have permission to manage this server."));
+    };
     if !guild.can_manage_server {
+        let event = security_audit_event(headers, "authorization.denied", "warning", "denied",
+            None, Some(guild_id.to_string()), Some("guild".to_string()), Some(guild_id.to_string()));
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a guild authorization denial: {}", error);
+        }
         return Err(ApiError::forbidden("Manage Server or Administrator permission is required for this dashboard section."));
     }
     if !guild.bot_installed {
+        let event = security_audit_event(headers, "authorization.denied", "warning", "denied",
+            None, Some(guild_id.to_string()), Some("guild".to_string()), Some(guild_id.to_string()));
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a missing-bot guild authorization denial: {}", error);
+        }
         return Err(ApiError::forbidden("Lemegeton is not installed in this server yet. Invite the bot before opening its configuration."));
     }
     Ok((id, session, guild))

@@ -16,6 +16,7 @@ import {
 import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "../../../src/utility/database/rocksdb/rocksdb.js";
 import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "./backup-encryption.js";
 import { logger } from "../../runtime/logger.js";
+import { recordSecurityEvent } from "../../runtime/security-audit.js";
 import type { BotConfig } from "../../runtime/config.js";
 
 export interface DatabaseBackupRecord {
@@ -526,6 +527,13 @@ export async function createDatabaseBackup(config: BotConfig, createdBy: string)
     const digest = await hashFile(archivePath);
     await verifyArchive(archivePath, digest, file.size);
     await updateBackupStatus(id, "verified", digest, file.size);
+    await recordSecurityEvent({
+      event_type: "backup.created", severity: "info", actor_id: createdBy, guild_id: null,
+      resource_type: "database-backup", resource_id: id, outcome: "success",
+      correlation_id: id, attributes: { size_bytes: String(file.size) },
+    }).catch(error => logger.error("Could not persist the verified backup audit event", {
+      backupId: id, reason: error instanceof Error ? error.message : "Unknown error",
+    }));
     if (config.backupOffsiteUrl && config.backupOffsiteToken) {
       try {
         await uploadOffsiteBackup(config, archivePath, objectKey, digest);
@@ -544,6 +552,13 @@ export async function createDatabaseBackup(config: BotConfig, createdBy: string)
     const message = error instanceof Error ? error.message : "Unknown backup failure.";
     await rm(archivePath, { force: true }).catch(() => undefined);
     await updateBackupStatus(id, "failed", undefined, undefined, message).catch(() => undefined);
+    await recordSecurityEvent({
+      event_type: "backup.creation.failed", severity: "error", actor_id: createdBy, guild_id: null,
+      resource_type: "database-backup", resource_id: id, outcome: "failure",
+      correlation_id: id, attributes: {},
+    }).catch(auditError => logger.error("Could not persist the backup creation failure audit event", {
+      backupId: id, reason: auditError instanceof Error ? auditError.message : "Unknown error",
+    }));
     throw error;
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -560,10 +575,24 @@ export async function verifyDatabaseBackup(id: string, config: BotConfig): Promi
     }
     await verifyArchive(archivePath, backup.sha256, size);
     await updateBackupStatus(backup.id, "verified", backup.sha256, size);
+    await recordSecurityEvent({
+      event_type: "backup.verified", severity: "info", actor_id: null, guild_id: null,
+      resource_type: "database-backup", resource_id: backup.id, outcome: "success",
+      correlation_id: backup.id, attributes: { size_bytes: String(size) },
+    }).catch(error => logger.error("Could not persist the backup verification audit event", {
+      backupId: backup.id, reason: error instanceof Error ? error.message : "Unknown error",
+    }));
     return await getBackup(id);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown backup verification failure.";
     await updateBackupStatus(backup.id, "failed", undefined, undefined, message).catch(() => undefined);
+    await recordSecurityEvent({
+      event_type: "backup.verified", severity: "error", actor_id: null, guild_id: null,
+      resource_type: "database-backup", resource_id: backup.id, outcome: "failure",
+      correlation_id: backup.id, attributes: {},
+    }).catch(auditError => logger.error("Could not persist the backup verification failure audit event", {
+      backupId: backup.id, reason: auditError instanceof Error ? auditError.message : "Unknown error",
+    }));
     throw error;
   }
 }
@@ -588,6 +617,13 @@ export async function rehearseDatabaseBackup(
       "UPDATE bot_database_backups SET rehearsal_status = 'passed', rehearsal_error = NULL, rehearsal_at = CURRENT_TIMESTAMP WHERE id = $1",
       [id],
     );
+    await recordSecurityEvent({
+      event_type: "backup.restore.rehearsed", severity: "info", actor_id: null, guild_id: null,
+      resource_type: "database-backup", resource_id: id, outcome: "success",
+      correlation_id: id, attributes: { size_bytes: String(size) },
+    }).catch(error => logger.error("Could not persist the backup restore rehearsal audit event", {
+      backupId: id, reason: error instanceof Error ? error.message : "Unknown error",
+    }));
     return { backupId: id, databaseName: databaseRehearsalName(id), tableCount };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown restore rehearsal failure.";
@@ -595,6 +631,13 @@ export async function rehearseDatabaseBackup(
       "UPDATE bot_database_backups SET rehearsal_status = 'failed', rehearsal_error = $2, rehearsal_at = CURRENT_TIMESTAMP WHERE id = $1",
       [id, message.slice(0, 2_000)],
     ).catch(() => undefined);
+    await recordSecurityEvent({
+      event_type: "backup.restore.failed", severity: "error", actor_id: null, guild_id: null,
+      resource_type: "database-backup", resource_id: id, outcome: "failure",
+      correlation_id: id, attributes: {},
+    }).catch(auditError => logger.error("Could not persist the backup restore failure audit event", {
+      backupId: id, reason: auditError instanceof Error ? auditError.message : "Unknown error",
+    }));
     throw error;
   }
 }

@@ -212,3 +212,20 @@ Do not perform destructive or high-load security testing on systems without expl
 - [Threat Model](THREAT_MODEL.md)
 - [Security Architecture](SECURITY_ARCHITECTURE.md)
 - [Private vulnerability reporting](legal/SECURITY.md)
+
+## Tamper-evident security audit ledger
+
+- [ ] Both bot and dashboard use the same dedicated `DASHBOARD_AUDIT_INTEGRITY_KEYS` ring; no other cryptographic key material is reused.
+- [ ] Concurrent writes, duplicate event retries, invalid HMACs, tampered payloads, sequence gaps/reordering, missing historical keys, key rotation and checkpoint inconsistency are covered by Rust tests.
+- [ ] Startup, 15-minute scheduled, on-demand and restored-database verification run against the shared ledger.
+- [ ] Moderator-only diagnostics are checked against server-side moderator authorization; ordinary sessions and guild managers cannot inspect the bot-wide ledger.
+- [ ] Off-host checkpoint anchoring and alert delivery are configured before claiming tamper resistance against an operator or host compromise.
+- [ ] The database-local checkpoint limitation is understood: a local ledger cannot protect itself if an attacker controls both its records and its integrity key.
+
+## Browser/API hardening regression checks
+
+- [ ] All CSP variants retain nonce-based script/style blocks and deny inline style attributes.
+- [ ] Same-origin write requests reject absent/mismatched Origin values; authenticated mutations still require per-session CSRF.
+- [ ] The picker proxy strips untrusted forwarded-IP headers and bounds request and upstream response bodies.
+- [ ] Successful, error, redirect, authentication and picker responses carry the common security headers and a generated correlation ID.
+- [ ] Rate-limit and storage failures fail safely; no public CORS allow-origin policy is introduced.

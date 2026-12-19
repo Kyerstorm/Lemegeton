@@ -1,4 +1,4 @@
-use lemegeton_storage::{json_params, result_to_json, LibSqlStore, LibSqlTransaction, PqcKeyRing, StorageCipher, MAX_CONTEXT_BYTES, MAX_ENVELOPE_BYTES, MAX_SECRET_BASE64URL_BYTES, MAX_SECRET_BYTES, MAX_WRAPPED_CIPHERTEXT_BASE64URL_BYTES};
+use lemegeton_storage::{json_params, result_to_json, AuditIntegrityKeys, SecurityAuditEvent, LibSqlStore, LibSqlTransaction, PqcKeyRing, StorageCipher, MAX_CONTEXT_BYTES, MAX_ENVELOPE_BYTES, MAX_SECRET_BASE64URL_BYTES, MAX_SECRET_BYTES, MAX_WRAPPED_CIPHERTEXT_BASE64URL_BYTES};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use napi::{Error, Result};
 use napi_derive::napi;
@@ -13,6 +13,7 @@ static DATABASE: OnceLock<Arc<RwLock<Option<Arc<LibSqlStore>>>>> = OnceLock::new
 static TRANSACTIONS: OnceLock<Arc<Mutex<HashMap<String, TransactionHandle>>>> = OnceLock::new();
 static STORAGE_CIPHER: OnceLock<std::result::Result<StorageCipher, String>> = OnceLock::new();
 static PQC_KEY_RING: OnceLock<std::result::Result<PqcKeyRing, String>> = OnceLock::new();
+static AUDIT_INTEGRITY_KEYS: OnceLock<std::result::Result<AuditIntegrityKeys, String>> = OnceLock::new();
 
 fn storage_cipher() -> Result<&'static StorageCipher> {
     match STORAGE_CIPHER.get_or_init(StorageCipher::from_env) {
@@ -55,6 +56,7 @@ fn encode_result(result: lemegeton_storage::QueryResult) -> Result<String> {
 #[napi]
 pub async fn open_database(path: String) -> Result<()> {
     let store = LibSqlStore::open(&path).await.map_err(Error::from_reason)?;
+    store.initialize_audit_schema().await.map_err(Error::from_reason)?;
     *database_slot().write().await = Some(Arc::new(store));
     Ok(())
 }
@@ -228,4 +230,53 @@ pub fn get_pqc_signing_public_key(key_id: String) -> Result<String> {
         return Err(Error::from_reason("The ML-DSA key identifier is invalid."));
     }
     storage_cipher()?.signing_public_key(&key_id).map_err(Error::from_reason)
+}
+
+fn audit_integrity_keys() -> Result<&'static AuditIntegrityKeys> {
+    match AUDIT_INTEGRITY_KEYS.get_or_init(AuditIntegrityKeys::from_env) {
+        Ok(keys) => Ok(keys),
+        Err(error) => Err(Error::from_reason(error.clone())),
+    }
+}
+
+#[napi]
+pub async fn append_security_audit_event(event_json: String) -> Result<String> {
+    if event_json.len() > 20 * 1024 {
+        return Err(Error::from_reason("The security audit event exceeds the maximum encoded size."));
+    }
+    let event: SecurityAuditEvent = serde_json::from_str(&event_json)
+        .map_err(|_| Error::from_reason("The security audit event schema is invalid."))?;
+    let result = database().await?
+        .append_security_audit_event(audit_integrity_keys()?, &event).await
+        .map_err(Error::from_reason)?;
+    serde_json::to_string(&result)
+        .map_err(|_| Error::from_reason("The audit append result could not be encoded."))
+}
+
+#[napi]
+pub async fn verify_security_audit_ledger() -> Result<String> {
+    let result = database().await?
+        .verify_security_audit_ledger(audit_integrity_keys()?).await
+        .map_err(Error::from_reason)?;
+    serde_json::to_string(&result)
+        .map_err(|_| Error::from_reason("The audit verification result could not be encoded."))
+}
+
+#[napi]
+pub async fn create_security_audit_checkpoint() -> Result<String> {
+    let result = database().await?
+        .create_security_audit_checkpoint(audit_integrity_keys()?).await
+        .map_err(Error::from_reason)?;
+    serde_json::to_string(&result)
+        .map_err(|_| Error::from_reason("The audit checkpoint result could not be encoded."))
+}
+
+#[napi]
+pub fn active_audit_integrity_key_id() -> Result<String> {
+    Ok(audit_integrity_keys()?.active_key_id().to_string())
+}
+
+#[napi]
+pub async fn latest_security_audit_key_id() -> Result<Option<String>> {
+    database().await?.latest_security_audit_key_id().await.map_err(Error::from_reason)
 }

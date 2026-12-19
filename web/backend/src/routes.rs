@@ -101,6 +101,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/status", get(api::public_status))
         .route("/api/integrations", get(api::integrations))
         .route("/api/logs", get(api::logs))
+        .route("/api/audit/integrity", get(api::audit_integrity))
+        .route("/api/audit/checkpoint", post(api::create_audit_checkpoint))
         .route("/api/guilds/{guild_id}/issues", post(api::report_issue))
         .route("/api/guilds/{guild_id}/overview", get(api::overview))
         .route("/api/guilds/{guild_id}/settings", get(api::server_settings).put(api::save_server_settings))

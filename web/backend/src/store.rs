@@ -1,4 +1,4 @@
-use lemegeton_storage::{LibSqlStore, StorageCipher};
+use lemegeton_storage::{AuditAppendResult, AuditCheckpoint, AuditIntegrityKeys, AuditVerification, SecurityAuditEvent, LibSqlStore, StorageCipher};
 use sha2::{Digest, Sha256};
 use libsql::Value;
 use serde_json::Value as JsonValue;
@@ -11,6 +11,25 @@ pub struct DashboardStore {
 }
 
 impl DashboardStore {
+    pub async fn append_security_audit_event(&self, event: &SecurityAuditEvent) -> Result<AuditAppendResult, String> {
+        let keys = AuditIntegrityKeys::from_env()?;
+        self.database.append_security_audit_event(&keys, event).await
+    }
+
+    pub async fn latest_security_audit_key_id(&self) -> Result<Option<String>, String> {
+        self.database.latest_security_audit_key_id().await
+    }
+
+    pub async fn verify_security_audit_ledger(&self) -> Result<AuditVerification, String> {
+        let keys = AuditIntegrityKeys::from_env()?;
+        self.database.verify_security_audit_ledger(&keys).await
+    }
+
+    pub async fn create_security_audit_checkpoint(&self) -> Result<Option<AuditCheckpoint>, String> {
+        let keys = AuditIntegrityKeys::from_env()?;
+        self.database.create_security_audit_checkpoint(&keys).await
+    }
+
     pub fn open(path: &str, legacy_path: Option<&str>) -> Result<Self, String> {
         if path.trim().is_empty() || path.contains("://") {
             return Err("LIBSQL_PATH must be a non-empty local database file path.".to_string());
@@ -39,6 +58,7 @@ impl DashboardStore {
                 .map_err(|error| format!("Could not initialize the dashboard libSQL runtime: {error}"))?;
             runtime.block_on(async move {
                 let database = LibSqlStore::open(&path).await?;
+                database.initialize_audit_schema().await?;
                 database.execute_batch(
                     "CREATE TABLE IF NOT EXISTS dashboard_sessions (
                         session_id TEXT PRIMARY KEY,

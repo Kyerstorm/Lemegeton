@@ -6,6 +6,15 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CookieJar } from "tough-cookie";
 import { isPublicUnicastAddress } from "../security/public-address.js";
+import { recordSecurityEvent } from "../runtime/security-audit.js";
+
+function auditBlockedFirecrawlDestination(): void {
+  void recordSecurityEvent({
+    event_type: "network.ssrf.blocked", severity: "warning", actor_id: null, guild_id: null,
+    resource_type: "firecrawl-target", outcome: "denied",
+    correlation_id: randomBytes(16).toString("hex"), attributes: { reason_code: "non-public-destination" },
+  }).catch(() => undefined);
+}
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const MAX_API_RESPONSE_BYTES = MAX_RESPONSE_BYTES * 2 + 256 * 1024;
@@ -162,9 +171,11 @@ function validatePublicUrl(value: string): URL {
   const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost")
     || hostname.endsWith(".local") || hostname.endsWith(".internal")) {
+    auditBlockedFirecrawlDestination();
     throw new FirecrawlBlockedError("Local and internal destinations are not supported.");
   }
   if (isIP(hostname) && !isPublicUnicastAddress(hostname)) {
+    auditBlockedFirecrawlDestination();
     throw new FirecrawlBlockedError("Private or reserved destinations are not supported.");
   }
   return url;

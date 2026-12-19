@@ -97,7 +97,7 @@ The v3 data plane separates structured records from binary objects:
 | Shared libSQL | Guild settings, profiles, archive/community records, sessions and metadata | Parameterised queries, transaction boundaries, guild predicates, private file/volume access |
 | RocksDB | Private media bytes and object chunks | Private local path, controlled key access, size/chunk/digest validation |
 | Backup directory | Consistent libSQL snapshot plus RocksDB checkpoint | Operator-only access, encryption, integrity manifest, retention and restore verification |
-| Logs and audit | Operational events, diagnostics, guild changes | Restricted access, redaction, bounded retention and guild scope |
+| Security audit ledger | Versioned security events, actor/resource context, sequence and HMAC chain | Dedicated HMAC key ring, immutable events/checkpoints, retained-key verification and moderator-only diagnostics |
 
 The Rust dashboard service and TypeScript bot are intended to share the v3 storage architecture. A legacy session database path is an import source only; it must not become a second independently writable active database.
 
@@ -222,6 +222,20 @@ Do not assume all application columns or the live database file are transparentl
 Dashboard-originated guild feature and Archive-setting mutations emit outbox rows through database triggers inside the same libSQL transaction as the change. The bot worker uses expiring claim leases, bounded retries, idempotent handlers and a dead-letter state. Every event retains its guild ID; unsupported events fail closed and remain observable.
 
 FTS5 indexes store an explicit guild scope. Search results are constrained to the authenticated guild plus documents deliberately marked global; the Rust API and private bot bridge both validate guild membership/authority, and the bridge additionally checks the first-run retention gate. FTS snippets are returned as text and rendered by React without HTML interpretation.
+
+### 5.7 Tamper-evident security audit ledger
+
+Security events are distinct from diagnostic logs and guild activity history. The shared Rust/libSQL storage crate owns the single append-only ledger used by the TypeScript bot and Rust dashboard. Each version-1 event has a stable event ID, millisecond timestamp, taxonomy type, severity, actor/resource context, outcome, correlation ID and bounded attributes. The event schema rejects unknown event types, control characters, oversized values and credential-like attributes; token, cookie, password, authorization-code, private-key and session-credential fields are not permitted.
+
+The event payload is serialized from a fixed Rust structure with sorted attribute keys. Every event MAC uses HMAC-SHA-256 over a versioned structure containing the key ID, sequence, previous MAC and canonical event payload. The sequence and MAC are inserted in a single immediate libSQL transaction. Event IDs are unique and retries with the same ID/content are idempotent; reusing an ID for different contents fails. Update and delete triggers protect both event and checkpoint tables. These application/database constraints are not a defence against an attacker able to replace the entire database and its schema.
+
+The audit integrity key ring is dedicated to this purpose. Configure `DASHBOARD_AUDIT_INTEGRITY_KEYS` and `DASHBOARD_AUDIT_INTEGRITY_ACTIVE_KEY_ID` in both the bot and dashboard environments. Generate independent random 256-bit values; do not reuse database encryption, ML-KEM, ML-DSA, backup, OAuth, bridge or other secrets. During rotation, add the new key while retaining every historical key ID, switch the active ID, and restart both processes. Events retain the key ID that signed them, so historical verification continues to work while the old key remains available. A missing historical key makes verification fail closed.
+
+The ledger automatically creates a checkpoint every 100 records; operators may create one through the moderator-only dashboard diagnostics endpoint. Both processes verify the chain at startup and on a 15-minute schedule. A moderator-only API exposes verification status, current sequence, latest checkpoint, duration and bounded failure details. Startup refuses to serve if the ledger cannot be verified. Restoration verification is repeated when a restored database is opened by the services.
+
+Verification detects invalid HMACs, changed payloads, broken links, sequence gaps/reordering, missing checkpoint targets, invalid checkpoint MACs, and a tail shorter than a persisted checkpoint. A checkpoint stored only in the same local database is not an independent trust anchor. Truncation after the most recent checkpoint may therefore be undetectable until a later checkpoint, and a local ledger cannot guarantee protection when an attacker controls both its records and the integrity key. Stronger truncation guarantees require an independently controlled, off-host checkpoint destination and operational alerting.
+
+Correlation IDs are generated by the Rust HTTP middleware, returned in `X-Correlation-ID`, and used by dashboard audit events. Discord interactions use the Discord interaction ID; outbox failures use the durable outbox event ID. Event attributes contain only bounded operational identifiers and outcomes, never raw request bodies or secrets.
 
 ## 6. Browser security policy
 

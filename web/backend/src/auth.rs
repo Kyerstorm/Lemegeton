@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use crate::ui;
 use crate::security::is_discord_snowflake;
 use crate::cap::verify_token;
-use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, token_response_cookie,
+use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, security_audit_event, token_response_cookie,
     expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, bounded_json, valid_discord_token_response, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -100,6 +100,12 @@ pub async fn oauth_start(
         Ok(true) => {}
         Ok(false) => return ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many sign-in attempts are pending. Try again shortly.").into_response(),
         Err(_) => return ApiError::unavailable().into_response(),
+    }
+    let event = security_audit_event(&headers, "auth.oauth.started", "info", "success", None, None,
+        Some("oauth-flow".to_string()), None);
+    if state.store.append_security_audit_event(&event).await.is_err() {
+        let _ = state.store.remove_oauth_state(state_token.as_str()).await;
+        return ApiError::unavailable().into_response();
     }
     let url = format!("https://discord.com/oauth2/authorize?client_id={}&redirect_uri={}&response_type=code&scope=identify%20guilds&state={}&code_challenge={}&code_challenge_method=S256",
         urlencoding::encode(&state.config.client_id), urlencoding::encode(&state.config.redirect_uri),
@@ -210,14 +216,21 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: HeaderMap, Q
             return clear_oauth_state_cookie(error.into_response(), &state);
         }
     }
-    let mut response = Redirect::to("/").into_response();
-    match HeaderValue::from_str(&token_response_cookie(session_id.as_str(), &state)) {
-        Ok(value) => { response.headers_mut().insert(header::SET_COOKIE, value); }
+    let session_cookie = match HeaderValue::from_str(&token_response_cookie(session_id.as_str(), &state)) {
+        Ok(value) => value,
         Err(_) => {
             let _ = state.store.remove_session(session_id.as_str()).await;
             return clear_oauth_state_cookie(ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a secure session.").into_response(), &state);
         },
+    };
+    let audit_event = security_audit_event(&headers, "auth.session.created", "info", "success",
+        Some(session.user.id.clone()), None, Some("dashboard-session".to_string()), None);
+    if state.store.append_security_audit_event(&audit_event).await.is_err() {
+        let _ = state.store.remove_session(session_id.as_str()).await;
+        return clear_oauth_state_cookie(ApiError::unavailable().into_response(), &state);
     }
+    let mut response = Redirect::to("/").into_response();
+    response.headers_mut().insert(header::SET_COOKIE, session_cookie);
     response = clear_oauth_state_cookie(response, &state);
     if state.config.secure_cookie {
         if let Ok(cookie) = HeaderValue::from_str(&expired_legacy_session_cookie(&state)) {
@@ -260,7 +273,11 @@ pub async fn bootstrap(State(state): State<AppState>, headers: HeaderMap) -> Api
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let (session_id, session) = crate::state::write_session(&state, &headers).await?;
     state.store.remove_session(session_id.as_str()).await.map_err(|_| ApiError::unavailable())?;
-
+    let audit_event = security_audit_event(&headers, "auth.session.revoked", "info", "success",
+        Some(session.user.id.clone()), None, Some("dashboard-session".to_string()), None);
+    if let Err(error) = state.store.append_security_audit_event(&audit_event).await {
+        tracing::error!("The dashboard session was revoked but its audit event could not be persisted: {}", error);
+    }
 
      
      

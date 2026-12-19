@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { query, transaction } from "../../src/utility/database/libsql/database.js";
 import { logger } from "../runtime/logger.js";
+import { recordSecurityEvent } from "../runtime/security-audit.js";
 
 export interface DashboardOutboxEvent {
   id: string;
@@ -150,6 +151,13 @@ export function startDatabaseOutboxWorker(
             terminal: event.attempts >= MAX_ATTEMPTS,
             reason: error instanceof Error ? error.message : "Unknown error",
           });
+          void recordSecurityEvent({
+            event_type: "worker.job.failed", severity: "error", actor_id: null,
+            guild_id: event.guild_id, resource_type: "dashboard-outbox-event",
+            resource_id: event.id, outcome: "failure", correlation_id: event.id, attributes: {},
+          }).catch(auditError => logger.error("Could not persist a worker failure security event", {
+            eventId: event.id, reason: auditError instanceof Error ? auditError.message : "Unknown error",
+          }));
         }
       }
     } catch (error) {

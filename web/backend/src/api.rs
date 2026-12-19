@@ -302,6 +302,32 @@ pub async fn logs(State(state): State<AppState>, headers: HeaderMap, Query(query
 }
 
 
+pub async fn audit_integrity(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let (_, session) = session_from_headers(&state, &headers).await?;
+    if !is_bot_moderator(&state, &session.user.id).await? {
+        return Err(ApiError::forbidden("Security audit diagnostics are restricted to registered bot moderators."));
+    }
+    let status = state.store.verify_security_audit_ledger().await.map_err(|_| ApiError::unavailable())?;
+    if !status.valid {
+        tracing::error!("Security audit ledger verification failed: {:?}", status.failure);
+    }
+    Ok(Json(serde_json::to_value(status).map_err(|_| ApiError::unavailable())?))
+}
+
+pub async fn create_audit_checkpoint(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let (_, session) = write_session(&state, &headers).await?;
+    if !is_bot_moderator(&state, &session.user.id).await? {
+        return Err(ApiError::forbidden("Security audit checkpoint creation is restricted to registered bot moderators."));
+    }
+    let verification = state.store.verify_security_audit_ledger().await.map_err(|_| ApiError::unavailable())?;
+    if !verification.valid {
+        tracing::error!("Refused to checkpoint an invalid security audit ledger: {:?}", verification.failure);
+        return Err(ApiError::unavailable());
+    }
+    let checkpoint = state.store.create_security_audit_checkpoint().await.map_err(|_| ApiError::unavailable())?;
+    Ok(Json(serde_json::to_value(checkpoint).map_err(|_| ApiError::unavailable())?))
+}
+
 pub async fn public_status(State(state): State<AppState>) -> Response {
      
     let mut cache = state.public_status_cache.lock().await;

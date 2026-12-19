@@ -2,6 +2,16 @@ use super::*;
     use crate::cap::CapConfig;
     use std::collections::{HashMap, HashSet};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Once;
+
+    static AUDIT_TEST_ENV: Once = Once::new();
+
+    fn configure_test_audit_integrity_key() {
+        AUDIT_TEST_ENV.call_once(|| {
+            std::env::set_var("DASHBOARD_AUDIT_INTEGRITY_KEYS", format!("tests:{}", "07".repeat(32)));
+            std::env::set_var("DASHBOARD_AUDIT_INTEGRITY_ACTIVE_KEY_ID", "tests");
+        });
+    }
 
     static POLICY_ACCEPTANCE_WRITES: AtomicUsize = AtomicUsize::new(0);
     static PKCE_VERIFIER_RECEIVED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -112,6 +122,7 @@ use super::*;
     #[tokio::test]
     async fn oauth_callback_lists_manageable_servers_and_records_policy_acceptance() {
         use axum::http::header;
+        configure_test_audit_integrity_key();
         POLICY_ACCEPTANCE_WRITES.store(0, Ordering::SeqCst);
         *PKCE_VERIFIER_RECEIVED.lock().unwrap() = None;
         let (mock_url, server) = mock_discord_server().await;

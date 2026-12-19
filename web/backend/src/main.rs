@@ -74,6 +74,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let bind = format!("{}:{}", bind_host, config.port);
     let state = AppState::try_new(config).map_err(std::io::Error::other)?;
+    let audit = state.store.verify_security_audit_ledger().await.map_err(std::io::Error::other)?;
+    if !audit.valid {
+        error!("Security audit ledger verification failed at startup: {:?}", audit.failure);
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Security audit ledger integrity verification failed.").into());
+    }
+    info!("Security audit ledger verified: {} events, sequence {}", audit.verified_events, audit.current_sequence);
+    if audit.current_sequence > 0 {
+        state.store.create_security_audit_checkpoint().await.map_err(std::io::Error::other)?;
+    }
+    let audit_store = state.store.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
+        loop {
+            interval.tick().await;
+            match audit_store.verify_security_audit_ledger().await {
+                Ok(status) if status.valid => {
+                    if status.current_sequence > 0 {
+                        if let Err(error) = audit_store.create_security_audit_checkpoint().await {
+                            error!("Scheduled security audit checkpoint creation failed: {}", error);
+                        }
+                    }
+                }
+                Ok(status) => error!("Scheduled security audit verification failed: {:?}", status.failure),
+                Err(error) => error!("Scheduled security audit verification is unavailable: {}", error),
+            }
+        }
+    });
     let app = routes::build_router(state);
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     info!("Rust dashboard listening on {}", bind);

@@ -3,8 +3,10 @@ use serde_json::{Map, Number, Value as JsonValue};
 use std::{collections::HashMap, path::Path, sync::{Arc, Mutex}};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+mod audit;
 mod crypto;
 mod pqc;
+pub use audit::{AuditAppendResult, AuditCheckpoint, AuditIntegrityFailure, AuditIntegrityKeys, AuditVerification, SecurityAuditEvent};
 pub use crypto::StorageCipher;
 pub use pqc::{PqcKeyRing, WrappedSecret, MAX_CONTEXT_BYTES, MAX_ENVELOPE_BYTES, MAX_SECRET_BASE64URL_BYTES, MAX_SECRET_BYTES, MAX_WRAPPED_CIPHERTEXT_BASE64URL_BYTES};
 

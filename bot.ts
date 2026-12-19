@@ -2,12 +2,14 @@ import {ActionRowBuilder,AuditLogEvent,ButtonBuilder,ButtonStyle,Client,Events,G
 import { emoji } from "./helpers/emoji.js";
 import { withFakeLoading } from "./helpers/commands/fake-loading.js";
 import {createServer, type Server} from "node:http";
-import {timingSafeEqual} from "node:crypto";
+import {randomUUID,timingSafeEqual} from "node:crypto";
 import {findAtlasGraph,normalizeAtlasCategory,safeAtlasUrl,recordAtlasRelationship} from "./helpers/media/atlas.js";
 import {loadConfig} from "./helpers/runtime/config.js";
 import {stopBotasaurusWorker} from "./helpers/integration/botasaurus-bridge.js";
 import {stopFirecrawlWorker} from "./helpers/integration/firecrawl-bridge.js";
 import {configureLogger,logger} from "./helpers/runtime/logger.js";
+import {recordSecurityEvent} from "./helpers/runtime/security-audit.js";
+import {activeAuditIntegrityKeyId,createSecurityAuditCheckpoint,latestSecurityAuditKeyId,verifySecurityAuditLedger} from "./src/utility/database/libsql/libsql-client.js";
 import type {FeatureCommand} from "./helpers/commands/command.js";
 import {handleArchiveUploadMessage} from "./helpers/archive/archive.js";
 import {configureArchiveAccess} from "./helpers/archive/archive-access.js";
@@ -64,6 +66,7 @@ let reconciliationTimer: NodeJS.Timeout | undefined;
 let dailyWorkerTimer: NodeJS.Timeout | undefined;
 let databaseOutboxWorker: DashboardOutboxWorker | undefined;
 let databaseBackupScheduler: DatabaseBackupScheduler | undefined;
+let securityAuditTimer: NodeJS.Timeout | undefined;
 async function startAtlasBridge(): Promise<void> {
  const secret=config.dashboardBridgeSecret;
  if(Buffer.byteLength(secret)<32){logger.warn("Knowledge Atlas dashboard bridge disabled; DASHBOARD_BRIDGE_SECRET must contain at least 32 bytes.");return;}
@@ -331,6 +334,7 @@ async function routeInteraction(interaction:Interaction):Promise<void>{
    :(interaction.isMessageComponent()||interaction.isModalSubmit())?interaction.customId.split(":",1)[0]??"":"";
   if(accessCommand&&commandByName.has(accessCommand)
    &&!await isCommandAccessAllowed(interaction.guildId,accessCommand,interaction.channelId,interaction.member)){
+   void recordSecurityEvent({event_type:"discord.command_access.denied",severity:"warning",actor_id:interaction.user.id,guild_id:interaction.guildId,resource_type:"command",resource_id:accessCommand,outcome:"denied",correlation_id:interaction.id,attributes:{}}).catch(error=>logger.error("Could not record a Discord command authorization denial",{reason:error instanceof Error?error.message:"Unknown error"}));
    if(interaction.isAutocomplete()){await interaction.respond([]);return;}
    if(interaction.isRepliable())await interaction.reply({content:"You can't use this command in this channel or with your current server roles.",flags:MessageFlags.Ephemeral});
    return;
@@ -388,6 +392,10 @@ async function routeInteraction(interaction:Interaction):Promise<void>{
  }catch(error){
   const message=safeInteractionErrorMessage(error);
   logger.error("Discord interaction failed",{interactionId:interaction.id,reason:message});
+  if(interaction.guildId){
+   try{await recordSecurityEvent({event_type:"discord.interaction.failed",severity:"error",actor_id:interaction.user.id,guild_id:interaction.guildId,resource_type:"discord-interaction",outcome:"failure",correlation_id:interaction.id,attributes:{}});}
+   catch(auditError){logger.error("Could not persist the Discord interaction security event",{reason:auditError instanceof Error?auditError.message:"Unknown error"});}
+  }
   let reference:string|undefined;
   if(interaction.guildId){
    try{
@@ -456,6 +464,11 @@ async function reconcileDepartedGuildProfiles(guilds: Iterable<Guild>): Promise<
 }
 client.once(Events.ClientReady,ready=>{
  logger.info("Lemegeton TypeScript bot connected",{user:ready.user.tag,commands:commands.map(command=>command.data.name)});
+ securityAuditTimer ??= setInterval(()=>void verifySecurityAuditLedger().then(async status=>{
+  if(!status.valid)logger.error("Scheduled security audit verification failed",{failure:status.failure,currentSequence:status.current_sequence});
+  else await createSecurityAuditCheckpoint();
+ }).catch(error=>logger.error("Scheduled security audit verification is unavailable",{reason:error instanceof Error?error.message:"Unknown error"})),15*60_000);
+ securityAuditTimer.unref();
  void reconcileDepartedGuildProfiles(ready.guilds.cache.values());
  startMediaNotificationScheduler(client,config);
  databaseOutboxWorker ??= startDatabaseOutboxWorker(event => processDashboardOutboxEvent(client,commands,event));
@@ -867,6 +880,7 @@ async function shutdown(signal:NodeJS.Signals):Promise<void>{
  await databaseBackupScheduler?.stop().catch(error=>logger.error("Database backup scheduler shutdown failed",{reason:error instanceof Error?error.message:"Unknown error"}));
  databaseBackupScheduler=undefined;
  await stopMediaNotificationScheduler();
+ if(securityAuditTimer)clearInterval(securityAuditTimer);securityAuditTimer=undefined;
  await stopMusicScheduler();
  await stopTimeCapsuleWorker();
  await stopCouncilVotingWorker();
@@ -884,7 +898,7 @@ async function shutdown(signal:NodeJS.Signals):Promise<void>{
 }
 async function start():Promise<void>{
  activeBackupEncryptionKeyId();
- await initDatabase(config.database);await openCache({redisUrl:config.cacheRedisUrl,l3Path:config.cacheL3Path,l1MaxBytes:config.cacheL1MaxBytes,l3MaxEntries:config.cacheL3MaxEntries,l3MaxBytes:config.cacheL3MaxBytes,maxEntryBytes:config.cacheMaxEntryBytes,defaultTtlSeconds:config.cacheDefaultTtlSeconds,redisConnectTimeoutMs:config.cacheRedisConnectTimeoutMs});
+ await initDatabase(config.database);const audit=await verifySecurityAuditLedger();if(!audit.valid)throw new Error("Security audit ledger verification failed at startup: "+(audit.failure?.code??"unknown"));const activeAuditKey=activeAuditIntegrityKeyId();const lastAuditKey=await latestSecurityAuditKeyId();if(lastAuditKey&&lastAuditKey!==activeAuditKey){await recordSecurityEvent({event_type:"crypto.key.rotated",severity:"info",actor_id:null,guild_id:null,resource_type:"audit-integrity-key",resource_id:activeAuditKey,outcome:"success",correlation_id:randomUUID(),attributes:{}});}if(audit.current_sequence>0)await createSecurityAuditCheckpoint();await openCache({redisUrl:config.cacheRedisUrl,l3Path:config.cacheL3Path,l1MaxBytes:config.cacheL1MaxBytes,l3MaxEntries:config.cacheL3MaxEntries,l3MaxBytes:config.cacheL3MaxBytes,maxEntryBytes:config.cacheMaxEntryBytes,defaultTtlSeconds:config.cacheDefaultTtlSeconds,redisConnectTimeoutMs:config.cacheRedisConnectTimeoutMs});
  databaseBackupScheduler ??= startDatabaseBackupScheduler(config);
  databaseBackupScheduler.start();
  await initUserConsentSchema();await initCommandAccessSchema();await startAtlasBridge();await client.login(config.discordToken);startTimeCapsuleWorker(client);startCouncilVotingWorker(async(guildId,proposalId)=>{await updateCouncilAnnouncement(client,guildId,proposalId);});startExpeditionWorker(client);

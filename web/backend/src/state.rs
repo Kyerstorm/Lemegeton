@@ -1,7 +1,7 @@
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
-use std::{sync::Arc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::BTreeMap, sync::Arc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 pub use crate::config::AppConfig;
 pub use crate::errors::{ApiError, ApiResult};
 pub use crate::guilds::{authorized_guild, manageable_guilds};
@@ -12,6 +12,7 @@ use crate::security::is_discord_snowflake;
 use crate::cap::CapConfig;
 use lemegeton_cache_node::{CacheConfig, CacheManager};
 use uuid::Uuid;
+use lemegeton_storage::SecurityAuditEvent;
 use zeroize::{Zeroize, Zeroizing};
 
 pub const DISCORD_API: &str = "https://discord.com/api/v10";
@@ -77,6 +78,16 @@ impl AppState {
         Self::try_new(config).expect("dashboard state and SQLite session store must initialize")
     }
 }
+pub fn security_audit_event(headers: &HeaderMap, event_type: &str, severity: &str, outcome: &str, actor_id: Option<String>, guild_id: Option<String>, resource_type: Option<String>, resource_id: Option<String>) -> SecurityAuditEvent {
+    let correlation_id = headers.get("x-correlation-id").and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty() && value.len() <= 64).map(ToOwned::to_owned).unwrap_or_else(new_token);
+    SecurityAuditEvent {
+        event_id: Uuid::new_v4().to_string(), occurred_at: now_secs().saturating_mul(1_000),
+        event_type: event_type.to_string(), severity: severity.to_string(), actor_id, guild_id,
+        resource_type, resource_id, outcome: outcome.to_string(), correlation_id, attributes: BTreeMap::new(),
+    }
+}
+
 pub fn now_secs() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() }
 pub fn new_token() -> String { format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()) }
 pub fn is_owner(state: &AppState, user_id: &str) -> bool { state.config.owner_ids.contains(user_id) }
@@ -108,16 +119,58 @@ pub async fn session_from_headers(state: &AppState, headers: &HeaderMap) -> ApiR
 pub async fn write_session(state: &AppState, headers: &HeaderMap) -> ApiResult<(String, Session)> {
     let (id, session) = session_from_headers(state, headers).await?;
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).unwrap_or("");
-    if origin.trim_end_matches('/') != state.config.public_origin { return Err(ApiError::forbidden("The request origin is not trusted.")); }
+    if origin.trim_end_matches('/') != state.config.public_origin {
+        let event = security_audit_event(headers, "network.origin.rejected", "warning", "denied",
+            Some(session.user.id.clone()), None, Some("http-request".to_string()), None);
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record an origin rejection in the security audit ledger: {}", error);
+        }
+        return Err(ApiError::forbidden("The request origin is not trusted."));
+    }
     let supplied = headers.get("x-csrf-token").and_then(|v| v.to_str().ok()).unwrap_or("");
     if supplied.is_empty() || supplied.as_bytes().ct_eq(session.csrf.as_bytes()).unwrap_u8() != 1 {
+        let event = security_audit_event(headers, "authorization.denied", "warning", "denied",
+            Some(session.user.id.clone()), None, Some("csrf-protected-request".to_string()), None);
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a CSRF rejection in the security audit ledger: {}", error);
+        }
         return Err(ApiError::forbidden("The security token is missing or expired. Refresh the dashboard and try again."));
     }
-    let allowed = state.store.allow_rate_event("write", &id, now_secs(), 60, 30).await
-        .map_err(|_| ApiError::unavailable())?;
-    if !allowed { return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many changes were submitted. Wait a minute and try again.")); }
+    let allowed = match state.store.allow_rate_event("write", &id, now_secs(), 60, 30).await {
+        Ok(value) => value,
+        Err(_) => {
+            let event = security_audit_event(headers, "network.rate_limit.unavailable", "error", "failure",
+                Some(session.user.id.clone()), None, Some("dashboard-write".to_string()), None);
+            if let Err(error) = state.store.append_security_audit_event(&event).await {
+                tracing::error!("Could not record a rate-limit storage failure in the security audit ledger: {}", error);
+            }
+            return Err(ApiError::unavailable());
+        }
+    };
+    if !allowed {
+        let event = security_audit_event(headers, "network.rate_limit.exceeded", "warning", "denied",
+            Some(session.user.id.clone()), None, Some("dashboard-write".to_string()), None);
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a write rate-limit event in the security audit ledger: {}", error);
+        }
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many changes were submitted. Wait a minute and try again."));
+    }
     Ok((id, session))
 }
+async fn audit_session_refresh(state: &AppState, actor_id: &str, succeeded: bool) {
+    let headers = HeaderMap::new();
+    let event = security_audit_event(
+        &headers,
+        if succeeded { "auth.session.refreshed" } else { "auth.session.refresh_failed" },
+        if succeeded { "info" } else { "warning" },
+        if succeeded { "success" } else { "failure" },
+        Some(actor_id.to_string()), None, Some("dashboard-session".to_string()), None,
+    );
+    if let Err(error) = state.store.append_security_audit_event(&event).await {
+        tracing::error!("Could not persist a dashboard session refresh audit event: {}", error);
+    }
+}
+
 pub async fn discord_json(state: &AppState, path: &str, token: &str) -> ApiResult<Value> {
     let response = state.client.get(format!("{}{path}", state.discord_api_base.trim_end_matches('/'))).bearer_auth(token).send().await
         .map_err(|_| ApiError::new(StatusCode::BAD_GATEWAY, "Discord could not be reached. Please retry shortly."))?;
@@ -146,17 +199,20 @@ pub async fn access_token(state: &AppState, session_id: &str) -> ApiResult<Strin
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
+        let actor_id = snapshot.user.id.clone();
         let refresh = snapshot.refresh_token.take().map(Zeroizing::new);
         snapshot.access_token.zeroize();
         snapshot.csrf.zeroize();
         let Some(refresh) = refresh else {
             state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await
                 .map_err(|_| ApiError::unavailable())?;
+            audit_session_refresh(state, &actor_id, false).await;
             return Err(ApiError::unauthorized());
         };
         if !state.config.oauth_ready() {
             state.store.release_session_refresh(session_id, lease_until, &lease_token, generation).await
                 .map_err(|_| ApiError::unavailable())?;
+            audit_session_refresh(state, &actor_id, false).await;
             return Err(ApiError::unauthorized());
         }
         let response = match state.client.post(format!("{}/oauth2/token", state.discord_api_base.trim_end_matches('/')))
@@ -167,6 +223,7 @@ pub async fn access_token(state: &AppState, session_id: &str) -> ApiResult<Strin
                 Err(_) => {
                     state.store.release_session_refresh(session_id, lease_until, &lease_token, generation).await
                         .map_err(|_| ApiError::unavailable())?;
+                    audit_session_refresh(state, &actor_id, false).await;
                     return Err(ApiError::new(StatusCode::BAD_GATEWAY, "Discord authorization refresh failed."));
                 }
             };
@@ -175,10 +232,12 @@ pub async fn access_token(state: &AppState, session_id: &str) -> ApiResult<Strin
             if status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS {
                 state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await
                     .map_err(|_| ApiError::unavailable())?;
+                audit_session_refresh(state, &actor_id, false).await;
                 return Err(ApiError::unauthorized());
             }
             state.store.release_session_refresh(session_id, lease_until, &lease_token, generation).await
                 .map_err(|_| ApiError::unavailable())?;
+            audit_session_refresh(state, &actor_id, false).await;
             return Err(ApiError::new(StatusCode::BAD_GATEWAY, "Discord authorization refresh failed."));
         }
         let mut tokens = match bounded_json::<DiscordTokenResponse>(response, 16 * 1024).await {
@@ -186,6 +245,7 @@ pub async fn access_token(state: &AppState, session_id: &str) -> ApiResult<Strin
             _ => {
                 state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await
                     .map_err(|_| ApiError::unavailable())?;
+                audit_session_refresh(state, &actor_id, false).await;
                 return Err(ApiError::unauthorized());
             }
         };
@@ -199,10 +259,16 @@ pub async fn access_token(state: &AppState, session_id: &str) -> ApiResult<Strin
             Ok(saved) => saved,
             Err(_) => {
                 let _ = state.store.invalidate_refreshed_tokens(session_id, lease_until, &lease_token, generation, now_secs()).await;
+                audit_session_refresh(state, &actor_id, false).await;
                 return Err(ApiError::unavailable());
             }
         };
-        return if saved { Ok(token.to_string()) } else { Err(ApiError::unauthorized()) };
+        if saved {
+            audit_session_refresh(state, &actor_id, true).await;
+            return Ok(token.to_string());
+        }
+        audit_session_refresh(state, &actor_id, false).await;
+        return Err(ApiError::unauthorized());
     }
     Err(ApiError::unavailable())
 }

@@ -134,29 +134,33 @@ async fn nonce_html_response(response: Response, nonce: &str) -> Response {
 fn content_security_policy(nonce: &str, is_picker: bool, is_login: bool, cap_origin: Option<&str>) -> String {
     if is_picker {
         format!(
-            "default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            "default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         )
     } else if is_login {
         let cap_origin = cap_origin.unwrap_or("");
         format!(
-            "default-src 'self'; script-src 'self' 'nonce-{nonce}' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net {cap_origin}; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "default-src 'self'; script-src 'self' 'nonce-{nonce}' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net {cap_origin}; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
     } else {
         format!(
-            "default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
     }
 }
 
 pub async fn security_headers(
     State(state): State<AppState>,
-    request: Request<Body>,
+    mut request: Request<Body>,
     next: Next,
 ) -> Response {
     let is_picker = request.uri().path().starts_with("/custom-roles");
     let is_login = request.uri().path() == "/login";
     let path = request.uri().path().to_string();
     let method = request.method().clone();
+    let correlation_id = new_token();
+    if let Ok(value) = HeaderValue::from_str(&correlation_id) {
+        request.headers_mut().insert("x-correlation-id", value);
+    }
     let headers_in = request.headers().clone();
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|value| value.0.ip());
 
@@ -164,11 +168,35 @@ pub async fn security_headers(
     let consent_required = (path.starts_with("/api/") && !consent_exempt)
         || path.starts_with("/custom-roles/api/");
 
-    let mut response = match check_request(&state, &path, &method, &headers_in, peer).await {
-        Err(RateLimitError::Unavailable) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({"error":"Rate limiting is temporarily unavailable."})),
-        ).into_response(),
+    let writes = !matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS");
+    let origin = headers_in.get(header::ORIGIN).and_then(|value| value.to_str().ok()).unwrap_or("");
+    let origin_blocked = writes
+        && (path.starts_with("/api/") || path.starts_with("/custom-roles/api/") || path == "/oauth/start")
+        && origin.trim_end_matches('/') != state.config.public_origin;
+    let oversized = headers_in.get(header::CONTENT_LENGTH).and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok()).is_some_and(|length| length > 12 * 1024 * 1024);
+    let mut response = if oversized {
+        (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":"The request body is too large."}))).into_response()
+    } else if origin_blocked {
+        let event = crate::state::security_audit_event(
+            &headers_in, "network.origin.rejected", "warning", "denied", None, None, Some("http-request".to_string()), Some(path.clone()),
+        );
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a rejected request origin in the security audit ledger: {}", error);
+        }
+        (StatusCode::FORBIDDEN, Json(serde_json::json!({"error":"The request origin is not trusted."}))).into_response()
+    } else { match check_request(&state, &path, &method, &headers_in, peer).await {
+        Err(RateLimitError::Unavailable) => {
+            let event = crate::state::security_audit_event(
+                &headers_in, "network.rate_limit.unavailable", "error", "failure", None, None,
+                Some("http-rate-limit".to_string()), Some(path.clone()),
+            );
+            if let Err(error) = state.store.append_security_audit_event(&event).await {
+                tracing::error!("Could not record a rate-limit service failure in the security audit ledger: {}", error);
+            }
+            (StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error":"Rate limiting is temporarily unavailable."}))).into_response()
+        },
         Err(RateLimitError::Limited) => {
             let mut response = (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -201,7 +229,26 @@ pub async fn security_headers(
             }
         }
         Ok(()) => next.run(request).await,
-    };
+    }};
+
+    if path == "/oauth/callback" && (response.status().is_client_error() || response.status().is_server_error()) {
+        let event = crate::state::security_audit_event(
+            &headers_in, "auth.oauth.failed", "warning", "failure", None, None,
+            Some("oauth-flow".to_string()), None,
+        );
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a failed OAuth callback in the security audit ledger: {}", error);
+        }
+    }
+
+    if response.status() == StatusCode::TOO_MANY_REQUESTS {
+        let event = crate::state::security_audit_event(
+            &headers_in, "network.rate_limit.exceeded", "warning", "denied", None, None, Some("http-request".to_string()), Some(path.clone()),
+        );
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a rate-limit event in the security audit ledger: {}", error);
+        }
+    }
 
     let html_response = response.headers().get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -232,8 +279,9 @@ pub async fn security_headers(
         let policy = content_security_policy(&nonce, is_picker, is_login, state.cap.origin());
         headers.insert("content-security-policy", policy.parse().unwrap());
     }
-    if !headers.contains_key(header::CACHE_CONTROL) {
-        headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    if let Ok(value) = HeaderValue::from_str(&correlation_id) {
+        headers.insert("x-correlation-id", value);
     }
     response
 }
@@ -309,22 +357,24 @@ mod tests {
     }
 
     #[test]
-    fn content_security_policy_uses_nonces_and_limits_inline_style_exception_to_attributes() {
+    fn content_security_policy_uses_nonces_and_denies_inline_style_attributes() {
         let policy = content_security_policy("random-nonce", false, false, None);
         assert!(policy.contains("script-src 'self' 'nonce-random-nonce'"));
         assert!(policy.contains("style-src 'self' 'nonce-random-nonce'"));
-        assert!(policy.contains("style-src-attr 'unsafe-inline'"));
+        assert!(policy.contains("style-src-attr 'none'"));
         assert!(!policy.contains("script-src 'self' 'unsafe-inline'"));
         assert!(!policy.contains("style-src 'self' 'unsafe-inline'"));
 
         let picker = content_security_policy("picker-nonce", true, false, None);
         assert!(picker.starts_with("default-src 'none';"));
         assert!(picker.contains("form-action 'none'"));
+        assert!(picker.contains("style-src-attr 'none'"));
 
         let login = content_security_policy("login-nonce", false, true, Some("https://cap.example.com"));
         assert!(login.contains("'wasm-unsafe-eval'"));
         assert!(login.contains("https://cdn.jsdelivr.net"));
         assert!(login.contains("https://cap.example.com"));
+        assert!(login.contains("style-src-attr 'none'"));
         assert!(login.contains("worker-src blob:"));
         assert!(!login.contains("script-src 'self' 'unsafe-inline'"));
         assert!(!login.contains("style-src 'self' 'unsafe-inline'"));

@@ -80,7 +80,7 @@ The ML-DSA seed is derived from the existing 256-bit legacy key ring with a dedi
 
 The Rust dashboard stores access/refresh tokens, CSRF/session data, browser nonce and PKCE verifier as context-bound encrypted payloads. Session IDs and OAuth state tokens are SHA-256 hashed for database lookup; SHA-256 is used as a one-way lookup transformation, not as the encryption key.
 
-Dashboard schema migration version 3 upgrades existing plaintext and V1 encrypted values in one libSQL transaction. Version 4 adds unique refresh-lease tokens and a monotonically increasing credential generation so delayed refresh responses cannot commit after a lease has been released, reclaimed or superseded. The migration keeps session expiry and refresh-lease values, converts OAuth nonce/verifier fields, hashes old lookup tokens, and records the migration only after all row updates succeed. If a required historical key is missing or authentication fails, migration aborts instead of silently treating ciphertext as plaintext.
+Dashboard schema migration version 3 upgrades existing plaintext and V1 encrypted values in one libSQL transaction. Schema migration version 4 adds unique refresh-lease tokens and a monotonically increasing credential generation so delayed refresh responses cannot commit after a lease has been released, reclaimed or superseded. This is a database schema version within the Lemegeton v3 application; it is not a product or software v4. The migration keeps session expiry and refresh-lease values, converts OAuth nonce/verifier fields, hashes old lookup tokens, and records the migration only after all row updates succeed. If a required historical key is missing or authentication fails, migration aborts instead of silently treating ciphertext as plaintext.
 
 The dashboard continues to use the shared libSQL database. The bot and dashboard must receive the same active and retained key rings.
 
@@ -170,3 +170,11 @@ npm run build --prefix web/frontend
 ```
 
 Tests should cover ML-KEM encapsulation/decapsulation, wrong-context and tampered ciphertext rejection, ML-DSA signing and verification, V1-to-PQC2 migration, legacy backup decryption, LMBACK02 round trips, RocksDB object encryption, interrupted object migration and two-guild isolation.
+
+## Independent security-audit integrity key
+
+The v3 security audit ledger uses a separate HMAC-SHA-256 integrity key ring. This is a classical message-authentication mechanism and is not part of the ML-KEM/ML-DSA envelope design. It does not derive keys from the database encryption ring, ML-KEM keys, ML-DSA seeds, or backup keys.
+
+Configure `DASHBOARD_AUDIT_INTEGRITY_KEYS` as comma-separated `key-id:64-hex-character-key` values and `DASHBOARD_AUDIT_INTEGRITY_ACTIVE_KEY_ID` as the active identifier. Generate an independent random value with `openssl rand -hex 32`. The same dedicated audit key ring must be available to the TypeScript bot and Rust dashboard. Keep previous audit key IDs until all historical ledger records and checkpoints signed by them are no longer required. To rotate, add a new key, set it active, then restart both processes; historical MACs continue to verify with retained IDs. Missing historical keys cause verification to fail rather than treating records as trusted.
+
+Do not reuse `DATABASE_ENCRYPTION_KEYS`, `DATABASE_PQC_KEM_KEYS`, backup encryption secrets, OAuth client secrets or bridge secrets for audit integrity.
