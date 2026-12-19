@@ -450,31 +450,41 @@ impl CacheManager {
 
         self.l1.insert(full_key.clone(), entry).await;
 
-        if let Some(redis) = &self.redis {
-            if redis.set(&full_key, &encoded, ttl).await.is_err() {
-                self.stats.redis_errors.fetch_add(1, Ordering::Relaxed);
+        let redis_write = async {
+            if let Some(redis) = &self.redis {
+                if redis.set(&full_key, &encoded, ttl).await.is_err() {
+                    self.stats.redis_errors.fetch_add(1, Ordering::Relaxed);
+                }
             }
-        }
+        };
 
         #[cfg(feature = "disk-cache")]
-        if let Some(database) = &self.l3 {
-            match disk_put(
-                Arc::clone(database),
-                full_key,
-                encoded,
-                self.config.l3_max_entries,
-                self.config.l3_max_bytes,
-            )
-            .await
-            {
-                Ok(evictions) => {
-                    self.stats.evictions.fetch_add(evictions, Ordering::Relaxed);
+        {
+            let disk_write = async {
+                if let Some(database) = &self.l3 {
+                    match disk_put(
+                        Arc::clone(database),
+                        full_key.clone(),
+                        encoded.clone(),
+                        self.config.l3_max_entries,
+                        self.config.l3_max_bytes,
+                    )
+                    .await
+                    {
+                        Ok(evictions) => {
+                            self.stats.evictions.fetch_add(evictions, Ordering::Relaxed);
+                        }
+                        Err(_) => {
+                            self.stats.l3_errors.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
                 }
-                Err(_) => {
-                    self.stats.l3_errors.fetch_add(1, Ordering::Relaxed);
-                }
-            }
+            };
+            tokio::join!(redis_write, disk_write);
         }
+
+        #[cfg(not(feature = "disk-cache"))]
+        redis_write.await;
 
         Ok(true)
     }

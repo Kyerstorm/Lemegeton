@@ -22,6 +22,8 @@ It records at least **596,000 benchmark requests** per full run, including a sta
 
 The script validates returned values and fails the run when an operation fails or the request minimum is not reached. It writes JSON to `PERFORMANCE_REPORT_PATH` when supplied, otherwise to a temporary file. No production database or object store is touched.
 
+L1 is updated first; optional Redis L2 and redb L3 replica writes then run concurrently, and each tier reports its own failure counter without changing the authoritative L1 result.
+
 CI starts an isolated Redis 7.4 service and sets `REDIS_TEST_URL`; the benchmark closes and reopens the cache to verify an actual Redis L2 hit, then reopens without Redis to verify an actual redb L3 hit. For local runs, set `REDIS_TEST_URL` to an isolated Redis instance; without it, Redis L2 is not measured.
 
 ## Dashboard 50-level load and recovery test
