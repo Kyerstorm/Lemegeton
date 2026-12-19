@@ -7,7 +7,7 @@ import { recordSecurityEvent } from "../runtime/security-audit.js";
 function auditBlockedImageDestination(): void {
   void recordSecurityEvent({
     event_type: "network.ssrf.blocked", severity: "warning", actor_id: null, guild_id: null,
-    resource_type: "external-image-source", outcome: "denied",
+    resource_type: "external-image-source", resource_id: null, outcome: "denied",
     correlation_id: randomUUID(), attributes: { reason_code: "non-public-destination" },
   }).catch(() => undefined);
 }

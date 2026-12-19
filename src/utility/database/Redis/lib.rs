@@ -198,7 +198,7 @@ impl RedisTier {
     async fn delete(&self, key: &str) -> Result<(), String> {
         use redis::AsyncCommands;
         let mut connection = self.connection().await?;
-        match tokio::time::timeout(self.connect_timeout, connection.unlink(key)).await {
+        match tokio::time::timeout(self.connect_timeout, connection.unlink::<_, usize>(key)).await {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(error)) => Err(error.to_string()),
             Err(_) => {
@@ -259,10 +259,9 @@ impl RedisTier {
     async fn increment_rate(&self, key: &str, window_ms: u64) -> Result<(u64, u64), String> {
         let mut connection = self.connection().await?;
         let script = redis::Script::new(RATE_LIMIT_SCRIPT);
-        let invocation = script.key(key).arg(window_ms);
         let result = tokio::time::timeout(
             self.connect_timeout,
-            invocation.invoke_async::<(i64, i64)>(&mut connection),
+            script.key(key).arg(window_ms).invoke_async::<(i64, i64)>(&mut connection),
         ).await;
         let result = match result {
             Ok(Ok(result)) => result,

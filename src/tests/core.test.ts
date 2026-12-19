@@ -6,7 +6,7 @@ import {isBotModerator} from "../../helpers/commands/moderation.js";
 import {isValidHttpsUrl,normalizeTags} from "../../helpers/security/security.js";
 import {validateSteamId} from "../../helpers/integration/gaming/steam.js";
 import {nextLocalOccurrence} from "../../helpers/community/community.js";
-import {classifyArchiveUpload} from "../../helpers/media/media-storage.js";
+import {classifyArchiveUpload} from "../../helpers/storage/media-storage.js";
 import {ARCHIVE_TAG_CATALOG,searchArchiveTags} from "../../helpers/archive/archive.js";
 import {AniListClient} from "../../helpers/integration/anime/anilist.js";
 import {findDepartedGuildProfileIds,getAniListProfileAchievements} from "../../helpers/profiles/profile.js";
@@ -14,7 +14,7 @@ import {allowPickerCall,clearPickerLinks,createPickerLink,lookupPickerLink} from
 import {isPublicImageAddress} from "../../helpers/custom-roles/custom-role-picker-server.js";
 import sharp from "sharp";
 import {processCustomRoleIconImage,extractCustomRoleAvatarPalette} from "../../helpers/custom-roles/custom-role-images.js";
-import {normalizeAtlasTitle,normalizeAtlasCategory,safeAtlasUrl} from "../../helpers/integration/atlas.js";
+import {normalizeAtlasTitle,normalizeAtlasCategory,safeAtlasUrl} from "../../helpers/media/atlas.js";
 import {FEATURE_NAMES,isFeatureName,type FeatureSettings} from "../../helpers/runtime/settings.js";
 import {collectRuntimeHealth,dashboardCommandRows,dashboardGlobalCommandPayload,dashboardSecretMatches,isDashboardGuildId} from "../../helpers/dashboard/bridge.js";
 import {ApplicationIntegrationType,InteractionContextType} from "discord.js";

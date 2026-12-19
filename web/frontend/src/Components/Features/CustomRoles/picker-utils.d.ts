@@ -9,7 +9,7 @@ export interface Hsv {
 export function duration(seconds: number): string;
 export function formatSize(bytes: number): string;
 export function clamp(value: number, low: number, high: number): number;
-export function normalizeHex(input: string): string | null;
+export function normalizeHex(input: string | null | undefined): string | null;
 export function hexToRgb(hex: string): Rgb;
 export function rgbToHex(rgb: Rgb): string | null;
 export function rgbToHsv(rgb: Rgb): Hsv;

@@ -107,7 +107,18 @@ jobs:
       native_result: ${{ steps.native.outcome }}
       compile_result: ${{ steps.compile.outcome }}
       suite_result: ${{ steps.suite.outcome }}
+      performance_result: ${{ steps.performance.outcome }}
     timeout-minutes: 40
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Check out v3 source
         continue-on-error: true
@@ -164,11 +175,29 @@ jobs:
           fi
           node --test --experimental-test-coverage "${test_files[@]}"
         continue-on-error: true
+      - name: Run local subsystem performance benchmarks
+        id: performance
+        if: always() && steps.native.outcome == 'success' && steps.compile.outcome == 'success'
+        env:
+          REDIS_TEST_URL: redis://127.0.0.1:6379
+          REQUIRE_REDIS_PERFORMANCE: "1"
+          PERFORMANCE_REPORT_PATH: ${{ runner.temp }}/lemegeton-performance.json
+        run: node scripts/performance/bench.mjs
+        continue-on-error: true
+      - name: Upload local performance report
+        if: always() && steps.performance.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lemegeton-subsystem-performance
+          path: ${{ runner.temp }}/lemegeton-performance.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   bot-report:
@@ -183,20 +212,21 @@ jobs:
       - name: Fail only after all bot checks finish
         continue-on-error: true
         env:
-          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          TYPECHECK_RESULT: ${{ needs.typecheck.outputs.ci_failed == 'true' && 'failure' || needs.typecheck.result }}
           NATIVE_RESULT: ${{ needs.tests.outputs.native_result }}
           COMPILE_RESULT: ${{ needs.tests.outputs.compile_result }}
           SUITE_RESULT: ${{ needs.tests.outputs.suite_result }}
+          PERFORMANCE_RESULT: ${{ needs.tests.outputs.performance_result }}
         run: |
-          printf 'Type-check: %s\nNative addons: %s\nTypeScript emit: %s\nTest suite: %s\n' \
-            "$TYPECHECK_RESULT" "$NATIVE_RESULT" "$COMPILE_RESULT" "$SUITE_RESULT"
+          printf 'Type-check: %s\nNative addons: %s\nTypeScript emit: %s\nTest suite: %s\nPerformance benchmarks: %s\n' \
+            "$TYPECHECK_RESULT" "$NATIVE_RESULT" "$COMPILE_RESULT" "$SUITE_RESULT" "$PERFORMANCE_RESULT"
           [[ "$TYPECHECK_RESULT" == success && "$NATIVE_RESULT" == success \
-            && "$COMPILE_RESULT" == success && "$SUITE_RESULT" == success ]]
+            && "$COMPILE_RESULT" == success && "$SUITE_RESULT" == success && "$PERFORMANCE_RESULT" == success ]]
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend:
@@ -288,7 +318,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend-report:
@@ -319,7 +349,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   rust:
@@ -367,7 +397,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   rust-report:
@@ -393,7 +423,7 @@ jobs:
         id: ci_result
         if: always()
         continue-on-error: true
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   container:
@@ -490,138 +520,23 @@ jobs:
           done
           headers="$(curl --silent --dump-header - --output /dev/null "$base/login")"
           printf '%s\n' "$headers" | grep -Eiq '^strict-transport-security:'
-      - name: Run ten-level dashboard HTTP load and recovery stress tests
+      - name: Run 50-level dashboard HTTP load and recovery stress tests
         id: stress
         if: steps.smoke.outcome == 'success'
         continue-on-error: true
-        run: |
-          set -Eeuo pipefail
-          report="$RUNNER_TEMP/dashboard-stress-report.txt"
-          set +e
-          docker run --rm --network host --entrypoint node lemegeton:ci \
-            --input-type=commonjs - > "$report" 2>&1 <<'NODE'
-          const base = "http://127.0.0.1:18080";
-          const routes = [
-            { path: "/health/ready", requireBody: false },
-            { path: "/login", requireBody: true }
-          ];
-          const levels = Array.from({ length: 10 }, (_, index) => ({
-            level: index + 1,
-            requests: (index + 1) * 10800,
-            concurrency: (index + 1) * 12
-          }));
-          const levelBudgetMs = 180000;
-          const totalBudgetMs = 12 * 60 * 1000;
-          const runStarted = performance.now();
-          const percentile = (values, fraction) =>
-            values[Math.max(0, Math.ceil(values.length * fraction) - 1)] ?? Infinity;
-          const findings = [];
-          let completedLevels = 0;
-
-          if (levels.length !== 10 || levels[9].requests !== 108000) {
-            throw new Error("Stress profile must contain ten levels ending at exactly 108000 requests.");
-          }
-
-          console.log("Dashboard stress profile: ten progressive levels; Level 10 = 108000 requests.");
-          for (const level of levels) {
-            if (performance.now() - runStarted >= totalBudgetMs) {
-              findings.push("Global 12-minute stress-test budget exhausted before the next level.");
-              break;
-            }
-
-            let next = 0;
-            let completed = 0;
-            let requestFailures = 0;
-            const failureSamples = [];
-            const latencies = [];
-            const levelStarted = performance.now();
-            const levelDeadline = levelStarted + levelBudgetMs;
-
-            await Promise.all(Array.from({ length: level.concurrency }, async () => {
-              while (true) {
-                if (performance.now() >= levelDeadline || performance.now() - runStarted >= totalBudgetMs) return;
-                const index = next++;
-                if (index >= level.requests) return;
-                const route = routes[index % routes.length];
-                const requestStarted = performance.now();
-                try {
-                  const response = await fetch(base + route.path, {
-                    redirect: "manual",
-                    signal: AbortSignal.timeout(10000)
-                  });
-                  const body = await response.arrayBuffer();
-                  if (response.status !== 200 || (route.requireBody && body.byteLength === 0)) {
-                    requestFailures++;
-                    if (failureSamples.length < 25) {
-                      failureSamples.push(`${route.path}: HTTP ${response.status}, ${body.byteLength} response bytes`);
-                    }
-                  }
-                } catch (error) {
-                  requestFailures++;
-                  if (failureSamples.length < 25) {
-                    failureSamples.push(`${route.path}: ${error?.message ?? String(error)}`);
-                  }
-                } finally {
-                  latencies.push(performance.now() - requestStarted);
-                  completed++;
-                }
-              }
-            }));
-
-            const elapsed = performance.now() - levelStarted;
-            const sorted = latencies.sort((a, b) => a - b);
-            const p50 = percentile(sorted, 0.50);
-            const p95 = percentile(sorted, 0.95);
-            const p99 = percentile(sorted, 0.99);
-            const requestsPerSecond = Math.round(completed / (elapsed / 1000));
-            const complete = completed === level.requests;
-            const withinTime = elapsed <= levelBudgetMs && performance.now() - runStarted <= totalBudgetMs;
-            const passed = complete && withinTime && requestFailures === 0 && p95 <= 3000 && p99 <= 5000;
-
-            console.log(
-              `Level ${level.level}/10: ${completed}/${level.requests} requests; ` +
-              `concurrency=${level.concurrency}; ${requestsPerSecond} req/s; ` +
-              `p50=${p50.toFixed(1)}ms; p95=${p95.toFixed(1)}ms; p99=${p99.toFixed(1)}ms; ` +
-              `errors=${requestFailures}; result=${passed ? "PASS" : "FAIL"}`
-            );
-
-            if (!passed) {
-              findings.push(`Level ${level.level}/10 failed completeness, time, error, p95, or p99 limits.`);
-              for (const sample of failureSamples) findings.push(`Level ${level.level}: ${sample}`);
-              console.error(`Load ramp stopped at Level ${level.level}/10; higher levels were not attempted against an unhealthy target.`);
-              break;
-            }
-
-            completedLevels++;
-            await new Promise(resolve => setTimeout(resolve, 1000));
-          }
-
-          let recoveryPassed = 0;
-          for (let index = 0; index < 10; index++) {
-            try {
-              const response = await fetch(base + "/health/ready", { signal: AbortSignal.timeout(5000) });
-              if (response.status !== 200) findings.push(`Recovery probe ${index + 1}: HTTP ${response.status}`);
-              else recoveryPassed++;
-            } catch (error) {
-              findings.push(`Recovery probe ${index + 1}: ${error?.message ?? String(error)}`);
-            }
-          }
-
-          console.log(`Completed levels: ${completedLevels}/10; Level 10 target: 108000 requests.`);
-          console.log(`Post-load recovery: ${recoveryPassed}/10 readiness probes passed.`);
-          if (completedLevels !== 10) findings.push(`Only ${completedLevels} of 10 stress levels completed.`);
-          if (recoveryPassed !== 10) findings.push("Dashboard failed post-load readiness recovery.");
-          if (findings.length > 0) {
-            console.error(`Stress validation failed with ${findings.length} finding(s):`);
-            for (const finding of findings.slice(0, 35)) console.error(`- ${finding}`);
-            process.exitCode = 1;
-          }
-          NODE
-          stress_status=$?
-          set -e
-          cat "$report"
-          cat "$report" >> "$GITHUB_STEP_SUMMARY"
-          exit "$stress_status"
+        env:
+          DASHBOARD_STRESS_BASE_URL: http://127.0.0.1:18080
+          DASHBOARD_STRESS_REPORT_PATH: ${{ runner.temp }}/dashboard-stress-report.json
+        run: node scripts/performance/dashboard-stress.mjs
+      - name: Upload 50-level dashboard stress report
+        if: always() && steps.stress.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lemegeton-50-level-dashboard-stress
+          path: ${{ runner.temp }}/dashboard-stress-report.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Scan assembled production image with Trivy
         id: image_scan
         if: steps.image.outcome == 'success'
@@ -735,7 +650,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   container-report:
@@ -769,7 +684,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   hygiene:
@@ -841,7 +756,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   hygiene-report:
@@ -871,7 +786,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   qa:
@@ -904,7 +819,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
   regression:
     needs: [hygiene-report]
@@ -942,7 +857,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   adversarial-fixtures:
@@ -972,7 +887,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   source-audit:
@@ -1049,7 +964,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   analyze:
@@ -1111,7 +1026,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   bot-npm:
@@ -1156,7 +1071,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend-npm:
@@ -1201,7 +1116,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   rust-cargo:
@@ -1241,7 +1156,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   dependency-report:
@@ -1279,7 +1194,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   dependency-review:
@@ -1346,7 +1261,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   filesystem:
@@ -1419,7 +1334,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   actionlint:
@@ -1447,7 +1362,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   zizmor:
@@ -1486,7 +1401,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   semgrep:
@@ -1513,7 +1428,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   oauth:
@@ -1613,7 +1528,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   discord:
@@ -1661,7 +1576,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   providers:
@@ -1714,7 +1629,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   ci-result:

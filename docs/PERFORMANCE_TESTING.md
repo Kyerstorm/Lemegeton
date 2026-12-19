@@ -1,0 +1,45 @@
+# Performance testing
+
+Lemegeton v3 has two complementary performance suites. They separate deterministic local measurements from the dashboard's high-concurrency HTTP ramp.
+
+## Local subsystem benchmarks
+
+Run after the native addons and TypeScript output have been built:
+
+```sh
+npm run performance:bench
+```
+
+The suite measures real implementations, using disposable temporary stores:
+
+- Runtime: owner/guild-scoped interaction-session lookup.
+- Media processing: category-labelled clue normalization.
+- libSQL: parameterized upserts, point reads and transactional read/write.
+- Cache: Rust-backed Moka/L1 read-through with optional Redis RESP3 and redb L3 when configured.
+- RocksDB: authenticated PQC-encrypted object writes and reads at 4 KiB, 64 KiB and 1 MiB.
+
+It reports throughput, p50/p95/p99 operation latency, event-loop delay and process memory. The script validates values after writes; an incorrect result fails the run. It writes JSON to `PERFORMANCE_REPORT_PATH` when supplied, otherwise to a temporary file. No production database or object store is touched.
+
+CI starts an isolated Redis 7.4 service and sets `REDIS_TEST_URL`; the benchmark closes and reopens the cache to verify an actual Redis L2 hit, then reopens without Redis to verify an actual redb L3 hit. For local runs, set `REDIS_TEST_URL` to an isolated Redis instance; without it, Redis L2 is not measured.
+
+## Dashboard 50-level load and recovery test
+
+Start an isolated dashboard instance, then run:
+
+```sh
+DASHBOARD_STRESS_BASE_URL=http://127.0.0.1:18080 \
+DASHBOARD_STRESS_REPORT_PATH=/tmp/lemegeton-dashboard-stress.json \
+node scripts/performance/dashboard-stress.mjs
+```
+
+The progressive profile uses 50 levels. Level N requests `N × 10,800` responses at `N × 12` concurrent workers. Level 50 therefore targets **540,000 requests at 600 concurrent workers**; all levels together target **13,770,000 requests**. The test stops increasing load after the first failed level and performs ten readiness probes to verify recovery.
+
+Each level has a 30-second budget. The overall run has a 28-minute budget. A level passes only when every request completes, no request fails, p95 is at most 3 seconds, p99 is at most 5 seconds and the level remains within budget. The endpoints are readiness and the login page; this is a dashboard HTTP test, not a Discord-provider or authenticated guild-workload test.
+
+The JSON report records every completed level and is uploaded by CI as an Actions artifact. An early stop is a failed stress run, not a successful partial result.
+
+## Interpreting results
+
+Compare measurements only on comparable runner hardware, Node/Rust versions, build modes and dataset sizes. Warm-up operations are excluded from timings. The suite deliberately records observed numbers instead of inventing a baseline or imposing performance claims on provider/network calls that were not run.
+
+Live Discord, AniList, Steam, IGDB, TMDB, books, music providers, Botasaurus and Firecrawl need their corresponding credentials, permissions and external availability. They are covered by their contract/integration tests; this local benchmark suite does not send uncontrolled requests to those services.

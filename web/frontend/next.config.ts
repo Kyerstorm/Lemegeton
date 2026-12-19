@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
     },
   },
   webpack(config, { dev, isServer }) {
+    config.resolve.extensionAlias = {
+      ...config.resolve.extensionAlias,
+      ".js": [".ts", ".tsx", ".js"],
+    };
     config.module.rules.push({
       test: /\.wgsl$/,
       type: "javascript/auto",

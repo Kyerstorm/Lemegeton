@@ -393,7 +393,7 @@ async function routeInteraction(interaction:Interaction):Promise<void>{
   const message=safeInteractionErrorMessage(error);
   logger.error("Discord interaction failed",{interactionId:interaction.id,reason:message});
   if(interaction.guildId){
-   try{await recordSecurityEvent({event_type:"discord.interaction.failed",severity:"error",actor_id:interaction.user.id,guild_id:interaction.guildId,resource_type:"discord-interaction",outcome:"failure",correlation_id:interaction.id,attributes:{}});}
+   try{await recordSecurityEvent({event_type:"discord.interaction.failed",severity:"error",actor_id:interaction.user.id,guild_id:interaction.guildId,resource_type:"discord-interaction",resource_id:interaction.id,outcome:"failure",correlation_id:interaction.id,attributes:{}});}
    catch(auditError){logger.error("Could not persist the Discord interaction security event",{reason:auditError instanceof Error?auditError.message:"Unknown error"});}
   }
   let reference:string|undefined;

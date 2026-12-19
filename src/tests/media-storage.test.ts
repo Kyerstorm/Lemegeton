@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
-import { stripArchiveImageMetadata } from "../../helpers/media/media-storage.js";
+import { stripArchiveImageMetadata } from "../../helpers/storage/media-storage.js";
 
 test("Archive image storage removes EXIF metadata before retaining an image", async () => {
   const original = await sharp({

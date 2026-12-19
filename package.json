@@ -27,7 +27,8 @@
     "release:preflight": "node scripts/release-preflight.mjs",
     "acceptance:workers": "node scripts/acceptance/workers.mjs",
     "acceptance:storage-restore": "node scripts/acceptance/storage-restore.mjs",
-    "test:scripts": "node --test src/tests/scripts-tooling.test.mjs"
+    "test:scripts": "node --test src/tests/scripts-tooling.test.mjs",
+    "performance:bench": "npm run build && node scripts/performance/bench.mjs"
   },
   "dependencies": {
     "discord.js": "14.27.0",

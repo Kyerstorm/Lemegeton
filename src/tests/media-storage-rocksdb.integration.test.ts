@@ -16,7 +16,7 @@ import {
   storeArchiveUpload,
   storeCustomRoleIconSource,
   configureMediaStorage,
-} from "../../helpers/media/media-storage.js";
+} from "../../helpers/storage/media-storage.js";
 import { closeRocksDb } from "../utility/database/rocksdb/rocksdb.js";
 import {
   cancelTimeCapsule,claimDueTimeCapsules,contributeToTimeCapsule,createTimeCapsule,

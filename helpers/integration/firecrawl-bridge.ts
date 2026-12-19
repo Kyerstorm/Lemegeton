@@ -11,7 +11,7 @@ import { recordSecurityEvent } from "../runtime/security-audit.js";
 function auditBlockedFirecrawlDestination(): void {
   void recordSecurityEvent({
     event_type: "network.ssrf.blocked", severity: "warning", actor_id: null, guild_id: null,
-    resource_type: "firecrawl-target", outcome: "denied",
+    resource_type: "firecrawl-target", resource_id: null, outcome: "denied",
     correlation_id: randomBytes(16).toString("hex"), attributes: { reason_code: "non-public-destination" },
   }).catch(() => undefined);
 }
