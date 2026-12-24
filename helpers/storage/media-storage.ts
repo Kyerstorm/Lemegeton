@@ -614,7 +614,8 @@ export async function deleteArchiveAsset(assetId: number, client?: Client): Prom
     const references = await database.query<{ referenced: boolean }>(
       "SELECT (EXISTS (SELECT 1 FROM community_archive_entry_assets WHERE asset_id = $1) " +
       "OR EXISTS (SELECT 1 FROM community_archive_entries WHERE media_asset_id = $1) " +
-      "OR EXISTS (SELECT 1 FROM time_capsule_contributions WHERE object_key = $2 AND guild_id = $3)) AS referenced",
+      "OR EXISTS (SELECT 1 FROM time_capsule_contributions WHERE object_key = $2 AND guild_id = $3) " +
+      "OR EXISTS (SELECT 1 FROM identify_case_attachments WHERE asset_id = $1)) AS referenced",
       [assetId,asset.object_key,asset.guild_id],
     );
     if (references.rows[0]?.referenced) {
@@ -792,4 +793,92 @@ export async function deleteCustomRoleIconSource(assetId: number, guildId: strin
   await deleteRocksObject(asset.object_key);
   await query("DELETE FROM media_assets WHERE id = $1 AND guild_id = $2", [assetId, guildId]);
   return true;
+}
+
+export const IDENTIFY_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024;
+
+export interface StoredIdentifyAttachment {
+  assetId: number;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+export async function downloadIdentifyAttachment(
+  value: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<Buffer> {
+  return downloadDiscordAttachment(value, IDENTIFY_ATTACHMENT_MAX_BYTES, "Identification attachment", fetcher);
+}
+
+export async function storeIdentifyAttachment(
+  guildId: string,
+  userId: string,
+  upload: TimeCapsuleAttachmentUpload,
+): Promise<StoredIdentifyAttachment> {
+  if (!/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(userId)) {
+    throw new Error("A valid server and uploader are required for this attachment.");
+  }
+  if (!Buffer.isBuffer(upload.bytes) || upload.bytes.length < 1
+    || upload.bytes.length > IDENTIFY_ATTACHMENT_MAX_BYTES) {
+    throw new Error("Identification attachments must be between 1 byte and 8 MB.");
+  }
+  const classification = classifyArchiveUpload("fanworks", { ...upload, bytes: Buffer.from([0]) });
+  const cleanName = safeTimeCapsuleFilename(upload.name, classification.extension);
+  const bytes = classification.kind === "image"
+    ? await stripArchiveImageMetadata(upload.bytes, classification.contentType, IDENTIFY_ATTACHMENT_MAX_BYTES)
+    : upload.bytes;
+  if (!bytes.length || bytes.byteLength > IDENTIFY_ATTACHMENT_MAX_BYTES) {
+    throw new Error("The sanitized identification attachment exceeds the 8 MB limit.");
+  }
+  await ensureRocksDb();
+  const namespace = `identify/${guildId}`;
+  const objectKey = `${namespace}/${randomUUID()}${classification.extension}`;
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  await putRocksObject(objectKey,bytes,{contentType:classification.contentType,sha256:digest,guildId,namespace});
+  try {
+    const assetId = await transaction(async database => {
+      const inserted = await database.query<{ id: string }>(
+        `INSERT INTO media_assets
+         (provider,namespace,bucket_name,object_key,content_type,size_bytes,sha256,is_private,uploaded_by,guild_id)
+         VALUES ('rocksdb',$1,'local',$2,$3,$4,$5,TRUE,$6,$7) RETURNING id::text AS id`,
+        [namespace,objectKey,classification.contentType,bytes.byteLength,digest,userId,guildId],
+      );
+      const id = inserted.rows[0]?.id;
+      if (!id) throw new Error("The identification attachment registry could not be saved.");
+      await database.query(
+        "INSERT INTO media_asset_cleanup_queue (asset_id,next_attempt_at) VALUES ($1,NOW() + INTERVAL '1 hour') ON CONFLICT (asset_id) DO NOTHING",
+        [Number(id)],
+      );
+      return Number(id);
+    });
+    return {assetId,name:cleanName,contentType:classification.contentType,sizeBytes:bytes.byteLength};
+  } catch (error) {
+    await deleteRocksObject(objectKey).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function readIdentifyAttachment(assetId: number, guildId: string): Promise<Buffer | null> {
+  const namespace = `identify/${guildId}`;
+  const asset = await queryOne<{
+    object_key: string; size_bytes: string | number; sha256: string; is_private: boolean;
+  }>(
+    "SELECT object_key,size_bytes,sha256,is_private FROM media_assets WHERE id=$1 AND guild_id=$2 AND namespace=$3 AND provider='rocksdb'",
+    [assetId,guildId,namespace],
+  );
+  if (!asset || !asset.is_private || !asset.object_key.startsWith(namespace + "/")
+    || asset.object_key.split("/").some(part => !part || part === "." || part === "..")) return null;
+  await ensureRocksDb();
+  const info = await getRocksObjectInfo(asset.object_key);
+  if (!info || info.metadata.guildId !== guildId || info.metadata.namespace !== namespace
+    || info.metadata.sha256 !== asset.sha256 || info.sizeBytes !== Number(asset.size_bytes)) {
+    throw new Error("The stored identification attachment has invalid integrity metadata.");
+  }
+  const bytes = await getRocksObject(asset.object_key);
+  if (!bytes || bytes.byteLength !== Number(asset.size_bytes)
+    || createHash("sha256").update(bytes).digest("hex") !== asset.sha256) {
+    throw new Error("The stored identification attachment failed its integrity check.");
+  }
+  return bytes;
 }

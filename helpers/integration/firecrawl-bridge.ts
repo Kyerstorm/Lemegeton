@@ -6,11 +6,22 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CookieJar } from "tough-cookie";
 import { isPublicUnicastAddress } from "../security/public-address.js";
+import { recordSecurityEvent } from "../runtime/security-audit.js";
+
+function auditBlockedFirecrawlDestination(): void {
+  void recordSecurityEvent({
+    event_type: "network.ssrf.blocked", severity: "warning", actor_id: null, guild_id: null,
+    resource_type: "firecrawl-target", resource_id: null, outcome: "denied",
+    correlation_id: randomBytes(16).toString("hex"), attributes: { reason_code: "non-public-destination" },
+  }).catch(() => undefined);
+}
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const MAX_API_RESPONSE_BYTES = MAX_RESPONSE_BYTES * 2 + 256 * 1024;
 const MAX_BATCH_URLS = 100;
 const MAX_JOB_RESPONSE_BYTES = 32 * 1024 * 1024;
+import { context, propagation } from "@opentelemetry/api";
+import { withTelemetrySpan } from "../runtime/telemetry.js";
 
 export type FirecrawlFormat = "markdown" | "html" | "rawHtml" | "links" | "screenshot" | "screenshot@fullPage";
 export type FirecrawlJobKind = "crawl" | "batch";
@@ -162,9 +173,11 @@ function validatePublicUrl(value: string): URL {
   const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost")
     || hostname.endsWith(".local") || hostname.endsWith(".internal")) {
+    auditBlockedFirecrawlDestination();
     throw new FirecrawlBlockedError("Local and internal destinations are not supported.");
   }
   if (isIP(hostname) && !isPublicUnicastAddress(hostname)) {
+    auditBlockedFirecrawlDestination();
     throw new FirecrawlBlockedError("Private or reserved destinations are not supported.");
   }
   return url;
@@ -345,12 +358,17 @@ async function workerFetch(
   try {
     return await connection.fetchImpl(connection.baseUrl + path, {
       ...init,
-      headers: {
-        Accept: "application/json",
-        Authorization: "Bearer " + connection.token,
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...init.headers,
-      },
+      headers: (() => {
+        const traceHeaders: Record<string, string> = {};
+        propagation.inject(context.active(), traceHeaders);
+        return {
+          Accept: "application/json",
+          Authorization: "Bearer " + connection.token,
+          ...(init.body ? { "Content-Type": "application/json" } : {}),
+          ...init.headers,
+          ...traceHeaders,
+        };
+      })(),
       signal: requestSignal(timeoutMs),
     });
   } catch (error) {
@@ -526,22 +544,27 @@ export async function scrapeWithFirecrawl(
   inputUrl: string,
   options: FirecrawlBridgeOptions = {},
 ): Promise<FirecrawlPageResult> {
-  const url = validatePublicUrl(inputUrl);
-  const headers = { ...(options.headers ?? {}) };
-  if (options.cookieJar && !Object.keys(headers).some(name => name.toLowerCase() === "cookie")) {
-    const cookie = await options.cookieJar.getCookieString(url.toString());
-    if (cookie) headers.Cookie = cookie;
-  }
+  return withTelemetrySpan("worker.firecrawl.scrape", {
+    "worker.name": "firecrawl-local",
+    "worker.operation": "scrape",
+  }, async () => {
+    const url = validatePublicUrl(inputUrl);
+    const headers = { ...(options.headers ?? {}) };
+    if (options.cookieJar && !Object.keys(headers).some(name => name.toLowerCase() === "cookie")) {
+      const cookie = await options.cookieJar.getCookieString(url.toString());
+      if (cookie) headers.Cookie = cookie;
+    }
 
-  const connection = await resolveWorker();
-  const payload = await requestJson(
-    connection,
-    "/v2/scrape",
-    "POST",
-    { url: url.toString(), ...scrapePayload({ ...options, headers }) },
-    boundedInteger(options.timeoutMs, 20000, 1000, 60000) + 10000,
-  );
-  return normalizeFirecrawlDocument(payload.data, url.toString(), options.maxResponseBytes ?? MAX_RESPONSE_BYTES);
+    const connection = await resolveWorker();
+    const payload = await requestJson(
+      connection,
+      "/v2/scrape",
+      "POST",
+      { url: url.toString(), ...scrapePayload({ ...options, headers }) },
+      boundedInteger(options.timeoutMs, 20000, 1000, 60000) + 10000,
+    );
+    return normalizeFirecrawlDocument(payload.data, url.toString(), options.maxResponseBytes ?? MAX_RESPONSE_BYTES);
+  });
 }
 
 export async function mapWithFirecrawl(

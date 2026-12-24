@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Sidebar } from "../../src/Components/Layout/Sidebar";
-import { MobileNavigationTrigger } from "../../src/Components/Layout/MobileNavigation";
+import { Sidebar } from "../../src/components/layout/Sidebar";
+import { MobileNavigationTrigger } from "../../src/components/layout/MobileNavigation";
 
-vi.mock("../../src/Components/UI", () => ({ Watcher: () => null }));
-vi.mock("../../src/Components/UI/LogoTraceLoader", () => ({ LogoTraceLoader: () => null }));
+vi.mock("../../src/components/ui", () => ({ Watcher: () => null }));
+vi.mock("../../src/components/ui/LogoTraceLoader", () => ({ LogoTraceLoader: () => null }));
 
 function SidebarHarness() {
   const [open, setOpen] = useState(false);

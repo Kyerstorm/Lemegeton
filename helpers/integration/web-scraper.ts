@@ -4,6 +4,8 @@ import { Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
 import { isIP } from "node:net";
 import { isPublicUnicastAddress } from "../security/public-address.js";
+import { resolveApiProviderId } from "../api/registry.js";
+import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
 import axios from "axios";
 import { extractFromHtml } from "@extractus/article-extractor";
 import { load } from "cheerio";
@@ -56,6 +58,11 @@ export const MAX_TEXT_CHARS = 40_000;
 export const MAX_SELECTOR_RESULTS = 50;
 export const MAX_LINK_RESULTS = 50;
 export const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+function boundedResponseBytes(value?: number): number {
+  if (value === undefined || !Number.isFinite(value)) return MAX_RESPONSE_BYTES;
+  return Math.max(1, Math.min(MAX_RESPONSE_BYTES, Math.floor(value)));
+}
+
 export const MAX_CRAWL_PAGES = 500;
 export const DEFAULT_TIMEOUT_MS = 20_000;
 export const DEFAULT_USER_AGENT = "Lemegeton/3.1 (media discovery scraper)";
@@ -440,7 +447,7 @@ async function fetchResource(
   const timeoutMs = Math.max(1_000, Math.min(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 60_000));
   const retries = Math.max(0, Math.min(options.retries ?? 1, 4));
   const maxRetryDelayMs = Math.max(0, Math.min(options.maxRetryDelayMs ?? 4_000, 30_000));
-  const maxBytes = options.maxResponseBytes ?? options.maxBytes ?? MAX_RESPONSE_BYTES;
+  const maxBytes = boundedResponseBytes(options.maxResponseBytes ?? options.maxBytes);
 
   for (let redirects = 0; redirects <= 5; redirects++) {
     const addresses = options.fetchImpl
@@ -547,21 +554,23 @@ export async function fetchXml<T = unknown>(
 url: string,
 options: Omit<ScrapeOptions, "engine" | "selectors" | "includeLinks" | "includeText" | "includeHtml" | "includeStructuredData"> = {},
 ): Promise<T> {
-const response = await fetchResource(url, {
-timeoutMs: options.timeoutMs,
-retries: options.retries,
-headers: options.headers,
-method: options.method,
-body: options.body,
-fetchImpl: options.fetchImpl,
-maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES,
-maxRetryDelayMs: options.maxRetryDelayMs,
+return providerHealth.run(resolveApiProviderId(url), async () => {
+  const response = await fetchResource(url, {
+    timeoutMs: options.timeoutMs,
+    retries: options.retries,
+    headers: options.headers,
+    method: options.method,
+    body: options.body,
+    fetchImpl: options.fetchImpl,
+    maxBytes: boundedResponseBytes(options.maxResponseBytes),
+    maxRetryDelayMs: options.maxRetryDelayMs,
+  });
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType && !/(?:xml|rss|atom)/i.test(contentType)) {
+    throw new ScrapeRequestError("Expected XML from " + response.url + ", received " + contentType + ".");
+  }
+  return parseXmlDocument(response.text) as T;
 });
-const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
-if (contentType && !/(?:xml|rss|atom)/i.test(contentType)) {
-throw new ScrapeRequestError("Expected XML from " + response.url + ", received " + contentType + ".");
-}
-return parseXmlDocument(response.text) as T;
 }
 
 export function extractStructuredData(html: string): Record<string, unknown>[] {
@@ -858,6 +867,9 @@ async function fetchBrowserPage(url: string, options: ScrapeOptions): Promise<Sc
     });
     if (!response) throw new ScrapeRequestError("The browser did not receive a page response.");
     const html = await page.content();
+    if (Buffer.byteLength(html, "utf8") > boundedResponseBytes(options.maxResponseBytes)) {
+      throw new ScrapeRequestError("The browser response exceeded the configured response-size limit.");
+    }
     const reason = challengeReason(response.status(), html, new Headers(response.headers()));
     if (reason) throw new ScrapeBlockedError("Scraping stopped after " + reason + ".");
     if (response.status() < 200 || response.status() >= 300) {
@@ -913,7 +925,7 @@ async function fetchFirecrawlPage(url: string, options: ScrapeOptions): Promise<
     const includeRawHtml = needsRawFirecrawlHtml(options);
     const page = await scrapeWithFirecrawl(url, {
       timeoutMs: options.timeoutMs,
-      maxResponseBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES,
+      maxResponseBytes: boundedResponseBytes(options.maxResponseBytes),
       headers: options.headers,
       cookieJar: options.cookieJar,
       includeRawHtml,
@@ -931,23 +943,50 @@ async function fetchFirecrawlPage(url: string, options: ScrapeOptions): Promise<
 
 export async function fetchPublicPage(url: string, options: ScrapeOptions = {}): Promise<ScrapeResult> {
 const validated = validatePublicHttpUrl(url);
-if (options.engine === "firecrawl") return fetchFirecrawlPage(validated.toString(), options);
-if (options.engine === "browser") return fetchBrowserPage(validated.toString(), options);
-const response = await fetchResource(validated.toString(), { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
-const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
-if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
-throw new ScrapeRequestError("Expected HTML from " + response.url + ", received " + contentType + ".");
-}
-return await extractPageData(response.url, response.text, response.status, "fetch", options);
+const boundedOptions = { ...options, maxResponseBytes: boundedResponseBytes(options.maxResponseBytes) };
+return providerHealth.run(resolveApiProviderId(validated), async () => {
+  if (boundedOptions.engine === "firecrawl") return fetchFirecrawlPage(validated.toString(), boundedOptions);
+  if (boundedOptions.engine === "browser") return fetchBrowserPage(validated.toString(), boundedOptions);
+  const response = await fetchResource(validated.toString(), { ...boundedOptions, maxBytes: boundedOptions.maxResponseBytes });
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+    throw new ScrapeRequestError("Expected HTML from " + response.url + ", received " + contentType + ".");
+  }
+  return await extractPageData(response.url, response.text, response.status, "fetch", boundedOptions);
+}, result => isTransientProviderStatus(result.statusCode));
 }
 
 export async function fetchJson<T = unknown>(url: string, options: Omit<ScrapeOptions, "engine" | "selectors" | "includeLinks" | "includeText" | "includeHtml"> = {}): Promise<T> {
-const response = await fetchResource(url, { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
-try {
-return JSON.parse(response.text) as T;
-} catch {
-throw new ScrapeRequestError("The provider returned invalid JSON for " + response.url + ".");
+return providerHealth.run(resolveApiProviderId(url), async () => {
+  const response = await fetchResource(url, { ...options, maxBytes: options.maxResponseBytes ?? MAX_RESPONSE_BYTES });
+  try {
+    return JSON.parse(response.text) as T;
+  } catch {
+    throw new ScrapeRequestError("The provider returned invalid JSON for " + response.url + ".");
+  }
+});
 }
+
+async function trackScrapeManyResult(
+  url: string,
+  operation: () => Promise<ScrapeManyResult>,
+): Promise<ScrapeManyResult> {
+  try {
+    return await providerHealth.run(resolveApiProviderId(url), async () => {
+      const result = await operation();
+      if ("error" in result) {
+        if (result.blocked) throw new ScrapeBlockedError(result.error);
+        throw new ScrapeRequestError(result.error);
+      }
+      return result;
+    }, result => "result" in result && isTransientProviderStatus(result.result.statusCode));
+  } catch (error) {
+    return {
+      url,
+      error: error instanceof Error ? error.message : String(error),
+      blocked: error instanceof ScrapeBlockedError,
+    };
+  }
 }
 
 export async function fetchMany(urls: string[], options: ScrapeOptions & { concurrency?: number } = {}): Promise<ScrapeManyResult[]> {
@@ -964,7 +1003,7 @@ export async function fetchMany(urls: string[], options: ScrapeOptions & { concu
       headers: options.headers,
       formats: needsRawFirecrawlHtml(options) ? ["rawHtml"] : ["html"],
     });
-    return await Promise.all(many.map(async item => {
+    return await Promise.all(many.map(item => trackScrapeManyResult(item.url, async () => {
       if ("error" in item) return item;
       try {
         return { url: item.url, result: await extractFirecrawlPage(item.result, options) };
@@ -975,21 +1014,22 @@ export async function fetchMany(urls: string[], options: ScrapeOptions & { concu
           blocked: error instanceof ScrapeBlockedError,
         };
       }
-    }));
+    })));
   }
 
   if (options.engine === "browser" && options.browserEngine !== "chromium") {
     try {
       const results = await scrapeManyWithBotasaurus(urls, options);
-      return results.map(item => "result" in item
-        ? {
-            url: item.url,
-            result: {
-              ...item.result,
-              engine: item.result.engine === "obscura" ? "obscura" : "playwright",
-            },
-          }
-        : item);
+      return await Promise.all(results.map(item => trackScrapeManyResult(item.url, async () =>
+        "result" in item
+          ? {
+              url: item.url,
+              result: {
+                ...item.result,
+                engine: item.result.engine === "obscura" ? "obscura" : "playwright",
+              },
+            }
+          : item)));
     } catch (error) {
       if (error instanceof BotasaurusUnavailableError) {
         const limit = pLimit(concurrency);

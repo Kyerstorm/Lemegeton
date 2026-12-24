@@ -4,7 +4,7 @@
 
 These guidelines define the user-facing interaction and UI/UX standards for every Lemegeton surface: Discord commands, components, scheduled deliveries, media presentations and the Next.js dashboard. The goal is a coherent, low-friction media and community experience—not more panels, copy or decorative effects.
 
-**Scope:** This is a product UX standards document. It does not define repository-agent, coding-agent or contributor workflow instructions.
+**Scope:** This document covers product behaviour. Repository setup and contribution procedures are documented separately.
 
 ## 1. Product principles
 
@@ -371,7 +371,7 @@ The web dashboard should be designed and evaluated against WCAG 2.2 Level AA as 
 - **Perceivable:** provide text alternatives, semantic structure, sufficient contrast, captions/alternatives where relevant and status messages that assistive technology can identify.
 - **Operable:** support keyboard operation, visible and unobscured focus, enough time, pointer alternatives and non-drag alternatives.
 - **Understandable:** use readable language, predictable navigation, consistent identification and clear input guidance.
-- **Robust:** use semantic names, roles and values, and announce important asynchronous status changes accessibly.
+- Use semantic names, roles and values, and announce important asynchronous status changes accessibly.
 - Keep focus visible after navigation, validation and dialogs; never trap it behind an overlay.
 - Do not make functionality depend on precise pointer movement, color perception, hearing, motion or a single input method.
 - Support text resizing and reflow without hiding essential information or requiring horizontal page scrolling for ordinary content.

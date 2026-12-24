@@ -1,10 +1,47 @@
 use super::*;
+use actix_web::{web, App, HttpResponse, HttpServer};
+use http::{header, HeaderMap, HeaderValue, StatusCode};
     use crate::cap::CapConfig;
     use std::collections::{HashMap, HashSet};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Once;
+
+    static AUDIT_TEST_ENV: Once = Once::new();
+
+    fn configure_test_audit_integrity_key() {
+        AUDIT_TEST_ENV.call_once(|| {
+            std::env::set_var("DASHBOARD_AUDIT_INTEGRITY_KEYS", format!("tests:{}", "07".repeat(32)));
+            std::env::set_var("DASHBOARD_AUDIT_INTEGRITY_ACTIVE_KEY_ID", "tests");
+        });
+    }
 
     static POLICY_ACCEPTANCE_WRITES: AtomicUsize = AtomicUsize::new(0);
     static PKCE_VERIFIER_RECEIVED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+    #[test]
+    fn discord_token_validation_requires_complete_bearer_credentials_and_requested_scopes() {
+        let valid = DiscordTokenResponse {
+            access_token: Some("access-token".to_string()),
+            refresh_token: Some("refresh-token".to_string()),
+            token_type: Some("Bearer".to_string()),
+            expires_in: Some(3600),
+            scope: Some("identify guilds".to_string()),
+        };
+        assert!(valid_discord_token_response(&valid));
+
+        let mut missing_refresh = valid.clone();
+        missing_refresh.refresh_token = None;
+        assert!(!valid_discord_token_response(&missing_refresh));
+        let mut wrong_type = valid.clone();
+        wrong_type.token_type = Some("Basic".to_string());
+        assert!(!valid_discord_token_response(&wrong_type));
+        let mut missing_scope = valid.clone();
+        missing_scope.scope = Some("identify".to_string());
+        assert!(!valid_discord_token_response(&missing_scope));
+        let mut empty_expiry = valid;
+        empty_expiry.expires_in = None;
+        assert!(!valid_discord_token_response(&empty_expiry));
+    }
 
     #[test]
     fn pkce_s256_matches_the_rfc_7636_test_vector() {
@@ -16,17 +53,17 @@ use super::*;
     }
 
     async fn mock_discord_token(
-        axum::extract::Form(form): axum::extract::Form<HashMap<String, String>>,
+        Form(form): Form<HashMap<String, String>>,
     ) -> Json<Value> {
         *PKCE_VERIFIER_RECEIVED.lock().unwrap() = form.get("code_verifier").cloned();
-        Json(json!({"access_token":"mock-access-token","refresh_token":"mock-refresh-token","expires_in":3600}))
+        Json(json!({"access_token":"mock-access-token","refresh_token":"mock-refresh-token","token_type":"Bearer","expires_in":3600,"scope":"identify guilds"}))
     }
 
-    async fn mock_cap_verify(Json(form): Json<HashMap<String, String>>) -> (StatusCode, Json<Value>) {
+    async fn mock_cap_verify(Json(form): Json<HashMap<String, String>>) -> HttpResponse {
         let valid = form.get("secret").map(String::as_str) == Some("sk-test-secret")
             && form.get("response").map(String::as_str) == Some("cap:valid:token");
         let status = if valid { StatusCode::OK } else { StatusCode::NOT_FOUND };
-        (status, Json(json!({ "success": valid })))
+        HttpResponse::build(status).json(json!({ "success": valid }))
     }
 
     async fn mock_discord_user() -> Json<Value> {
@@ -67,26 +104,34 @@ use super::*;
         Json(json!({"accepted": true}))
     }
 
-    async fn mock_discord_server() -> (String, tokio::task::JoinHandle<()>) {
-        use axum::{routing::{get, post}, Router};
-        let app = Router::new()
-            .route("/oauth2/token", post(mock_discord_token))
-            .route("/0123456789/siteverify", post(mock_cap_verify))
-            .route("/users/@me", get(mock_discord_user))
-            .route("/users/@me/guilds", get(mock_discord_user_guilds))
-            .route("/guilds", get(mock_bot_guilds))
-            .route("/moderators/{user_id}", get(mock_bot_moderator))
-            .route("/invited-guilds/{user_id}", get(mock_invited_guilds))
-            .route("/users/{user_id}/consent", get(mock_policy_consent).post(mock_accept_policy_consent));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
-        (format!("http://{address}"), task)
+    async fn mock_discord_server() -> (String, actix_web::dev::ServerHandle) {
+        let server = HttpServer::new(|| {
+            App::new()
+                .route("/oauth2/token", web::post().to(mock_discord_token))
+                .route("/0123456789/siteverify", web::post().to(mock_cap_verify))
+                .route("/users/@me", web::get().to(mock_discord_user))
+                .route("/users/@me/guilds", web::get().to(mock_discord_user_guilds))
+                .route("/guilds", web::get().to(mock_bot_guilds))
+                .route("/moderators/{user_id}", web::get().to(mock_bot_moderator))
+                .route("/invited-guilds/{user_id}", web::get().to(mock_invited_guilds))
+                .service(
+                    web::resource("/users/{user_id}/consent")
+                        .route(web::get().to(mock_policy_consent))
+                        .route(web::post().to(mock_accept_policy_consent)),
+                )
+        })
+        .bind(("127.0.0.1", 0))
+        .unwrap();
+        let address = server.addrs()[0];
+        let handle = server.handle();
+        actix_web::rt::spawn(server.run());
+        (format!("http://{address}"), handle)
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_callback_lists_manageable_servers_and_records_policy_acceptance() {
-        use axum::http::header;
+        use http::header;
+        configure_test_audit_integrity_key();
         POLICY_ACCEPTANCE_WRITES.store(0, Ordering::SeqCst);
         *PKCE_VERIFIER_RECEIVED.lock().unwrap() = None;
         let (mock_url, server) = mock_discord_server().await;
@@ -119,7 +164,7 @@ use super::*;
         ).await;
         assert_eq!(start.status(), StatusCode::SEE_OTHER);
         let location = start.headers().get(header::LOCATION).unwrap().to_str().unwrap();
-        let authorize_url = reqwest::Url::parse(location).unwrap();
+        let authorize_url = url::Url::parse(location).unwrap();
         assert_eq!(authorize_url.scheme(), "https");
         assert_eq!(authorize_url.host_str(), Some("discord.com"));
         assert_eq!(authorize_url.path(), "/oauth2/authorize");
@@ -143,7 +188,7 @@ use super::*;
 
         let mut callback_headers = HeaderMap::new();
         callback_headers.insert(header::COOKIE, HeaderValue::from_str(&oauth_cookie).unwrap());
-        let callback = oauth_callback(State(state.clone()), callback_headers.clone(), Query(OAuthCallback {
+        let callback = oauth_callback(State(state.clone()), Headers(callback_headers.clone()), Query(OAuthCallback {
             code: Some("mock-authorization-code".to_string()),
             state: Some(oauth_state.clone()),
             error: None,
@@ -186,13 +231,13 @@ use super::*;
             Err(error) if error.status == StatusCode::FORBIDDEN && error.message.contains("not installed")
         ));
 
-        let replay = oauth_callback(State(state.clone()), callback_headers, Query(OAuthCallback {
+        let replay = oauth_callback(State(state.clone()), Headers(callback_headers), Query(OAuthCallback {
             code: Some("mock-authorization-code".to_string()),
             state: Some(oauth_state),
             error: None,
         })).await;
         assert_eq!(replay.status(), StatusCode::BAD_REQUEST);
-        server.abort();
+        server.stop(true).await;
     }
 
 
@@ -232,22 +277,22 @@ use super::*;
         }));
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_start_is_disabled_when_credentials_are_missing() {
         let mut headers = HeaderMap::new();
-        headers.insert(axum::http::header::ORIGIN, HeaderValue::from_static("http://localhost:8080"));
+        headers.insert(http::header::ORIGIN, HeaderValue::from_static("http://localhost:8080"));
         let response = oauth_start(
             State(test_state()),
-            headers,
+            Headers(headers),
             Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
         ).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_start_rejects_a_cap_token_that_capd_does_not_accept() {
-        use axum::http::header;
+        use http::header;
         let (mock_url, server) = mock_discord_server().await;
         let mut config = test_state().config.as_ref().clone();
         config.client_id = "555555555555555555".to_string();
@@ -260,27 +305,27 @@ use super::*;
         headers.insert(header::ORIGIN, HeaderValue::from_static("http://localhost:8080"));
         let response = oauth_start(
             State(state),
-            headers,
+            Headers(headers),
             Ok(Form(OAuthStartRequest { cap_token: "cap:forged:token".to_string() })),
         ).await;
 
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        server.abort();
+        server.stop(true).await;
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_start_rejects_cross_origin_requests() {
         let mut headers = HeaderMap::new();
-        headers.insert(axum::http::header::ORIGIN, HeaderValue::from_static("https://attacker.example"));
+        headers.insert(http::header::ORIGIN, HeaderValue::from_static("https://attacker.example"));
         let response = oauth_start(
             State(test_state()),
-            headers,
+            Headers(headers),
             Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
         ).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn secure_oauth_callback_rejects_the_unprefixed_legacy_browser_cookie() {
         let mut config = test_state().config.as_ref().clone();
         config.secure_cookie = true;
@@ -293,14 +338,14 @@ use super::*;
 
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, HeaderValue::from_static("lemegeton_oauth_state=browser-A"));
-        let response = oauth_callback(State(state.clone()), headers, Query(OAuthCallback {
+        let response = oauth_callback(State(state.clone()), Headers(headers), Query(OAuthCallback {
             code: Some("authorization-code".to_string()), state: Some("state-token".to_string()), error: None,
         })).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert!(!state.store.has_oauth_state("state-token").await.unwrap());
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_callback_rejects_state_from_another_browser_before_network_access() {
         let state = test_state();
         state.store.insert_oauth_state("state-token", &OAuthState {
@@ -310,14 +355,14 @@ use super::*;
         }, now_secs(), 5_000).await.unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, HeaderValue::from_static("lemegeton_oauth_state=browser-B"));
-        let response = oauth_callback(State(state.clone()), headers, Query(OAuthCallback {
+        let response = oauth_callback(State(state.clone()), Headers(headers), Query(OAuthCallback {
             code: Some("authorization-code".to_string()), state: Some("state-token".to_string()), error: None,
         })).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert!(!state.store.has_oauth_state("state-token").await.unwrap());
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_callback_rejects_missing_browser_cookie_before_network_access() {
         let state = test_state();
         state.store.insert_oauth_state("state-token", &OAuthState {
@@ -325,15 +370,15 @@ use super::*;
             browser_nonce: "browser-A".to_string(),
             code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
         }, now_secs(), 5_000).await.unwrap();
-        let response = oauth_callback(State(state), HeaderMap::new(), Query(OAuthCallback {
+        let response = oauth_callback(State(state), Headers(HeaderMap::new()), Query(OAuthCallback {
             code: Some("authorization-code".to_string()), state: Some("state-token".to_string()), error: None,
         })).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_callback_rejects_missing_state_before_network_access() {
-        let response = oauth_callback(State(test_state()), HeaderMap::new(), Query(OAuthCallback {
+        let response = oauth_callback(State(test_state()), Headers(HeaderMap::new()), Query(OAuthCallback {
             code: Some("authorization-code".to_string()), state: None, error: None,
         })).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);

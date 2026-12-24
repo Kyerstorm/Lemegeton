@@ -1,7 +1,7 @@
 import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { AniListClient } from "../integration/anilist.js";
-import { TmdbClient } from "../integration/tmdb.js";
-import { IgdbClient } from "../integration/igdb.js";
+import { AniListClient } from "../integration/anime/anilist.js";
+import { TmdbClient } from "../integration/metadata/tmdb.js";
+import { IgdbClient } from "../integration/gaming/igdb.js";
 import { cleanText, isValidHttpsUrl } from "../security/security.js";
 import type { CommunityActivity, CommunitySession } from "./community.js";
 

@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const wgslLoader = require("../../src/Components/Three/wgsl-loader.cjs") as (
+const wgslLoader = require("../../src/components/three/wgsl-loader.cjs") as (
   this: { cacheable?: (enabled: boolean) => void },
   source: string | Buffer,
 ) => string;
 
-const shaderPath = resolve(process.cwd(), "src/Components/Three/monochrome.wgsl");
+const shaderPath = resolve(process.cwd(), "src/components/three/monochrome.wgsl");
 
 describe("first-party WGSL loader", () => {
   it("emits a JavaScript module containing the original WGSL source", async () => {

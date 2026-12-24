@@ -4,7 +4,7 @@ This file describes the current v3 repository architecture and the engineering r
 
 ## 1. Project Context and Branch Discipline
 
-Lemegeton is a multi-guild Discord bot for media discovery, information, recommendations, archives, and community features. The v3 implementation uses Node.js 22.9+, TypeScript, discord.js, one shared local libSQL database, and a private RocksDB object store. The optional dashboard uses a Next.js frontend and a Rust/Axum backend.
+Lemegeton is a multi-guild Discord bot for media discovery, information, recommendations, archives, and community features. The v3 implementation uses Node.js 22.9+, TypeScript, discord.js, one shared local libSQL database, and a private RocksDB object store. The optional dashboard uses a Next.js frontend and an Actix Web server with a shared Hyper/Rustls outbound client.
 
 The `multi_guild` branch is the earlier Python implementation and is a source-reference branch when performing the v3 migration audit. Do not treat its Python files or docs as the current v3 runtime. The `lemegeton-v3` branch is the head of Draft PR #17. When working on that PR, make changes only on `lemegeton-v3`; do not modify or synchronize `multi_guild` unless the user explicitly requests it.
 
@@ -18,10 +18,12 @@ Confirm each path and its contents before editing; the architecture may evolve.
 - `src/utility/database/libsql/`: shared libSQL schema, queries, SQL translation and Rust storage binding. `src/utility/database/rocksdb/` contains the private RocksDB wrapper and C++ addon; the root `database.ts` compatibility file is removed.
 - `helpers/runtime/`: typed configuration, lifecycle, logging, diagnostics, issue references and retention policy.
 - `helpers/dashboard/`: private dashboard bridge, guild permissions and dashboard configuration services.
-- `helpers/integration/`: provider clients and provider-specific request/response handling (AniList, Steam, IGDB, Google Books, TMDB, Atlas, the shared web scraper, and the Botasaurus and Firecrawl bridges).
+- `helpers/profiles/`: linked profile services and AniList leaderboard calculations.
+- `helpers/storage/`: cross-feature outbox, database search and object-storage services; `helpers/storage/backup/` owns backup encryption, backup operations and scheduling.
+- `helpers/integration/`: provider clients grouped under `anime/`, `manga/`, `books/`, `gaming/`, `metadata/`, `music/`, and `webnovels/`; shared HTTP, web scraping, and Botasaurus/Firecrawl bridges remain at the integration root.
 - `workers/`: the isolated optional Botasaurus Python browser worker and the single-source Rust package that embeds Firecrawl Local.
 - `helpers/`: shared domain services, security, embeds, archive/community/custom-role/media helpers.
-- `helpers/embeds/`: reusable Discord presentation modules; `helpers/commands/metadata.ts` owns command identifiers and deployment scope metadata; `helpers/storage/` owns cross-feature backup, outbox, search and object-storage services.
+- `helpers/embeds/`: reusable Discord presentation modules; `helpers/commands/metadata.ts` owns command identifiers and deployment scope metadata.
 - `src/commands/`: Discord interaction handlers for feature commands; presentation-only modules are imported from `helpers/embeds/`. The seven dashboard-configurable feature commands (`discover`, `archive`, `community`, `play`, `profile`, `custom-role`, and `music`) plus the protected server-setup command `settings`.
 - `src/standalone/`: standalone top-level commands such as `help`, `privacy`, `feedback`, utility commands, and restricted operations commands. Do not fold the documented standalone exceptions into feature commands.
 - `src/utility/`: database/native storage packages and their build tooling.
@@ -29,7 +31,7 @@ Confirm each path and its contents before editing; the architecture may evolve.
 - `src/registry.ts` and `src/deploy-commands.ts`: command inventory and registration.
 - `src/tests/`: TypeScript/Node tests, including isolated local libSQL and RocksDB integration tests.
 - `web/frontend/`: Next.js App Router frontend and React/TypeScript UI.
-- `web/backend/`: Rust/Axum dashboard service and authorization boundary.
+- `web/backend/`: Actix Web dashboard server, shared Hyper/Rustls outbound client and authorization boundary.
 - `web/picker.html`, `web/picker.js`, `web/picker.css`, `web/theme.css`: browser assets served by the TypeScript Custom Roles picker. The JavaScript file is a browser asset, not a Python/runtime entry point.
 - `.env.example`, `package.json`, `tsconfig.json`, `Cargo.toml`, `Dockerfile`, `docker-compose.yml`, `railway.toml`, and `scripts/start.sh`: configuration, builds, and deployment.
 - `docs/`: current specifications, operation, security, and migration documentation.
@@ -80,7 +82,7 @@ The v3 first-run guild retention choice is a required gate: normal guild functio
 Use the shared libSQL implementation under `src/utility/database/libsql/`; import its API from `src/utility/database/libsql/database.js`. Do not reintroduce the root `database.ts`, create a second database client, or create a separate dashboard database.
 
 - Keep libSQL schema, SQL translation, the Rust storage crate, and the napi-rs binding under `src/utility/database/libsql/`. Keep the RocksDB wrapper, binding, and C++ addon under `src/utility/database/rocksdb/`.
-- The Rust/Axum dashboard must use the same shared Rust storage crate and the same `LIBSQL_PATH` as the bot. `DASHBOARD_SESSION_DB_PATH` is only an optional legacy SQLite import source; do not make it a second active store.
+- The Actix Web dashboard backend must use the same shared Rust storage crate and the same `LIBSQL_PATH` as the bot. `DASHBOARD_SESSION_DB_PATH` is only an optional legacy SQLite import source; do not make it a second active store.
 - Keep SQL parameterized and use the shared transaction API for related writes. Do not bypass the translator/native layer with ad hoc database drivers.
 - Preserve existing schema, stable IDs, foreign-key relationships, JSON/array fields, uniqueness, guild isolation, and idempotent initialization.
 - Keep media object bytes in the RocksDB addon under `src/utility/database/rocksdb/`; keep object metadata, guild scope and authorization in libSQL.
@@ -119,7 +121,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 
 ## 9. Dashboard and Browser Security
 
-- The frontend is Next.js/React/TypeScript under `web/frontend/`; the backend is Rust/Axum under `web/backend/`.
+- The frontend is Next.js/React/TypeScript under `web/frontend/`; the backend is Actix Web under `web/backend/`, with Hyper 1 + hyper-rustls/Rustls 0.23 for outbound requests.
 - Keep Discord OAuth, session validation, CSRF/origin checks, guild authorization, and privileged mutations on the server side. Never trust client-supplied guild IDs or permission claims.
 - Runtime logs and bot-wide integration status are restricted to `isBotModerator` (the configured `ADMIN_DISCORD_ID` or a registered `bot_moderators` record). Recheck that authority in the Rust API on every request; a frontend bootstrap flag may only hide navigation and must never authorize access.
 - Never expose bot tokens, OAuth secrets, bridge secrets, database credentials, raw environment values, or unbounded logs to the browser.
@@ -191,15 +193,14 @@ When current code, docs, and source-branch behavior disagree, trace the implemen
 - Treat decorative Three.js/WebGPU output as nonessential; semantic HTML owns all content, interaction, focus and accessibility. Preserve WebGL2/static fallbacks and reduced-motion behaviour.
 - Before completion, verify relevant responsive breakpoints, keyboard/focus behaviour, touch targets, reduced motion, truthful loading/error/empty states and server-side authorization. A visual treatment never substitutes for a security check.
 
-## 13. BLA — Blind LLM Agents Protection
+## 13. Artifact protection
 
-Use the repository-pinned BLA v3.6.0 integration for anti-reverse-engineering protection. The complete upstream agent skill and its format references are vendored under `.agents/skills/blind-llm-agents/`; the project MCP registration is `.mcp.json`.
+Use the repository's configured build-time protection for high-value code and shipped artifacts.
 
-- Before changing high-value logic, inspect its real entry points, callers, mutable state, authorization gates, and format. Use the BLA skill's `bla_discover`, `bla_lint`, and `bla_weave_plan` workflow when the BLA MCP server is available.
-- Weave only real, reachable domain/security logic: Discord command entitlements and moderation, multi-guild data ownership, retention/deletion, archive storage, dashboard OAuth/session/CSRF/guild authorization, bridge/picker token authority, and provider access control. Tie any decoy path to the real entry path and state described by BLA's work order. The dashboard's generated native shield is exposed through one crate-level helper and called from OAuth start/callback plus one-time OAuth-state insert/take/remove operations; retain these real call edges.
-- Do not blanket-weave UI components, formatters, static data, test fixtures, generated files, or unrelated helpers. Do not invent fake security APIs, unused honey folders, decorative comments, or independent decoy layers. Keep normal application behavior and multi-guild isolation unchanged.
-- After a source weave, run BLA's `bla_verify_weave` checks and the affected project tests. If BLA planning/verification tools are unavailable, do not pretend to have run them or manually fabricate a work order.
-- Protect the artifacts that are actually shipped. The Docker build runs BLA on the Next.js export and Rust dashboard binary, emits native Rust protection for the shared libSQL storage layer, emits C/C++ protection for the RocksDB addon, and hardens the compiled Discord bot output with Node self-seal before it is copied into the runtime image. Never harden or overwrite source files.
-- Keep secrets out of browser bundles and binaries. BLA obfuscation, decoys, and integrity checks are defense-in-depth, not encryption or a replacement for server-side authorization. Review plaintext survivors, unprotected/skipped artifacts, self-seal coverage, and runtime overhead before shipping.
+- Before changing security-sensitive logic, inspect its entry points, callers, mutable state, authorization checks and data formats.
+- Apply protection only to real, reachable code paths. Prioritize Discord entitlements and moderation, guild data ownership, retention and deletion, archive storage, dashboard OAuth/session/CSRF/guild authorization, bridge and picker token authority, and provider access control.
+- Do not apply transformations indiscriminately to UI components, formatters, static data, test fixtures, generated files or unrelated helpers. Do not add fake security APIs, unused folders or decorative code. Keep application behaviour and multi-guild isolation unchanged.
+- Run the configured protection checks and affected project tests after changing protected code. If a required tool is unavailable, report that rather than claiming the check ran.
+- Protect only shipped artifacts. The Docker build hardens the Next.js export and Rust dashboard binary, adds native Rust protection to the shared libSQL storage layer, adds C/C++ protection to the RocksDB addon, and seals the compiled Discord bot output before packaging. Never harden or overwrite source files.
+- Keep secrets out of browser bundles and binaries. Obfuscation and integrity checks are defence in depth, not encryption or a replacement for server-side authorization. Review readable secrets, skipped artifacts, self-seal coverage and runtime overhead before shipping.
 - A failed equivalence test, missing artifact, failed hardening report, or failed project test is a release blocker; do not silently package a partially protected build.
-

@@ -8,7 +8,7 @@ import {
   WebNovelDiscoveryClient,
   type WebNovelMedia,
   type WebNovelSearchProvider,
-} from "../../helpers/integration/webnovel-discovery.js";
+} from "../../helpers/integration/webnovels/webnovel-discovery.js";
 
 function record(provider: WebNovelMedia["provider"], sourceUrl: string, description: string): WebNovelMedia {
   return {

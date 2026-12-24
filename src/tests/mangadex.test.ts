@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MangaDexClient } from "../../helpers/integration/mangadex.js";
+import { MangaDexClient } from "../../helpers/integration/manga/mangadex.js";
 
 const id = "b7e5a8c2-3f66-4e9c-9355-c9d5df5c4a90";
 

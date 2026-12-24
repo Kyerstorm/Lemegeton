@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CommandAccessEditor } from "../../src/Components/Features/Commands/CommandAccessEditor";
+import { CommandAccessEditor } from "../../src/components/features/commands/CommandAccessEditor";
 
 describe("CommandAccessEditor", () => {
   it("focuses its close action and supports Escape to close", () => {

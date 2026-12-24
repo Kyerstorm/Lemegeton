@@ -1,4 +1,4 @@
-use lemegeton_storage::{LibSqlStore, StorageCipher};
+use lemegeton_storage::{AuditAppendResult, AuditCheckpoint, AuditIntegrityKeys, AuditVerification, SecurityAuditEvent, LibSqlStore, StorageCipher};
 use sha2::{Digest, Sha256};
 use libsql::Value;
 use serde_json::Value as JsonValue;
@@ -11,6 +11,29 @@ pub struct DashboardStore {
 }
 
 impl DashboardStore {
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "audit.append"))]
+    pub async fn append_security_audit_event(&self, event: &SecurityAuditEvent) -> Result<AuditAppendResult, String> {
+        let keys = AuditIntegrityKeys::from_env()?;
+        self.database.append_security_audit_event(&keys, event).await
+    }
+
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "audit.key.latest"))]
+    pub async fn latest_security_audit_key_id(&self) -> Result<Option<String>, String> {
+        self.database.latest_security_audit_key_id().await
+    }
+
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "audit.verify"))]
+    pub async fn verify_security_audit_ledger(&self) -> Result<AuditVerification, String> {
+        let keys = AuditIntegrityKeys::from_env()?;
+        self.database.verify_security_audit_ledger(&keys).await
+    }
+
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "audit.checkpoint"))]
+    pub async fn create_security_audit_checkpoint(&self) -> Result<Option<AuditCheckpoint>, String> {
+        let keys = AuditIntegrityKeys::from_env()?;
+        self.database.create_security_audit_checkpoint(&keys).await
+    }
+
     pub fn open(path: &str, legacy_path: Option<&str>) -> Result<Self, String> {
         if path.trim().is_empty() || path.contains("://") {
             return Err("LIBSQL_PATH must be a non-empty local database file path.".to_string());
@@ -39,13 +62,17 @@ impl DashboardStore {
                 .map_err(|error| format!("Could not initialize the dashboard libSQL runtime: {error}"))?;
             runtime.block_on(async move {
                 let database = LibSqlStore::open(&path).await?;
+                database.initialize_audit_schema().await?;
                 database.execute_batch(
                     "CREATE TABLE IF NOT EXISTS dashboard_sessions (
                         session_id TEXT PRIMARY KEY,
                         payload TEXT NOT NULL,
                         expires_at INTEGER NOT NULL,
                         access_expires_at INTEGER NOT NULL,
-                        refresh_lease_until INTEGER
+                        refresh_lease_until INTEGER,
+                        refresh_lease_token TEXT,
+                        token_generation INTEGER NOT NULL DEFAULT 0,
+                        absolute_expires_at INTEGER NOT NULL DEFAULT 0
                     );
                     CREATE INDEX IF NOT EXISTS dashboard_sessions_expiry_idx
                         ON dashboard_sessions (expires_at);
@@ -96,6 +123,16 @@ impl DashboardStore {
                     ).await?;
                 }
 
+                let session_columns = database.query("PRAGMA table_info(dashboard_sessions)", Vec::new()).await?;
+                let has_absolute_expiry = session_columns.rows.iter().any(|row| {
+                    row.get("name").and_then(JsonValue::as_str) == Some("absolute_expires_at")
+                });
+                if !has_absolute_expiry {
+                    database.execute_batch(
+                        "ALTER TABLE dashboard_sessions ADD COLUMN absolute_expires_at INTEGER NOT NULL DEFAULT 0"
+                    ).await?;
+                }
+
                 let baseline = database.query(
                     "SELECT checksum FROM dashboard_schema_migrations WHERE version = 1",
                     Vec::new(),
@@ -118,6 +155,7 @@ impl DashboardStore {
                 }
 
                 migrate_dashboard_secrets(&database, &worker_cipher).await?;
+                migrate_dashboard_refresh_leases(&database).await?;
 
                 let integrity = database.integrity_check().await?;
                 if integrity != "ok" {
@@ -132,6 +170,7 @@ impl DashboardStore {
         Ok(Self { database: Arc::new(database), cipher })
     }
 
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "health.check"))]
     pub async fn health(&self) -> Result<(), String> {
         let result = self.database.query("SELECT 1 AS healthy", Vec::new()).await?;
         if result.rows.first().and_then(|row| row.get("healthy")).and_then(JsonValue::as_i64) == Some(1) {
@@ -268,6 +307,48 @@ impl DashboardStore {
     pub(super) fn oauth_storage_key(state_token: &str) -> String {
         oauth_storage_key(state_token)
     }
+}
+
+async fn migrate_dashboard_refresh_leases(database: &LibSqlStore) -> Result<(), String> {
+    const CHECKSUM: &str = "dashboard-refresh-lease-generation-v4";
+    let recorded = database.query(
+        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 4",
+        Vec::new(),
+    ).await?;
+    if let Some(row) = recorded.rows.first() {
+        if row.get("checksum").and_then(JsonValue::as_str) != Some(CHECKSUM) {
+            return Err("The dashboard refresh-lease migration checksum does not match this release.".to_string());
+        }
+        return Ok(());
+    }
+
+    let transaction = database.begin().await?;
+    let recorded = transaction.query(
+        "SELECT checksum FROM dashboard_schema_migrations WHERE version = 4",
+        Vec::new(),
+    ).await?;
+    if let Some(row) = recorded.rows.first() {
+        if row.get("checksum").and_then(JsonValue::as_str) != Some(CHECKSUM) {
+            return Err("The dashboard refresh-lease migration checksum does not match this release.".to_string());
+        }
+        transaction.commit().await?;
+        return Ok(());
+    }
+    let columns = transaction.query("PRAGMA table_info(dashboard_sessions)", Vec::new()).await?;
+    let has_lease_token = columns.rows.iter().any(|row| row.get("name").and_then(JsonValue::as_str) == Some("refresh_lease_token"));
+    let has_generation = columns.rows.iter().any(|row| row.get("name").and_then(JsonValue::as_str) == Some("token_generation"));
+    if !has_lease_token {
+        transaction.query("ALTER TABLE dashboard_sessions ADD COLUMN refresh_lease_token TEXT", Vec::new()).await?;
+    }
+    if !has_generation {
+        transaction.query("ALTER TABLE dashboard_sessions ADD COLUMN token_generation INTEGER NOT NULL DEFAULT 0", Vec::new()).await?;
+    }
+    transaction.query(
+        "INSERT INTO dashboard_schema_migrations (version,name,checksum) VALUES (4,'dashboard-refresh-lease-generation',?1)",
+        vec![text(CHECKSUM)],
+    ).await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 async fn migrate_dashboard_secrets(database: &LibSqlStore, cipher: &StorageCipher) -> Result<(), String> {

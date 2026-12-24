@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Input } from "../../src/Components/UI/Input";
-import { Select } from "../../src/Components/UI/Select";
+import { Input } from "../../src/components/ui/Input";
+import { Select } from "../../src/components/ui/Select";
 
 describe("shared control hints", () => {
   it("associates Input hints without replacing an existing description or label", () => {

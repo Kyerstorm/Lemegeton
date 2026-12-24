@@ -12,7 +12,7 @@ Statuses are based on inspected source, not assumptions:
 
 | Requirement | Status | Evidence and remaining work |
 |---|---|---|
-| Prevent duplicate API requests | **FINISHED** | `web/frontend/src/Lib/api.ts` coalesces identical in-flight GETs by path, CSRF token and request headers. Mutations are never coalesced. The public status endpoint also has a 10-second single-flight cache. |
+| Prevent duplicate API requests | **FINISHED** | `web/frontend/src/lib/api.ts` coalesces identical in-flight GETs by path, CSRF token and request headers. Mutations are never coalesced. The public status endpoint also has a 10-second single-flight cache. |
 | Debounce search and autocomplete inputs, if needed | **FINISHED** | Command search filters the already-loaded list locally. Atlas search submits explicitly from a form; it does not call the API for each keystroke. A debounce timer is not needed for those flows. |
 | Paginate API results | **FINISHED** | Persisted guild audit history uses ID-based keyset pagination end-to-end: the bot bridge returns a cursor and enforces a 1–100 limit; the Rust API validates it after guild authorization; the frontend appends 25-record pages and rejects stale guild/request responses. A `(guild_id, id DESC)` index supports the query. Rust tests and the audit-pagination Playwright E2E test passed in CI. Other list endpoints are already bounded or fixed-size. |
 | Move slow tasks to a background job queue | **INCOMPLETE** | The bot already has a persistent media-asset cleanup retry queue. There is no general dashboard/background-job contract for longer-running work; identify and measure those tasks before extending it. |
@@ -28,7 +28,7 @@ Statuses are based on inspected source, not assumptions:
 | Trace slow backend requests with OpenTelemetry | **NOT FINISHED** | Structured tracing/logging exists, but no OpenTelemetry SDK/exporter or request-level trace pipeline is configured. |
 | Render pages on the server or at build time | **FINISHED** | Every page shell is generated at build time by Next.js static export. Rust authenticates dashboard requests before serving the static shell; user/guild data hydrates through authenticated APIs and is not embedded in the shared export. |
 | Load third-party scripts after the page | **FINISHED** | The dashboard layout does not load third-party JavaScript. The former standalone Garden page, which referenced remote Google Fonts, has been removed; its CSP exception has also been removed. |
-| Virtualize long lists | **NOT FINISHED** | No list virtualization is configured. Measure Atlas, activity, command and log views, then virtualize only the lists whose rendered row counts justify it. |
+| Virtualize long lists | **INCOMPLETE** | The guild picker virtualizes connected and invite lists once they exceed 60 rows, using measured row heights and overscan. Atlas, activity, command and log views remain non-virtualized pending profiling and evidence that their rendered row counts justify it. |
 | Select only the columns needed | **INCOMPLETE** | Dashboard storage reads use explicit column lists for legacy migration and the health query selects a single value. A complete audit of bot-side SQL, including wildcard projections, remains outstanding. |
 | Use database connection pooling | **FINISHED** | The shared libSQL storage adapter uses a bounded per-process pool of eight connections. Queries and batches reuse leases; transactions hold their connection until commit or rollback. Both targeted storage tests (pool reuse and transaction persistence), Clippy and the optimized backend build passed in CI. The broader dashboard Rust test binary still has two separate session-cookie fixture failures; pool size has not been load-tuned. |
 | Prevent unnecessary rerenders | **INCOMPLETE** | The dashboard memoizes some derived command/Atlas state, but the large App component still owns many state values and rerenders its subtree. A React Profiler pass is required before adding more memoization or splitting state. |
@@ -60,7 +60,6 @@ The supplied PDFs were rendered and visually inspected. Each is a two-page brows
 | App-Performance Toolkit: a clipped preview shows **Skeleton Screens** as a checklist item. | Keep useful loading skeletons for data views. | **FINISHED** | Overview has loading skeleton cards and public status has skeleton rows while its first check is pending. The delayed-response status E2E test passed in CI. |
 | Build Apps That Don’t Break: the intro names concurrent requests, slow providers, edited URL numbers and release failures as examples, and advertises 12 reliability/security topics. | Coalesce duplicate GETs; time-bound provider requests; validate user/guild identifiers and authorize every guild request; verify release changes. | **INCOMPLETE** | GET coalescing, timeouts and backend ID/permission checks exist. Dashboard type-check, unit/component tests, static build, browser E2E, targeted storage tests, Clippy and the optimized backend build passed in CI. The broader dashboard Rust test suite reports two session-cookie fixture failures, and the 12 full topic pages were not supplied. |
 | GitHub Actions Credential Theft: the cover depicts a workflow change reaching a build runner with access to secrets, tokens and a cloud role. | Limit PR workflow permissions; do not expose live secrets to untrusted PR code; pin actions; disable persisted checkout credentials. | **FINISHED** | All 17 current workflow files were inspected: no `pull_request_target` or `workflow_run` trigger was found; PR-triggered workflows use read-only repository permissions; third-party actions are pinned to full commit SHAs; checkout uses `persist-credentials: false`; live-secret acceptance workflows are manually dispatched. This covers only the risk pattern visible on page 1, not the missing incident-response pages. |
-| Pre-launch AI Security Checklist: its cover says it contains practical checks for AI features, but no control is visible. | Extract and apply AI-specific security controls. | **INCOMPLETE** | The attachment contains only the cover/preview. No AI-specific controls can be attributed to this source without its remaining pages. |
 | App Launch Checklist: viewer shows **Page 1 of 112**, but its content area is blank. | Extract and apply the launch checklist. | **INCOMPLETE** | No checklist item is legible in the supplied capture. The 112-page source is required. |
 
 ### Uploaded guide inventory
@@ -70,10 +69,9 @@ The supplied PDFs were rendered and visually inspected. Each is a two-page brows
 | `BreakingBreach · Guides(3).pdf` | **App-Performance Toolkit** — Page 1 of 41; cover advertises **31 fixes** and **31 copy-paste prompts**. | Cover plus clipped checklist preview containing **Skeleton Screens**. The remaining fixes/prompts are absent. | **INCOMPLETE** — full 41-page guide needed. |
 | `BreakingBreach · Guides(4).pdf` | **App Launch Checklist** — Page 1 of 112. | Title and page indicator only; captured content area is blank. | **INCOMPLETE** — full 112-page guide needed. |
 | `BreakingBreach · Guides.pdf` | **Build Apps That Don’t Break** — Page 1 of 34; cover advertises **12 topics**. | Introductory reliability/security framing and examples, but not the 12 topic write-ups. | **INCOMPLETE** — full 34-page guide needed. |
-| `BreakingBreach · Guides(1).pdf` | **Pre-launch AI Security Checklist** — Page 1 of 19. | Cover says “Practical checks for AI features in your app”; individual controls are not visible. | **INCOMPLETE** — full 19-page guide needed. |
 | `BreakingBreach · Guides(2).pdf` | **GitHub Actions Credential Theft** — Page 1 of 4. | High-level workflow/credential exposure diagram and short incident summary; full response steps are absent. | **INCOMPLETE** — full 4-page guide needed. |
 
-The five captures contain **10 physical PDF pages**, while their five named guides advertise **210 pages** in total. The guide-library page visible in the captures lists **six guides / 234 pages**, including an additional **Protect Your App from Data Loss** guide of 24 pages that was not uploaded.
+The four supplied captures contain **8 physical PDF pages**. Their complete guides advertise **191 pages** in total.
 
 - [x] Open and render all five uploaded PDFs.
 - [x] Record visible guide titles, viewer page counts and legible cover/intro details.
@@ -81,7 +79,6 @@ The five captures contain **10 physical PDF pages**, while their five named guid
 - [ ] Extract the remaining App-Performance Toolkit fixes and prompts.
 - [ ] Extract the 112 App Launch checklist items.
 - [ ] Extract the 12 Build Apps reliability/security topics.
-- [ ] Extract the Pre-launch AI Security controls.
 - [ ] Extract the remaining GitHub Actions incident-response guidance.
 - [ ] Obtain the missing 24-page Protect Your App from Data Loss guide if the full library is in scope.
 

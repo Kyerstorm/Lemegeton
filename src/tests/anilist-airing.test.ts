@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AniListClient } from "../../helpers/integration/anilist.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 import { resolveDueFollowEpisode } from "../../helpers/media/media-notifications.js";
 
 const now = new Date("2026-11-10T00:00:00.000Z");

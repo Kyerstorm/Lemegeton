@@ -3,7 +3,7 @@
 This guide documents the API boundaries implemented by Lemegeton v3. It distinguishes Discord interactions, the browser-facing dashboard API, the private bot bridge, and outbound provider APIs. These are separate contracts with different trust and compatibility rules.
 
 <p align="center">
-  <img src="../assets/api-surface-map.svg" alt="API topology showing Discord clients connecting through the Discord gateway to the bot, browsers connecting to the Axum dashboard, the dashboard calling a private loopback bot bridge, and provider adapters making outbound requests." width="100%" />
+  <img src="../assets/api-surface-map.svg" alt="API topology showing Discord clients connecting through the Discord gateway to the bot, browsers connecting to the Actix Web dashboard, the dashboard calling a private loopback bot bridge, and provider adapters making outbound requests." width="100%" />
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@ This guide documents the API boundaries implemented by Lemegeton v3. It distingu
 |---|---|---|---|
 | Discord Gateway interactions | Discord clients and Discord | Slash commands, autocomplete, buttons, selects, modals, and gateway events | Discord platform contract; Lemegeton command UX is documented through its commands and help surfaces |
 | Dashboard HTTP API | Same-origin dashboard frontend | Login/session bootstrap, consent, guild settings, command configuration, audit and status views | Browser-facing application API; not a general third-party API |
-| Bot management bridge | Rust/Axum dashboard service | Server-to-server operations against the running Discord bot | Private internal contract; loopback-bound and secret-authenticated |
+| Bot management bridge | Rust/Actix Web dashboard service | Server-to-server operations against the running Discord bot | Private internal contract; loopback-bound and secret-authenticated |
 | Provider APIs | Lemegeton integration adapters | Media metadata, search, music, game and other source lookups | External provider contracts, each subject to that provider's terms and limits |
 | Optional picker proxy | Dashboard browser and picker worker | Custom-role picker pages and API requests | Separate feature boundary; do not treat it as a general dashboard JSON API |
 
@@ -138,7 +138,7 @@ The cookie-preference endpoint is a special unauthenticated preference flow: it 
 
 For protected guild routes the backend does not trust a `guild_id`, role list, or permission boolean supplied only by the browser. It fetches the authenticated user's guild list from Discord, reads the bot's current guild list through the private bridge, and resolves the manageable guild set. Configuration requests require Manage Server or Administrator and the bot must be present in the guild.
 
-The bot bridge re-resolves the target guild from its live Discord client, validates the actor identifier, and applies operation-specific member/manager checks in the bot-side helpers (including the first-run server-settings exception). Keep the Axum authorization gate and the bot-side checks aligned; a bridge secret authenticates the service caller, but it is not a substitute for end-user permission checks.
+The bot bridge re-resolves the target guild from its live Discord client, validates the actor identifier, and applies operation-specific member/manager checks in the bot-side helpers (including the first-run server-settings exception). Keep the Actix authorization gate and the bot-side checks aligned; a bridge secret authenticates the service caller, but it is not a substitute for end-user permission checks.
 
 ### 3.4 Bot-wide moderator authority
 
@@ -150,7 +150,7 @@ Command-management handlers reject protected system commands, validate the comma
 
 ## 4. Private bot bridge
 
-The private bridge is the server-to-server boundary between the Rust/Axum dashboard backend and the Node.js bot. It is not an external public API.
+The private bridge is the server-to-server boundary between the Rust/Actix Web dashboard backend and the Node.js bot. It is not an external public API.
 
 Current defaults and constraints in bot configuration:
 
@@ -160,7 +160,7 @@ Current defaults and constraints in bot configuration:
 - The Rust service constructs bridge requests from validated route data and rejects invalid internal paths.
 - Bridge secrets are server-side configuration only. Never return them from `/api/system`, logs, diagnostics, or frontend bootstrap payloads.
 
-Do not bind the bridge to `0.0.0.0`, publish it through a reverse proxy, expose it in browser JavaScript, or make it accept arbitrary URLs/paths from an external caller. Keep the frontend talking to the Axum service, not directly to the bot bridge.
+Do not bind the bridge to `0.0.0.0`, publish it through a reverse proxy, expose it in browser JavaScript, or make it accept arbitrary URLs/paths from an external caller. Keep the frontend talking to the Actix Web service, not directly to the bot bridge.
 
 ## 5. Outbound provider APIs
 
@@ -202,11 +202,11 @@ The example describes the error envelope; it is not a promise that every failure
 ## 7. Adding or changing an endpoint
 
 1. Identify the owning surface. A public page, dashboard API route, bot bridge operation, Discord interaction, and provider client are not interchangeable.
-2. Add the route in the existing Axum router only when it belongs to the dashboard HTTP API. Put handler logic in the owning `api/` module.
+2. Add the route in the existing Actix route configuration only when it belongs to the dashboard HTTP API. Put handler logic in the owning `api/` module.
 3. Define the request shape with typed Serde structures. Use `deny_unknown_fields` for strict request payloads where the existing API uses that pattern.
 4. Validate path identifiers, lengths, enum values, pagination, URLs, export size, and body size before making a downstream call.
 5. Apply session authentication, CSRF/Origin for writes, role checks, and guild authorization appropriate to the operation. Do not rely on frontend visibility.
-6. Call the existing private bridge or domain helper; never duplicate command behavior in the Axum handler.
+6. Call the existing private bridge or domain helper; never duplicate command behavior in the Actix handler.
 7. Keep request/response data bounded and safe. Return `ApiError` messages that are useful but do not disclose internals.
 8. Add Rust tests for validation and authorization helpers and TypeScript tests for the corresponding bot bridge behavior.
 9. Update this API guide and relevant dashboard/security documentation when a route, permission, request shape, or user-visible behavior changes.

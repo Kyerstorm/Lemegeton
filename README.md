@@ -45,7 +45,8 @@
     <img src="https://img.shields.io/badge/React-111111?style=flat-square&logo=react&logoColor=white" alt="React">
     <img src="https://img.shields.io/badge/Three.js-111111?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js">
     <img src="https://img.shields.io/badge/WebGPU-111111?style=flat-square" alt="WebGPU">
-    <img src="https://img.shields.io/badge/Axum-111111?style=flat-square" alt="Axum">
+    <img src="https://img.shields.io/badge/Actix_Web-111111?style=flat-square" alt="Actix Web">
+    <img src="https://img.shields.io/badge/Hyper%20%2B%20Rustls-111111?style=flat-square" alt="Hyper and Rustls">
     <img src="https://img.shields.io/badge/Docker-111111?style=flat-square&logo=docker&logoColor=white" alt="Docker">
     <img src="https://img.shields.io/badge/GitHub_Actions-111111?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions">
 
@@ -80,7 +81,7 @@ The complete Lemegeton v3 codebase has one required language stack across its ru
 |:--|:--|
 | **TypeScript** | Discord.js runtime, shared application services, Next.js/React frontend and dashboard bridge. |
 | **JavaScript** | Browser-side picker assets and Node.js build/operations scripts. |
-| **Rust** | Axum dashboard service, shared native libSQL storage layer and the isolated Firecrawl Local worker. |
+| **Rust** | Actix Web dashboard server with Hyper/Rustls outbound HTTP, shared native libSQL storage layer and the isolated Firecrawl Local worker. |
 | **C++** | RocksDB object-store addon. |
 | **Python** | Isolated Botasaurus browser worker used by supported browser-based source adapters. |
 | **WGSL** | Project-owned WGSL modules consumed by Three.js TSL through its native wgslFn function helper. |
@@ -132,9 +133,9 @@ Command availability is enforced by the bot for the current guild. Hiding a comm
 
 A Discord interaction enters the single **discord.js** client in **bot.ts**. The command registry in **src/registry.ts** dispatches it to a command module in **src/commands/** or **src/standalone/**. Command modules keep Discord-specific interaction handling close to the platform; reusable domain operations live in **helpers/**.
 
-The helpers layer connects discovery, archives, community systems, Custom Roles, provider adapters, runtime operations, Discord presentation and persistence. Provider transport stays in **helpers/integration/**; media and community domain logic stays in **helpers/media/** and **helpers/community/**; reusable Discord presentation belongs in **helpers/embeds/**; command identifiers and deployment scopes live in **helpers/commands/metadata.ts**; backups, the outbox, search and cross-feature object storage live in **helpers/storage/**.
+The helpers layer connects discovery, archives, community systems, Custom Roles, provider adapters, runtime operations, Discord presentation and persistence. Provider clients are grouped by media category under **helpers/integration/{anime,manga,books,gaming,metadata,music,webnovels}**; shared HTTP, scraping and worker bridges stay at the integration root. Media and community domain logic stays in **helpers/media/** and **helpers/community/**; reusable Discord presentation belongs in **helpers/embeds/**; linked profiles and account services live in **helpers/profiles/**; command identifiers and deployment scopes live in **helpers/commands/metadata.ts**; outbox, search and cross-feature object storage live in **helpers/storage/**, while backup encryption and lifecycle services live in **helpers/storage/backup/**.
 
-The web dashboard is a separate control plane, not a second bot. Its Next.js frontend is statically exported, and the Rust/Axum service handles OAuth, sessions, CSRF checks, guild authorization and approved API requests. Where a dashboard action needs the bot, Rust uses the bot's private bridge. Both processes use the same authoritative libSQL store.
+The web dashboard is a separate control plane, not a second bot. Its Next.js frontend is statically exported, and the Actix Web service using a shared Hyper/Rustls client handles OAuth, sessions, CSRF checks, guild authorization and approved API requests. Where a dashboard action needs the bot, Rust uses the bot's private bridge. Both processes use the same authoritative libSQL store.
 
 ## REPOSITORY STRUCTURE
 
@@ -153,11 +154,14 @@ The map below is a responsibility guide to the current v3 tree. It shows the imp
 | **`src/integrations/`** | Message-driven integrations that are not slash-command modules. |
 | **`helpers/commands/`** | Command contracts, access policies, permissions, interaction state, loading and static command metadata. |
 | **`helpers/embeds/`** | Reusable Discord embeds, presenters, modals, buttons, selects and presentation colours. |
-| **`helpers/storage/`** | Backups, encryption, outbox delivery, persisted search and shared media/object storage. |
+| **`helpers/integration/`** | Media-category provider clients, shared HTTP policy, web scraping and worker bridges. |
+| **`helpers/profiles/`** | Linked profile services, provider account connections and AniList leaderboard calculations. |
+| **`helpers/storage/`** | Outbox delivery, persisted search and shared media/object storage. |
+| **`helpers/storage/backup/`** | Backup encryption, database backup operations and scheduling. |
 | **`helpers/`** | Archive, community, Custom Roles, provider, media, runtime, dashboard and security services. |
 | **`workers/`** | Isolated Botasaurus browser worker and the one-source Rust Firecrawl Local package; neither is a second bot runtime. |
 | **`web/frontend/`** | Next.js App Router, React interface, local assets, design system and browser tests. |
-| **`web/backend/`** | Rust/Axum dashboard service, sessions, API and authorization boundary. |
+| **`web/backend/`** | Rust/Actix Web dashboard server with Hyper/Rustls outbound HTTP, sessions, API and authorization boundary. |
 | **`src/tests/`** · **`web/frontend/tests/`** | Bot, provider, storage, UI, component and browser-level test suites. |
 | **`docs/`** · **`assets/`** | Architecture, feature and policy documentation; diagrams and brand artwork. |
 | **`.github/`**, **`deploy/`**, **`scripts/`** | CI/security automation, deployment definitions and build/acceptance tooling. |
@@ -216,7 +220,7 @@ The registry and integration-mode map identify whether a source is API-backed, c
 
 **The scraper is not a universal “fetch any URL” layer.** It validates public destinations, pins DNS, revalidates redirects, and bounds response size/time/concurrency. The optional Firecrawl Local engine is selected explicitly and runs as an embedded Rust library with public-only networking, a token-protected loopback API and all cloud hand-offs disabled. It adds local scrape, map, crawl, batch and job-control operations; optional Chrome enables Firecrawl's own JavaScript rendering and screenshots. Botasaurus remains the separate browser/challenge worker; its Cloudflare handling can be disabled per request, and optional Turnstile solving stays disabled until an operator configures a supported provider and API key. Generic access denials, login/paywall gates, IP blocks, and rate limits remain blocked. Source-specific access permissions and reuse terms still govern each source.
 
-See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targets, the scraping pipeline, webnovel provider states, Timeline order types and Industry provider map. Original source intentions remain in [Command Expansions](Command%20Expansions.md#source-inventory-and-integration-strategy).
+See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targets, the scraping pipeline, webnovel provider states, Timeline order types and Industry provider map. Original source intentions remain in [Command Expansions](docs/COMMAND_EXPANSIONS.md#research-and-source-records).
 
 ## SOURCE ACCESS AND SCRAPING
 
@@ -259,7 +263,7 @@ The dashboard is intended for authorised server managers and operators. It provi
 It uses:
 
 - **Next.js and React** for the static-export frontend and interactive screens.
-- **Rust and Axum** for Discord OAuth, sessions, API requests, CSRF/origin validation and authorization.
+- **Rust and Actix Web** for Discord OAuth, sessions, API requests, CSRF/origin validation and authorization.
 - **The private TypeScript bot bridge** for approved operations that must be applied by the running bot.
 - **The same libSQL database** used by the bot for configuration, sessions and related state.
 
@@ -360,6 +364,8 @@ Apache-2.0 requires preservation of applicable copyright, licence and NOTICE mat
 
 Third-party dependencies, fonts, icons, media, trademarks, provider data and user submissions are not relicensed by the project licence. Their original terms continue to apply; consult [the third-party licence register](docs/legal/OPEN_SOURCE_LICENSES.md).
 
+See [Credits.md](Credits.md) for the direct dependency list, external service and media-source acknowledgements, and design/documentation references.
+
 ## PRIVACY, TERMS AND POLICIES
 
 These documents describe the project's current policy set. Hosted operators must still provide deployment-specific contact details, configure their providers and retention practices, and verify their own legal and operational responsibilities.
@@ -386,13 +392,14 @@ Lemegeton does not sell personal data. The privacy notice explains that informat
 |:--|:--|
 | [Documentation index](docs/README.md) | Current project guides and specifications. |
 | [Architecture](docs/ARCHITECTURE.md) | Execution flow, module responsibilities and guild boundaries. |
+| [Dependency Integration](docs/DEPENDENCY_INTEGRATION.md) | Cross-language contracts, runtime validation, observability and dependency responsibilities. |
 | [Media Discovery](docs/MEDIA_DISCOVERY.md) | Providers, browsing, recommendations and relationship provenance. |
 | [Dashboard](docs/DASHBOARD.md) | Frontend, Rust API, OAuth, private bridge and deployment. |
 | [Database Guide](docs/DATABASE.md) | Shared libSQL, migrations, encrypted sessions, outbox, search and storage observability. |
 | [Security Architecture](docs/SECURITY_ARCHITECTURE.md) | Trust boundaries, key management, at-rest encryption and backup security. |
 | [Post-quantum Cryptography](docs/POST_QUANTUM_CRYPTOGRAPHY.md) | ML-KEM-768, ML-DSA-65, shared Rust/N-API implementation, key setup and rotation. |
 | [Data Backups](docs/DATA_BACKUPS.md) | Backup creation, verification and recovery boundaries. |
-| [Command Expansions](Command%20Expansions.md) | Consolidated command systems and expansion notes. |
+| [Command Expansions](docs/COMMAND_EXPANSIONS.md) | Consolidated command systems and expansion notes. |
 | [Custom Roles Specification](docs/CUSTOM_ROLES_SPEC.md) | Role lifecycle and configuration requirements. |
 | [CI and Verification](docs/CI.md) | Automated checks and live acceptance. |
 | [Issue Reference Format](docs/ISSUE_REFERENCE_FORMAT.md) | Diagnostic issue-reference contract. |

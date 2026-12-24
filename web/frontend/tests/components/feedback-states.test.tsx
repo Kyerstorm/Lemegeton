@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { EmptyState } from "../../src/Components/Feedback/EmptyState";
-import { ErrorState } from "../../src/Components/Feedback/ErrorState";
-import { LoadingState } from "../../src/Components/Feedback/LoadingState";
-import { SectionError } from "../../src/Components/Feedback/SectionError";
+import { EmptyState } from "../../src/components/feedback/EmptyState";
+import { ErrorState } from "../../src/components/feedback/ErrorState";
+import { LoadingState } from "../../src/components/feedback/LoadingState";
+import { SectionError } from "../../src/components/feedback/SectionError";
 
 describe("EmptyState", () => {
   it("keeps an ordinary empty message out of the live status channel", () => {

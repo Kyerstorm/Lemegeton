@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { upcomingProviderReleases } from "../../helpers/community/community-sessions.js";
-import type { AniListClient } from "../../helpers/integration/anilist.js";
-import type { TmdbClient } from "../../helpers/integration/tmdb.js";
+import type { AniListClient } from "../../helpers/integration/anime/anilist.js";
+import type { TmdbClient } from "../../helpers/integration/metadata/tmdb.js";
 import {
   nextReleaseOccurrence,
   normalizeReleaseCategories,
@@ -136,7 +136,7 @@ test("release calendar includes provider-dated IGDB game releases without invent
       gameId: 12, title: "Scheduled Game", when: new Date("2026-12-01T12:00:00.000Z"),
       sourceUrl: "https://www.igdb.com/games/scheduled-game", region: "Worldwide", platform: "PC", image: null,
     }],
-  } as unknown as import("../../helpers/integration/igdb.js").IgdbClient;
+  } as unknown as import("../../helpers/integration/gaming/igdb.js").IgdbClient;
   const calendar = await upcomingProviderReleases(anilist, tmdb, from, to, "IE", ["games"], igdb);
   assert.deepEqual(calendar.unavailableProviders, []);
   assert.deepEqual(calendar.results, [{

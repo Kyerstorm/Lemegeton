@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import sharp from "sharp";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,8 +17,18 @@ import {
   storeArchiveUpload,
   storeCustomRoleIconSource,
   configureMediaStorage,
-} from "../../helpers/media/media-storage.js";
+  downloadIdentifyAttachment,
+  readIdentifyAttachment,
+  storeIdentifyAttachment,
+
+} from "../../helpers/storage/media-storage.js";
 import { closeRocksDb } from "../utility/database/rocksdb/rocksdb.js";
+import {
+  addIdentifyAttachment,
+  createIdentifyCase,
+  getIdentifyAttachment,
+  removeIdentifyAttachment,
+} from "../../helpers/community/identify.js";
 import {
   cancelTimeCapsule,claimDueTimeCapsules,contributeToTimeCapsule,createTimeCapsule,
   finishTimeCapsuleReveal,getTimeCapsule,sealTimeCapsule,
@@ -213,5 +224,109 @@ test("Time Capsule files stay private until reveal and are removed safely on can
     closeRocksDb();
     await closeDatabase().catch(() => undefined);
     await rm(directory,{recursive:true,force:true});
+  }
+});
+
+
+test("Identify attachments use private guild-scoped RocksDB objects and access-checked links", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-identify-media-"));
+  const guildId = "987654321098765432";
+  const otherGuildId = "987654321098765433";
+  const ownerId = "123456789012345678";
+  const uploaderId = "234567890123456789";
+  const outsiderId = "345678901234567890";
+  const channelId = "456789012345678901";
+  const image = await sharp({
+    create: {
+      width: 32,
+      height: 24,
+      channels: 3,
+      background: { r: 90, g: 110, b: 140 },
+    },
+  }).jpeg().withExif({ IFD0: { ImageDescription: "private clue metadata" } }).toBuffer();
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: guildId });
+    configureMediaStorage({
+      archiveUploadMaxBytes: 8 * 1024 * 1024,
+      rocksDbPath: join(directory, "objects"),
+    });
+
+    const cdnBytes = Buffer.from("discord attachment bytes");
+    const fetcher: typeof fetch = async (input, init) => {
+      assert.equal(new URL(String(input)).hostname, "cdn.discordapp.com");
+      assert.equal(init?.redirect, "error");
+      return new Response(cdnBytes);
+    };
+    assert.deepEqual(
+      await downloadIdentifyAttachment("https://cdn.discordapp.com/attachments/1/2/clue.jpg", fetcher),
+      cdnBytes,
+    );
+    await assert.rejects(
+      () => downloadIdentifyAttachment("https://example.com/clue.jpg", fetcher),
+      /Discord's attachment CDN/,
+    );
+
+    const stored = await storeIdentifyAttachment(guildId, uploaderId, {
+      name: "clue.jpg",
+      contentType: "image/jpeg",
+      bytes: image,
+    });
+    const caseId = await createIdentifyCase({
+      guildId,
+      ownerId,
+      channelId,
+      visibility: "restricted",
+      title: "Unknown illustrated work",
+      description: "A recurring symbol appears on a silver pendant.",
+    });
+    const attachmentId = await addIdentifyAttachment({
+      guildId,
+      caseId,
+      uploadedBy: uploaderId,
+      channelId,
+      assetId: stored.assetId,
+      name: stored.name,
+      contentType: stored.contentType,
+      sizeBytes: stored.sizeBytes,
+    });
+
+    const linked = await getIdentifyAttachment({
+      guildId,
+      caseId,
+      attachmentId,
+      viewerId: ownerId,
+      channelId,
+    });
+    assert.equal(linked?.asset_id, String(stored.assetId));
+    const privateBytes = await readIdentifyAttachment(stored.assetId, guildId);
+    assert.ok(privateBytes);
+    assert.equal((await sharp(privateBytes!).metadata()).exif, undefined);
+    assert.equal(await readIdentifyAttachment(stored.assetId, otherGuildId), null);
+    assert.equal(await getIdentifyAttachment({
+      guildId,
+      caseId,
+      attachmentId,
+      viewerId: outsiderId,
+      channelId: "567890123456789012",
+    }), null);
+
+    await assert.rejects(() => removeIdentifyAttachment({
+      guildId,
+      caseId,
+      attachmentId,
+      actorId: outsiderId,
+    }), /Only the case owner/);
+    assert.equal(await removeIdentifyAttachment({
+      guildId,
+      caseId,
+      attachmentId,
+      actorId: ownerId,
+    }), true);
+    assert.equal(await deleteArchiveAsset(stored.assetId), true);
+    assert.equal(await readIdentifyAttachment(stored.assetId, guildId), null);
+  } finally {
+    closeRocksDb();
+    await closeDatabase().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
   }
 });

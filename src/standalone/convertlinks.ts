@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { AniListClient } from "../../helpers/integration/anilist.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 import { loadingMessage } from "../../helpers/emoji.js";
 import { isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";

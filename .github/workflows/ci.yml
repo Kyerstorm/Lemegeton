@@ -71,6 +71,10 @@ jobs:
         id: scripts
         run: npm run test:scripts
         continue-on-error: true
+      - name: Run code quality and security audits
+        id: quality
+        run: npm run quality
+        continue-on-error: true
       - name: Type-check bot and tests
         id: typecheck
         continue-on-error: true
@@ -84,10 +88,11 @@ jobs:
           NODE_RESULT: ${{ steps.node.outcome }}
           INSTALL_RESULT: ${{ steps.install.outcome }}
           SCRIPTS_RESULT: ${{ steps.scripts.outcome }}
+          QUALITY_RESULT: ${{ steps.quality.outcome }}
           TYPECHECK_RESULT: ${{ steps.typecheck.outcome }}
         run: |
           failed=false
-          for result in "$CHECKOUT_RESULT" "$NODE_RESULT" "$INSTALL_RESULT" "$SCRIPTS_RESULT" "$TYPECHECK_RESULT"; do
+          for result in "$CHECKOUT_RESULT" "$NODE_RESULT" "$INSTALL_RESULT" "$SCRIPTS_RESULT" "$QUALITY_RESULT" "$TYPECHECK_RESULT"; do
             if [[ "$result" != "success" ]]; then
               failed=true
               break
@@ -107,7 +112,18 @@ jobs:
       native_result: ${{ steps.native.outcome }}
       compile_result: ${{ steps.compile.outcome }}
       suite_result: ${{ steps.suite.outcome }}
+      performance_result: ${{ steps.performance.outcome }}
     timeout-minutes: 40
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Check out v3 source
         continue-on-error: true
@@ -162,13 +178,31 @@ jobs:
             echo "No compiled bot test files were emitted." >&2
             exit 1
           fi
-          node --test "${test_files[@]}"
+          node --test --experimental-test-coverage "${test_files[@]}"
         continue-on-error: true
+      - name: Run local subsystem performance benchmarks
+        id: performance
+        if: always() && steps.native.outcome == 'success' && steps.compile.outcome == 'success'
+        env:
+          REDIS_TEST_URL: redis://127.0.0.1:6379
+          REQUIRE_REDIS_PERFORMANCE: "1"
+          PERFORMANCE_REPORT_PATH: ${{ runner.temp }}/lemegeton-performance.json
+        run: node scripts/performance/bench.mjs
+        continue-on-error: true
+      - name: Upload local performance report
+        if: always() && steps.performance.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lemegeton-subsystem-performance
+          path: ${{ runner.temp }}/lemegeton-performance.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   bot-report:
@@ -183,20 +217,21 @@ jobs:
       - name: Fail only after all bot checks finish
         continue-on-error: true
         env:
-          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          TYPECHECK_RESULT: ${{ needs.typecheck.outputs.ci_failed == 'true' && 'failure' || needs.typecheck.result }}
           NATIVE_RESULT: ${{ needs.tests.outputs.native_result }}
           COMPILE_RESULT: ${{ needs.tests.outputs.compile_result }}
           SUITE_RESULT: ${{ needs.tests.outputs.suite_result }}
+          PERFORMANCE_RESULT: ${{ needs.tests.outputs.performance_result }}
         run: |
-          printf 'Type-check: %s\nNative addons: %s\nTypeScript emit: %s\nTest suite: %s\n' \
-            "$TYPECHECK_RESULT" "$NATIVE_RESULT" "$COMPILE_RESULT" "$SUITE_RESULT"
+          printf 'Type-check: %s\nNative addons: %s\nTypeScript emit: %s\nTest suite: %s\nPerformance benchmarks: %s\n' \
+            "$TYPECHECK_RESULT" "$NATIVE_RESULT" "$COMPILE_RESULT" "$SUITE_RESULT" "$PERFORMANCE_RESULT"
           [[ "$TYPECHECK_RESULT" == success && "$NATIVE_RESULT" == success \
-            && "$COMPILE_RESULT" == success && "$SUITE_RESULT" == success ]]
+            && "$COMPILE_RESULT" == success && "$SUITE_RESULT" == success && "$PERFORMANCE_RESULT" == success ]]
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend:
@@ -288,7 +323,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend-report:
@@ -319,7 +354,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   rust:
@@ -333,6 +368,7 @@ jobs:
       fmt_result: ${{ steps.fmt.outcome }}
       clippy_result: ${{ steps.clippy.outcome }}
       tests_result: ${{ steps.tests.outcome }}
+      contracts_result: ${{ steps.contracts.outcome }}
       release_result: ${{ steps.release.outcome }}
     timeout-minutes: 30
     steps:
@@ -359,6 +395,12 @@ jobs:
         id: tests
         run: cargo test -p lemegeton-storage && cargo test --workspace --all-targets --all-features
         continue-on-error: true
+      - name: Ensure Rust-generated TypeScript declarations are current
+        id: contracts
+        run: |
+          git diff --exit-code -- web/frontend/src/Types/generated
+          test -z "$(git ls-files --others --exclude-standard -- web/frontend/src/Types/generated)"
+        continue-on-error: true
       - name: Build optimized dashboard backend
         id: release
         run: cargo build --workspace --release
@@ -367,7 +409,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   rust-report:
@@ -385,15 +427,16 @@ jobs:
           FMT_RESULT: ${{ needs.rust.outputs.fmt_result }}
           CLIPPY_RESULT: ${{ needs.rust.outputs.clippy_result }}
           TESTS_RESULT: ${{ needs.rust.outputs.tests_result }}
+          CONTRACTS_RESULT: ${{ needs.rust.outputs.contracts_result }}
           RELEASE_RESULT: ${{ needs.rust.outputs.release_result }}
         run: |
-          printf 'Formatting: %s\nClippy: %s\nRust tests: %s\nRelease build: %s\n' "$FMT_RESULT" "$CLIPPY_RESULT" "$TESTS_RESULT" "$RELEASE_RESULT"
-          [[ "$FMT_RESULT" == success && "$CLIPPY_RESULT" == success && "$TESTS_RESULT" == success && "$RELEASE_RESULT" == success ]]
+          printf 'Formatting: %s\nClippy: %s\nRust tests: %s\nGenerated contracts: %s\nRelease build: %s\n' "$FMT_RESULT" "$CLIPPY_RESULT" "$TESTS_RESULT" "$CONTRACTS_RESULT" "$RELEASE_RESULT"
+          [[ "$FMT_RESULT" == success && "$CLIPPY_RESULT" == success && "$TESTS_RESULT" == success && "$CONTRACTS_RESULT" == success && "$RELEASE_RESULT" == success ]]
       - name: Record this job for the final CI gate
         id: ci_result
         if: always()
         continue-on-error: true
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   container:
@@ -411,7 +454,10 @@ jobs:
       nuclei_result: ${{ steps.nuclei.outcome }}
       zap_result: ${{ steps.zap.outcome }}
       sbom_result: ${{ steps.sbom.outcome }}
+      sbom_validation_result: ${{ steps.sbom_validate.outcome }}
+      sbom_hash_result: ${{ steps.sbom_hash.outcome }}
       sbom_upload_result: ${{ steps.sbom_upload.outcome }}
+      stress_result: ${{ steps.stress.outcome }}
     timeout-minutes: 45
     steps:
       - name: Check out v3 source
@@ -489,6 +535,25 @@ jobs:
           done
           headers="$(curl --silent --dump-header - --output /dev/null "$base/login")"
           printf '%s\n' "$headers" | grep -Eiq '^strict-transport-security:'
+      - name: Run 50-level dashboard HTTP load and recovery stress tests
+        id: stress
+        if: steps.smoke.outcome == 'success'
+        continue-on-error: true
+        env:
+          DASHBOARD_STRESS_BASE_URL: http://127.0.0.1:18080
+          DASHBOARD_STRESS_SCALE: "0.00021641249092229484"
+          DASHBOARD_STRESS_MIN_REQUESTS: "596000"
+          DASHBOARD_STRESS_REPORT_PATH: ${{ runner.temp }}/dashboard-stress-report.json
+        run: node scripts/performance/dashboard-stress.mjs
+      - name: Upload 50-level dashboard stress report
+        if: always() && steps.stress.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lemegeton-50-level-dashboard-stress
+          path: ${{ runner.temp }}/dashboard-stress-report.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Scan assembled production image with Trivy
         id: image_scan
         if: steps.image.outcome == 'success'
@@ -520,6 +585,7 @@ jobs:
           hide-progress: true
           timeout: 15m
       - name: Validate container SBOM structure
+        id: sbom_validate
         if: steps.sbom.outcome == 'success'
         continue-on-error: true
         run: |
@@ -531,14 +597,25 @@ jobs:
           }
           console.log(`Validated container SBOM with ${bom.components.length} components.`);
           NODE
-      - name: Upload container CycloneDX SBOM
+      - name: Write the container SBOM checksum
+        id: sbom_hash
+        if: steps.sbom.outcome == 'success' && steps.sbom_validate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP"
+          sha256sum lemegeton-image.cdx.json > lemegeton-image.cdx.json.sha256
+          sha256sum --check lemegeton-image.cdx.json.sha256
+      - name: Upload container CycloneDX SBOM and checksum
         id: sbom_upload
-        if: always() && steps.sbom.outcome == 'success'
+        if: always() && steps.sbom.outcome == 'success' && steps.sbom_validate.outcome == 'success' && steps.sbom_hash.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: lemegeton-container-cyclonedx-sbom
-          path: ${{ runner.temp }}/lemegeton-image.cdx.json
+          path: |
+            ${{ runner.temp }}/lemegeton-image.cdx.json
+            ${{ runner.temp }}/lemegeton-image.cdx.json.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Run Nuclei against the isolated dashboard
@@ -602,7 +679,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   container-report:
@@ -624,18 +701,55 @@ jobs:
           NUCLEI_RESULT: ${{ needs.container.outputs.nuclei_result }}
           ZAP_RESULT: ${{ needs.container.outputs.zap_result }}
           SBOM_RESULT: ${{ needs.container.outputs.sbom_result }}
+          SBOM_VALIDATION_RESULT: ${{ needs.container.outputs.sbom_validation_result }}
+          SBOM_HASH_RESULT: ${{ needs.container.outputs.sbom_hash_result }}
           SBOM_UPLOAD_RESULT: ${{ needs.container.outputs.sbom_upload_result }}
+          STRESS_RESULT: ${{ needs.container.outputs.stress_result }}
         run: |
-          printf 'Production image: %s\nRuntime contract: %s\nHardened web smoke: %s\nTrivy image scan: %s\nNuclei DAST: %s\nOWASP ZAP DAST: %s\nCycloneDX SBOM: %s\nSBOM artifact upload: %s\n' \
-            "$IMAGE_RESULT" "$RUNTIME_RESULT" "$SMOKE_RESULT" "$IMAGE_SCAN_RESULT" "$NUCLEI_RESULT" "$ZAP_RESULT" "$SBOM_RESULT" "$SBOM_UPLOAD_RESULT"
+          printf 'Production image: %s\nRuntime contract: %s\nHardened web smoke: %s\nHTTP load/stress: %s\nTrivy image scan: %s\nNuclei DAST: %s\nOWASP ZAP DAST: %s\nCycloneDX SBOM: %s\nSBOM validation: %s\nSBOM checksum: %s\nSBOM artifact upload: %s\n' \
+            "$IMAGE_RESULT" "$RUNTIME_RESULT" "$SMOKE_RESULT" "$STRESS_RESULT" "$IMAGE_SCAN_RESULT" "$NUCLEI_RESULT" "$ZAP_RESULT" "$SBOM_RESULT" "$SBOM_VALIDATION_RESULT" "$SBOM_HASH_RESULT" "$SBOM_UPLOAD_RESULT"
           [[ "$IMAGE_RESULT" == success && "$RUNTIME_RESULT" == success && "$SMOKE_RESULT" == success \
-            && "$IMAGE_SCAN_RESULT" == success && "$NUCLEI_RESULT" == success && "$ZAP_RESULT" == success \
-            && "$SBOM_RESULT" == success && "$SBOM_UPLOAD_RESULT" == success ]]
+            && "$STRESS_RESULT" == success && "$IMAGE_SCAN_RESULT" == success && "$NUCLEI_RESULT" == success && "$ZAP_RESULT" == success \
+            && "$SBOM_RESULT" == success && "$SBOM_VALIDATION_RESULT" == success && "$SBOM_HASH_RESULT" == success && "$SBOM_UPLOAD_RESULT" == success ]]
       - name: Record this job for the final CI gate
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
+
+
+  sbom-attestation:
+    name: Verify and attest the production-image SBOM
+    needs: [container-report]
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require successful container and SBOM checks
+        env:
+          CONTAINER_REPORT_FAILED: ${{ needs.container-report.outputs.ci_failed }}
+        run: |
+          set -Eeuo pipefail
+          test "$CONTAINER_REPORT_FAILED" = "false"
+      - name: Download the validated image SBOM
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lemegeton-container-cyclonedx-sbom
+          path: sbom
+      - name: Verify the SBOM checksum
+        run: |
+          set -Eeuo pipefail
+          cd sbom
+          sha256sum --check lemegeton-image.cdx.json.sha256
+      - name: Publish GitHub build provenance for the SBOM
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-path: sbom/lemegeton-image.cdx.json
+          show-summary: true
 
 
   hygiene:
@@ -707,7 +821,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   hygiene-report:
@@ -737,8 +851,40 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
+
+  qa:
+    name: Release-readiness QA and repository audits
+    needs: [ci_start]
+    if: ${{ always() && !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ci_failed: ${{ steps.ci_result.outputs.failed }}
+    steps:
+      - name: Check out v3 source
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        id: node
+        continue-on-error: true
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: "22"
+      - name: Run repository release preflight and complete QA audits
+        id: preflight
+        continue-on-error: true
+        run: npm run release:preflight
+      - name: Record this job for the final CI gate
+        continue-on-error: true
+        id: ci_result
+        if: always()
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
   regression:
     needs: [hygiene-report]
@@ -776,7 +922,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   adversarial-fixtures:
@@ -806,7 +952,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   source-audit:
@@ -883,7 +1029,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   analyze:
@@ -945,7 +1091,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   bot-npm:
@@ -990,7 +1136,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   frontend-npm:
@@ -1035,7 +1181,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   rust-cargo:
@@ -1075,7 +1221,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   dependency-report:
@@ -1113,8 +1259,44 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
+
+  dependency-review:
+    name: Pull request dependency delta security review
+    needs: [ci_start]
+    if: ${{ always() && !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ci_failed: ${{ steps.ci_result.outputs.failed }}
+    steps:
+      - name: Review dependency changes in pull requests
+        id: review
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+        with:
+          fail-on-severity: low
+          comment-summary-in-pr: never
+          show-patched-versions: true
+      - name: Record this job for the final CI gate
+        continue-on-error: true
+        id: ci_result
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REVIEW_RESULT: ${{ steps.review.outcome }}
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" || "$REVIEW_RESULT" == "success" ]]; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          fi
 
   secrets:
     needs: [dependency-report]
@@ -1144,7 +1326,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   filesystem:
@@ -1217,7 +1399,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   actionlint:
@@ -1245,7 +1427,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   zizmor:
@@ -1284,7 +1466,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   semgrep:
@@ -1311,7 +1493,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   oauth:
@@ -1411,7 +1593,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   discord:
@@ -1459,7 +1641,7 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   providers:
@@ -1512,12 +1694,12 @@ jobs:
         continue-on-error: true
         id: ci_result
         if: always()
-        run: echo "failed=${{ contains(toJSON(steps), '"outcome":"failure"') || contains(toJSON(steps), '"outcome":"cancelled"') }}" >> "$GITHUB_OUTPUT"
+        run: echo "failed=${{ contains(toJSON(steps.*.outcome), 'failure') || contains(toJSON(steps.*.outcome), 'cancelled') }}" >> "$GITHUB_OUTPUT"
 
 
   ci-result:
     name: Final CI status (after every check)
-    needs: [ci_start, typecheck, tests, bot-report, frontend, frontend-report, rust, rust-report, container, container-report, hygiene, hygiene-report, regression, adversarial-fixtures, source-audit, analyze, bot-npm, frontend-npm, rust-cargo, dependency-report, secrets, filesystem, actionlint, zizmor, semgrep, oauth, discord, providers]
+    needs: [ci_start, typecheck, tests, bot-report, frontend, frontend-report, rust, rust-report, container, container-report, hygiene, hygiene-report, qa, regression, adversarial-fixtures, source-audit, analyze, bot-npm, frontend-npm, rust-cargo, dependency-report, dependency-review, secrets, filesystem, actionlint, zizmor, semgrep, oauth, discord, providers, sbom-attestation]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1528,6 +1710,7 @@ jobs:
         id: result
         env:
           SKIP_LIVE_ACCEPTANCE: ${{ github.event_name != 'workflow_dispatch' }}
+          SKIP_ATTESTATION: ${{ github.event_name == 'pull_request' }}
           CHECK_RESULTS: |
             typecheck=${{ needs.typecheck.outputs.ci_failed }}
             tests=${{ needs.tests.outputs.ci_failed }}
@@ -1540,6 +1723,7 @@ jobs:
             container-report=${{ needs.container-report.outputs.ci_failed }}
             hygiene=${{ needs.hygiene.outputs.ci_failed }}
             hygiene-report=${{ needs.hygiene-report.outputs.ci_failed }}
+            qa=${{ needs.qa.outputs.ci_failed }}
             regression=${{ needs.regression.outputs.ci_failed }}
             adversarial-fixtures=${{ needs.adversarial-fixtures.outputs.ci_failed }}
             source-audit=${{ needs.source-audit.outputs.ci_failed }}
@@ -1548,6 +1732,7 @@ jobs:
             frontend-npm=${{ needs.frontend-npm.outputs.ci_failed }}
             rust-cargo=${{ needs.rust-cargo.outputs.ci_failed }}
             dependency-report=${{ needs.dependency-report.outputs.ci_failed }}
+            dependency-review=${{ needs.dependency-review.outputs.ci_failed }}
             secrets=${{ needs.secrets.outputs.ci_failed }}
             filesystem=${{ needs.filesystem.outputs.ci_failed }}
             actionlint=${{ needs.actionlint.outputs.ci_failed }}
@@ -1556,6 +1741,7 @@ jobs:
             oauth=${{ needs.oauth.outputs.ci_failed }}
             discord=${{ needs.discord.outputs.ci_failed }}
             providers=${{ needs.providers.outputs.ci_failed }}
+            sbom-attestation=false
           JOB_RESULTS: |
             ci_start=${{ needs.ci_start.result }}
             typecheck=${{ needs.typecheck.result }}
@@ -1569,6 +1755,7 @@ jobs:
             container-report=${{ needs.container-report.result }}
             hygiene=${{ needs.hygiene.result }}
             hygiene-report=${{ needs.hygiene-report.result }}
+            qa=${{ needs.qa.result }}
             regression=${{ needs.regression.result }}
             adversarial-fixtures=${{ needs.adversarial-fixtures.result }}
             source-audit=${{ needs.source-audit.result }}
@@ -1577,6 +1764,7 @@ jobs:
             frontend-npm=${{ needs.frontend-npm.result }}
             rust-cargo=${{ needs.rust-cargo.result }}
             dependency-report=${{ needs.dependency-report.result }}
+            dependency-review=${{ needs.dependency-review.result }}
             secrets=${{ needs.secrets.result }}
             filesystem=${{ needs.filesystem.result }}
             actionlint=${{ needs.actionlint.result }}
@@ -1585,6 +1773,7 @@ jobs:
             oauth=${{ needs.oauth.result }}
             discord=${{ needs.discord.result }}
             providers=${{ needs.providers.result }}
+            sbom-attestation=${{ needs.sbom-attestation.result }}
         run: |
           set -Eeuo pipefail
           failed=false
@@ -1598,6 +1787,9 @@ jobs:
 
           while IFS='=' read -r job result; do
             [[ -n "$job" ]] || continue
+            if [[ "$SKIP_ATTESTATION" == "true" && "$job" == "sbom-attestation" ]]; then
+              continue
+            fi
             if [[ "$SKIP_LIVE_ACCEPTANCE" == "true" && ( "$job" == "oauth" || "$job" == "discord" || "$job" == "providers" ) ]]; then
               continue
             fi
@@ -1621,6 +1813,9 @@ jobs:
 
           while IFS='=' read -r job result; do
             [[ -n "$job" ]] || continue
+            if [[ "$SKIP_ATTESTATION" == "true" && "$job" == "sbom-attestation" && "$result" == "skipped" ]]; then
+              continue
+            fi
             if [[ "$SKIP_LIVE_ACCEPTANCE" == "true" && ( "$job" == "oauth" || "$job" == "discord" || "$job" == "providers" ) && "$result" == "skipped" ]]; then
               continue
             fi

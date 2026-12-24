@@ -8,7 +8,7 @@ import {
   type AniListPublicEntity,
   type AniListReviewRecord,
   type AniListUserProfile,
-} from "../../helpers/integration/anilist.js";
+} from "../../helpers/integration/anime/anilist.js";
 import {
   buildCharactersEmbeds,
   buildMediaEmbed,

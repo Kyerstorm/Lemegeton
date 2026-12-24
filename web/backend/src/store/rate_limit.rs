@@ -1,6 +1,7 @@
 use super::{integer, text, DashboardStore};
 
 impl DashboardStore {
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "rate_limit.check"))]
     pub async fn allow_rate_event(
         &self,
         scope: &str,

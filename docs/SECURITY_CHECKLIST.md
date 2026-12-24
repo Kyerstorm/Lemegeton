@@ -1,6 +1,6 @@
 # Lemegeton v3 — Security Checklist
 
-**Version:** 1.0 · **Date:** 30 November 2026 · **Source baseline:** \`d49e820099022300ca26557a42411b8562038a09\` (pre-hardening audit)
+**Version:** 1.1 · **Date:** 20 December 2026 · **Source baseline:** \`d49e820099022300ca26557a42411b8562038a09\` (pre-hardening audit)
 
 <p align="center">
   <img src="../assets/security-response.svg" alt="Security operations sequence from detection and triage through containment, eradication, recovery and learning." width="100%">
@@ -28,6 +28,8 @@ These source-visible controls reflect the implementation after the 30 November 2
 - [x] OAuth callback is bound to a distinct browser nonce and uses constant-time equality for the nonce comparison.
 - [x] OAuth callback code and state inputs have length bounds.
 - [x] Dashboard sessions are stored server-side and support invalidation.
+- [x] Sliding session expiry is capped by a 30-day absolute lifetime stored separately from the encrypted session payload.
+- [x] Existing session tables are migrated idempotently; legacy sessions receive a bounded absolute lifetime on first read.
 - [x] Session refresh uses a database-backed lease to avoid concurrent refresh races.
 - [x] Logout removes the local session before attempting remote Discord token revocation.
 - [x] Authenticated write requests validate Origin and a per-session CSRF token in constant time.
@@ -40,8 +42,10 @@ These source-visible controls reflect the implementation after the 30 November 2
 ### Authorisation and bridges
 
 - [x] Dashboard guild access is resolved against current Discord membership and guild permission data.
+- [x] First-run server-setup routes independently verify current guild membership and bot installation in Rust while preserving the recorded-inviter exception.
 - [x] Bot-wide moderator authority is resolved server-side by the Rust API.
 - [x] TypeScript bridge bearer authentication uses constant-time comparison.
+- [x] The shared Rust HTTP client refuses automatic redirects for Discord and private bridge requests, preventing bearer credential forwarding.
 - [x] Rust refuses to call the bridge when its configured bridge secret is shorter than 32 characters.
 - [x] Bridge URLs are restricted to loopback by the Rust configuration helper.
 - [x] Bridge routes perform additional actor/guild checks before protected operations.
@@ -78,8 +82,11 @@ These source-visible controls reflect the implementation after the 30 November 2
 ## 2. High-priority hardening and verification
 
 - [!] Verify the nonce-based CSP in real browsers across login, dashboard, picker, and error pages; review whether the remaining \`style-src-attr 'unsafe-inline'\` allowance can be removed.
-- [!] Confirm every redirect and DNS resolution is revalidated for all user-controlled server-side fetches. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
-- [!] Produce an operator-verifiable, encrypted backup with a protected/signed integrity manifest; test a full isolated restore.
+- [x] Shared provider API transport pins production API requests to validated public DNS answers, rejects mixed public/private results, requires HTTPS on the standard port, caps streamed responses at 16 MiB and disables automatic redirects.
+- [x] The public-page scraper validates each redirect destination before issuing another request.
+- [ ] Custom fetch adapters remain trusted code; they must not be used for user-controlled destinations. Test DNS rebinding and mixed public/private DNS answers against the actual socket connection.
+- [x] New backup manifests use ML-DSA-65 signatures over canonical component metadata; verification checks the signature before extraction and retains v1 manifest compatibility for existing encrypted backups.
+- [ ] Complete an isolated restore rehearsal and record the result for each production environment.
 - [!] Verify the final CI result fails closed when any required job fails, is cancelled or is skipped.
 - [!] Verify no test, workflow or deployment path exposes production secrets to untrusted pull-request code.
 
@@ -167,6 +174,17 @@ These source-visible controls reflect the implementation after the 30 November 2
 - [ ] Incident response and credential rotation are rehearsed.
 - [ ] Recovery from an isolated known-good backup is tested before a release that changes storage.
 
+## Supply-chain and adversarial regression
+
+- [x] The scraper enforces a 5 MiB response ceiling even when a caller requests a larger value; smaller per-request limits remain supported.
+- [x] The focused regression job exercises URL canonicalisation, IPv4/IPv6 restricted ranges, bounded redirect handling and oversized responses through the scraper entry point.
+- [x] The production-image CycloneDX SBOM is uploaded with a SHA-256 checksum sidecar, and trusted branch pushes publish GitHub build provenance for the SBOM.
+- [ ] Commit reviewed root/frontend npm lockfiles and the workspace Cargo lockfile, then enforce them with `npm ci` and `cargo --locked`. Temporary lock graphs do not make dependency resolution reproducible between runs.
+- [ ] Record and verify immutable production image and base-image digests in the deployment environment.
+- [ ] Verify the GitHub attestation from a clean environment and retain its subject digest alongside the release record.
+
+A checksum is useful for detecting a changed file when compared with a trusted value. It is not a signature. The current provenance attestation identifies the SBOM and its workflow; it does not prove the image was rebuilt byte-for-byte or that the listed software is free of vulnerabilities.
+
 ## 4. Deployment acceptance record
 
 Use one record per production environment.
@@ -205,3 +223,20 @@ Do not perform destructive or high-load security testing on systems without expl
 - [Threat Model](THREAT_MODEL.md)
 - [Security Architecture](SECURITY_ARCHITECTURE.md)
 - [Private vulnerability reporting](legal/SECURITY.md)
+
+## Tamper-evident security audit ledger
+
+- [ ] Both bot and dashboard use the same dedicated `DASHBOARD_AUDIT_INTEGRITY_KEYS` ring; no other cryptographic key material is reused.
+- [ ] Concurrent writes, duplicate event retries, invalid HMACs, tampered payloads, sequence gaps/reordering, missing historical keys, key rotation and checkpoint inconsistency are covered by Rust tests.
+- [ ] Startup, 15-minute scheduled, on-demand and restored-database verification run against the shared ledger.
+- [ ] Moderator-only diagnostics are checked against server-side moderator authorization; ordinary sessions and guild managers cannot inspect the bot-wide ledger.
+- [ ] Off-host checkpoint anchoring and alert delivery are configured before claiming tamper resistance against an operator or host compromise.
+- [ ] The database-local checkpoint limitation is understood: a local ledger cannot protect itself if an attacker controls both its records and its integrity key.
+
+## Browser/API hardening regression checks
+
+- [ ] All CSP variants retain nonce-based script/style blocks and deny inline style attributes.
+- [ ] Same-origin write requests reject absent/mismatched Origin values; authenticated mutations still require per-session CSRF.
+- [ ] The picker proxy strips untrusted forwarded-IP headers and bounds request and upstream response bodies.
+- [ ] Successful, error, redirect, authentication and picker responses carry the common security headers and a generated correlation ID.
+- [ ] Rate-limit and storage failures fail safely; no public CORS allow-origin policy is introduced.

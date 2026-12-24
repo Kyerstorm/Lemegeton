@@ -1,9 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useDirtyState } from "../../src/Components/Hooks/useDirtyState";
-import { useReducedMotion } from "../../src/Components/Hooks/useReducedMotion";
-import { useSaveChanges } from "../../src/Components/Hooks/useSaveChanges";
-import { useUnsavedChanges } from "../../src/Components/Hooks/useUnsavedChanges";
+import { useDirtyState, useReducedMotion, useSaveChanges, useUnsavedChanges } from "../../src/hooks/ui";
 
 afterEach(() => vi.unstubAllGlobals());
 

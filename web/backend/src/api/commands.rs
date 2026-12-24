@@ -1,4 +1,5 @@
-use axum::{extract::{Path, Query, State}, http::{HeaderMap, Method, StatusCode}, Json};
+use http::{Method, StatusCode};
+use crate::web_types::{Headers, Json, Path, Query, State};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -10,13 +11,13 @@ fn valid_command_update_count(count: usize) -> bool {
     count <= MAX_COMMAND_BATCH_SIZE
 }
 
-pub async fn command_access(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
+pub async fn command_access(State(state): State<AppState>, headers: Headers, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/command-access"), None).await?))
 }
 pub async fn set_command_access(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path((guild_id, fullname)): Path<(String, String)>,
     Json(mut body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
@@ -46,7 +47,7 @@ pub async fn set_command_access(
     Ok(Json(bridge_json(&state, Method::PUT, &format!("/guilds/{guild_id}/command-access/{encoded}"), Some(body)).await?))
 }
 
-pub async fn commands(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
+pub async fn commands(State(state): State<AppState>, headers: Headers, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/commands"), None).await?))
 }
@@ -57,7 +58,7 @@ pub struct CommandSettingUpdate { fullname: String, enabled: bool }
 pub struct SaveCommandsRequest { expected_revision: String, updates: Vec<CommandSettingUpdate> }
 pub async fn save_commands(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Json(body): Json<SaveCommandsRequest>,
 ) -> ApiResult<Json<Value>> {
@@ -103,7 +104,7 @@ fn protected_revision(value: &str) -> bool {
 
 #[derive(Deserialize)]
 pub struct ToggleRequest { enabled: bool }
-pub async fn set_command(State(state): State<AppState>, headers: HeaderMap, Path((guild_id, fullname)): Path<(String, String)>, Json(body): Json<ToggleRequest>) -> ApiResult<Json<Value>> {
+pub async fn set_command(State(state): State<AppState>, headers: Headers, Path((guild_id, fullname)): Path<(String, String)>, Json(body): Json<ToggleRequest>) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     if fullname.trim().is_empty() || fullname.len() > 100 { return Err(ApiError::bad_request("Invalid command name.")); }
@@ -119,12 +120,12 @@ pub async fn set_command(State(state): State<AppState>, headers: HeaderMap, Path
     Ok(Json(bridge_json(&state, Method::PUT, &format!("/guilds/{guild_id}/commands/{encoded}"),
         Some(json!({"enabled":body.enabled,"actor_id":session.user.id}))).await?))
 }
-pub async fn sync_guild(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>, Json(_body): Json<Value>) -> ApiResult<Json<Value>> {
+pub async fn sync_guild(State(state): State<AppState>, headers: Headers, Path(guild_id): Path<String>, Json(_body): Json<Value>) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::POST, &format!("/guilds/{guild_id}/sync"), Some(json!({"actor_id":session.user.id}))).await?))
 }
-pub async fn reset_guild(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>, Json(_body): Json<Value>) -> ApiResult<Json<Value>> {
+pub async fn reset_guild(State(state): State<AppState>, headers: Headers, Path(guild_id): Path<String>, Json(_body): Json<Value>) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::POST, &format!("/guilds/{guild_id}/reset"), Some(json!({"actor_id":session.user.id}))).await?))
@@ -149,7 +150,7 @@ fn valid_audit_cursor(cursor: &str) -> bool {
 
 pub async fn audit(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Query(query): Query<AuditQuery>,
 ) -> ApiResult<Json<Value>> {
@@ -169,7 +170,7 @@ pub async fn audit(
     }
     Ok(Json(bridge_json(&state, Method::GET, &path, None).await?))
 }
-pub async fn database(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
+pub async fn database(State(state): State<AppState>, headers: Headers, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/database"), None).await?))
 }

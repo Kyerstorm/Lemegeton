@@ -4,11 +4,11 @@ Lemegeton uses [Cap](https://trycap.dev/) for anonymous, abuse-sensitive dashboa
 
 Cap protects actions, not page views. The current route audit found one anonymous security-sensitive operation: `POST /oauth/start`. Dashboard API writes are already protected by a Discord session, trusted-origin and CSRF validation, rate limits, and current guild/actor authorization. The Custom Roles proxy uses its own short-lived bearer token. Read-only pages, health checks, the OAuth callback's single-use state validation and the lightweight anonymous cookie-preference write do not receive a repeated CAPTCHA. This avoids adding a challenge to every authenticated settings action while retaining the existing authorization boundary.
 
-![Cap sign-in flow from the login form through capd verification and into Discord OAuth](../web/assets/cap-auth-flow.svg)
+![Cap sign-in flow from the login form through capd verification and into Discord OAuth](../assets/cap-auth-flow.svg)
 
 ## Deployment
 
-The Lemegeton web application remains a Next.js static export served by Rust. Cap runs as a separate `capd` service with Valkey and DuckDB. Its upstream administration dashboard is published at **[https://cap.url.com](https://cap.url.com)**; it is separate from the Lemegeton control plane and does not need a second frontend implementation. The Compose definition stays in `web/cap/`, while this guide and the shared environment template live under `docs/` and the repository root.
+The Lemegeton web application remains a Next.js static export served by Rust. Cap runs as a separate `capd` service with Valkey and DuckDB. Its upstream administration dashboard is published at **[https://cap.url.com](https://cap.url.com)**; it is separate from the Lemegeton control plane and does not need a second frontend implementation. The Compose definition is kept at `web/docker-compose.yml`, while this guide and the shared environment template live under `docs/` and the repository root.
 
 ### 1. Start capd
 
@@ -24,7 +24,7 @@ Put the generated value in the root `.env` as `ADMIN_KEY`. It must be at least 1
 Start Cap from the repository root:
 
 ```bash
-docker compose --env-file .env --file web/cap/docker-compose.yml up -d
+docker compose --env-file .env --file web/docker-compose.yml up -d
 ```
 
 The service listens on loopback at port 3000 by default. The VPS Nginx configuration publishes the built-in Cap dashboard and API at `https://cap.url.com`; create DNS for that hostname and install its TLS certificate before enabling the vhost. Port 3000 must remain private. In **Instance settings → Visitor location**, select the Nginx proxy preset so capd reads the address supplied by the reverse proxy; the proxy overwrites forwarded-address headers rather than trusting visitor-supplied values. The Nginx route also forwards WebSocket upgrades for live Events at `/server/live`. Cap's `/health` and `/health/live` endpoints are available for readiness and liveness checks.
@@ -39,7 +39,7 @@ Open [https://cap.url.com](https://cap.url.com), sign in with `ADMIN_KEY`, and c
 | Site key | `a1b2c3d4e5` | Public widget configuration |
 | Secret key | `sk-…` | Rust backend runtime only; never browser or source control |
 
-Use the **Balanced** site-key preset as the starting point. Keep HashWX proof-of-work and instrumentation enabled. The login page sets `CAP_ISOLATE=true` to keep instrumentation isolated under the nonce-based CSP; the frame therefore cannot inspect page interaction traces, behavior history or AI-agent markers. Do not enable behavior or agent rules that depend on those signals. Under **Access → Only allow these websites**, set `corsOrigins` to the exact browser-facing Lemegeton dashboard origin (for example `https://dashboard.example.com`), adding staging or local origins only when those environments share this key. Keep separate site keys for production and staging.
+Use the **Balanced** site-key preset as the starting point. Keep HashWX proof-of-work and instrumentation enabled. The login page sets `CAP_ISOLATE=true` to keep instrumentation isolated under the nonce-based CSP; the frame therefore cannot inspect page interaction traces, behavior history or automated-client markers. Do not enable behavior or automated-client rules that depend on those signals. Under **Access → Only allow these websites**, set `corsOrigins` to the exact browser-facing Lemegeton dashboard origin (for example `https://dashboard.example.com`), adding staging or local origins only when those environments share this key. Keep separate site keys for production and staging.
 
 ### 3. Configure the Rust dashboard
 
@@ -70,9 +70,9 @@ The login page alone extends the dashboard's nonce-based CSP with the pinned jsD
 
 ## Operational notes
 
-- Review the capd Events view before tightening rules. HashWX difficulty and request rules are site-key settings; page interaction traces and AI-agent markers are unavailable while the isolated instrumentation frame is enabled. Keep headless, interaction and agent blocking choices aligned with the actual audience; agent blocking can also reject people using an assistant to complete a form.
+- Review the capd Events view before tightening rules. HashWX difficulty and request rules are site-key settings. Page interaction traces and automated-client markers are unavailable while the instrumentation frame runs in isolation. Set headless-client, interaction and automated-client blocking for the audience you expect; strict rules may also block people using browser assistance to complete a form.
 - Cap tokens are single-use and expire. Verify each token exactly once, in the OAuth handler, before creating state or performing any other side effect.
-- If you add a rule for fast repeat visitors, start from Cap's **Harder puzzles for fast repeat visitors** template and preview it against recorded events before saving. Rules support request/result conditions and block, allow, flag or harder actions; do not enable behavior/agent conditions while the widget runs isolated.
+- If you add a rule for fast repeat visitors, start with Cap's **Harder puzzles for fast repeat visitors** template and preview it against recorded events before saving. Rules support request/result conditions and block, allow, flag or harder actions. Do not enable behaviour-based or automated-client conditions while the widget runs in isolation.
 - Cap supports shared IP, CIDR, ASN, country, user-agent and visitor lists. Treat these as instance-level controls and limit who can change them.
 - Webhooks are optional (up to 10 per key). Cap signs each request with `cap-signature: t=<unix seconds>,v1=<hex>`; verify HMAC-SHA256 over `<t>.<raw body>` and compare signatures in constant time before trusting an event. Failed deliveries retry after 1, 5 and 30 seconds; Cap refuses private webhook destinations by default.
 - Match event retention (`retentionDays`), IP anonymisation (`anonymizeDays`) and visitor IP storage (`ipMode`) to the published privacy policy. Cap defaults to retaining events indefinitely, anonymising IP addresses after 60 days and recording full visitor IPs; review `logChallenges` as well. These choices affect investigations and privacy, so do not change them casually.
@@ -92,6 +92,6 @@ npm run typecheck --prefix web/frontend
 npm run build --prefix web/frontend
 ```
 
-For deployment acceptance, use a real browser and a staging site key: solve the widget, complete sign-in, then submit `/oauth/start` without a token and with a junk token (both must be rejected). Verify the same valid token cannot be redeemed twice and temporarily point a staging backend at an unavailable Cap origin to confirm the request fails closed. Keep headless blocking off for browser automation using a headless client.
+For deployment acceptance, use a real browser and a staging site key: solve the widget, complete sign-in, then submit `/oauth/start` without a token and with a junk token (both must be rejected). Verify that a valid token cannot be redeemed twice. Temporarily point a staging backend at an unavailable Cap origin to confirm that the request fails closed. Disable headless blocking in tests that use a headless browser.
 
-References: [Cap integration prompt](https://trycap.dev/prompt.md) · [Cap agent reference](https://trycap.dev/agent.md) · [Widget guide](https://trycap.dev/guide/widget) · [capd guide](https://trycap.dev/guide/capd/) · [Lemegeton VPS deployment](../deploy/vps/README.md).
+References: [Cap integration prompt](https://trycap.dev/prompt.md) · [Widget guide](https://trycap.dev/guide/widget) · [capd guide](https://trycap.dev/guide/capd/) · [Lemegeton VPS deployment](../deploy/vps/README.md).

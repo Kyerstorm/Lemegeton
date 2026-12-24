@@ -8,7 +8,7 @@ import {
   advanceGame,
   answerGameQuestion,
   revealGameClue,
-} from "../../helpers/runtime/games.js";
+} from "../../helpers/community/games.js";
 
 const guildId = "987654321098765432";
 const hostId = "123456789012345671";

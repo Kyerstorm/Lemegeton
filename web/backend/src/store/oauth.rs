@@ -2,6 +2,7 @@ use super::{integer, integer_field, string_field, text, DashboardStore};
 use crate::state::OAuthState;
 
 impl DashboardStore {
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "oauth_state.insert"))]
     pub async fn insert_oauth_state(
         &self,
         state_token: &str,
@@ -45,6 +46,7 @@ impl DashboardStore {
         Ok(true)
     }
 
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "oauth_state.take"))]
     pub async fn take_oauth_state(&self, state_token: &str, now: u64) -> Result<Option<OAuthState>, String> {
         let shield_seed = (state_token.len() as u32).wrapping_add(now as u32);
         #[cfg(bla_shield)]
@@ -72,6 +74,7 @@ impl DashboardStore {
         }))
     }
 
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "oauth_state.delete"))]
     pub async fn remove_oauth_state(&self, state_token: &str) -> Result<(), String> {
         #[cfg(bla_shield)]
         let _ = std::hint::black_box(crate::bla_shield::enclave_tarpit_0(state_token.len() as u32, 0));
@@ -85,6 +88,7 @@ impl DashboardStore {
     }
 
     #[cfg(test)]
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "oauth_state.exists"))]
     pub async fn has_oauth_state(&self, state_token: &str) -> Result<bool, String> {
         let result = self.database.query(
             "SELECT EXISTS(SELECT 1 FROM dashboard_oauth_states WHERE state_token = ?1) AS present",

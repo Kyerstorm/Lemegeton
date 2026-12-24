@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PolicyPage } from "../../src/Components/Features/Consent/PolicyPage";
+import { PolicyPage } from "../../src/components/features/consent/PolicyPage";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Lemegeton",

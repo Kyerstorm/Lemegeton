@@ -5,7 +5,7 @@ import {
   atlasNodeIdentity, atlasProviderIdentity, buildAtlasGraph, filterAtlasGraph, filterAtlasRelations, findAtlasPath,
   normalizeAtlasCategory, normalizeAtlasTitle, safeAtlasUrl,
   type AtlasRelation,
-} from "../../helpers/integration/atlas.js";
+} from "../../helpers/media/atlas.js";
 
 test("Atlas accepts typed community nodes without conflating them with media categories", () => {
   assert.equal(normalizeAtlasCategory("anime"), "ANIME");
@@ -207,7 +207,7 @@ test("Atlas relationship aliases distinguish franchise links from adaptation pat
 });
 
 test("Atlas image URL validation accepts only HTTPS metadata-provider assets", async () => {
-  const { safeAtlasImageUrl } = await import("../../helpers/integration/atlas.js");
+  const { safeAtlasImageUrl } = await import("../../helpers/media/atlas.js");
   assert.equal(safeAtlasImageUrl("https://image.tmdb.org/t/p/w500/poster.jpg"), "https://image.tmdb.org/t/p/w500/poster.jpg");
   assert.equal(safeAtlasImageUrl("https://images.igdb.com/igdb/image/upload/t_cover_big/game.jpg"), "https://images.igdb.com/igdb/image/upload/t_cover_big/game.jpg");
   assert.equal(safeAtlasImageUrl("https://evil.example/poster.jpg"), null);

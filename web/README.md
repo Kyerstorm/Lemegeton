@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub>NEXT.JS · REACT · TYPESCRIPT · THREE.JS · WEBGPU · WGSL · RUST · AXUM</sub>
+  <sub>NEXT.JS · REACT · TYPESCRIPT · THREE.JS · WEBGPU · WGSL · RUST · ACTIX WEB · HYPER</sub>
 </p>
 
 <p align="center">
@@ -29,13 +29,13 @@ The web application is Lemegeton's optional server-management surface. It gives 
 Discord remains the primary member interface. The dashboard is not a second Discord client, does not create another gateway connection and cannot replace bot-side permission checks.
 
 <p align="center">
-  <img src="../assets/dashboard-architecture.svg" alt="Dashboard request path from browser and Next.js through Rust Axum, the private bot bridge and the shared libSQL database" width="100%" />
+  <img src="../assets/dashboard-architecture.svg" alt="Dashboard request path from browser and Next.js through Actix Web, the private bot bridge and the shared libSQL database" width="100%" />
 </p>
 
 ### Request and trust flow
 
 1. **Browser:** the Next.js frontend is statically exported. It contains presentation code and public assets, not bot credentials or database access.
-2. **Rust/Axum:** serves the static export from the same origin and handles Discord OAuth, sessions, CSRF/origin validation, rate limits and guild authorization.
+2. **Actix Web:** serves the static export from the same origin and handles Discord OAuth, sessions, CSRF/origin validation, rate limits and guild authorization.
 3. **Private bridge:** Rust forwards only approved operations through the bot's loopback bridge. The bot checks the current guild, caller and command/record permissions again.
 4. **Shared storage:** the bot and Rust service use the same libSQL database and Rust storage crate. RocksDB holds private object bytes; the browser never accesses either store directly.
 
@@ -45,7 +45,7 @@ Next.js exports non-root pages as internal `route.html` files because `trailingS
 
 ## 02 / VISUAL DESIGN SYSTEM
 
-The web interface follows one deliberately restrained visual language: monochrome surfaces, clear type hierarchy, fine borders, compact metadata and purposeful motion. The normative design authority is [docs/DESIGN.md](../docs/DESIGN.md); `frontend/src/Components/DesignSystem/` is its executable implementation.
+The web interface follows one deliberately restrained visual language: monochrome surfaces, clear type hierarchy, fine borders, compact metadata and purposeful motion. The normative design authority is [docs/DESIGN.md](../docs/DESIGN.md); `frontend/src/components/designsystem/` is its executable implementation.
 
 <p align="center">
   <img src="../assets/design-system-map.svg" alt="Lemegeton design system authority map showing the canonical specification, web implementation, Discord expression and quality gates" width="100%" />
@@ -83,7 +83,7 @@ The shared scale is caption 10px, small 12px, body 14px and responsive headings 
 
 The token set defines 8px compact spacing, 12px control spacing, 20px section spacing and 36px page spacing. Standard corner radii are 7px, 10px and 14px, with a pill shape reserved for status-like elements. The minimum interactive target is 44px and coarse-pointer controls expand to 48px. Fixed surfaces account for safe-area insets.
 
-Icons are first-party inline SVGs from `Components/Icons/`. Use the typed `Icon` component and its registry; do not introduce emoji glyphs or unrelated icon packs into dashboard UI.
+Icons are first-party inline SVGs from `components/icons/`. Use the typed `Icon` component and its registry; do not introduce emoji glyphs or unrelated icon packs into dashboard UI.
 
 ### Motion, responsive behavior and WebGPU
 
@@ -91,7 +91,7 @@ Shared motion uses 120ms fast, 160ms standard and 220ms deliberate transitions, 
 
 The responsive system has explicit layouts for desktop, tablet and narrow mobile widths. The sidebar becomes a mobile navigation drawer, content grids collapse, and controls retain usable touch targets. Verify at narrow widths rather than assuming desktop layout will scale down correctly.
 
-The Three scene runtime is WebGPU-first. React Three Fiber creates Three's `WebGPURenderer`; project-owned WGSL source modules are loaded by the small local `wgsl-loader.cjs` and passed directly to Three TSL's built-in `wgslFn`. No Vercel vgpu package or external shader-transpilation framework is used. Three retains ownership of geometry, scene state, lighting, material composition and render lifecycle. The shader module and loader stay under `Components/Three/` with the renderer and scene code.
+The Three scene runtime is WebGPU-first. React Three Fiber creates Three's `WebGPURenderer`; project-owned WGSL source modules are loaded by the small local `wgsl-loader.cjs` and passed directly to Three TSL's built-in `wgslFn`. No Vercel vgpu package or external shader-transpilation framework is used. Three retains ownership of geometry, scene state, lighting, material composition and render lifecycle. The shader module and loader stay under `components/three/` with the renderer and scene code.
 
 The renderer is selected after checking for a secure WebGPU context and a usable adapter. When WebGPU is unavailable or renderer initialisation fails, the scene switches to a regular Three.js material on WebGL2. When WebGL2 is unavailable or reduced motion is requested, the static SVG fallback is used; on narrow viewports, the nonessential scene is hidden. Pixel ratio is capped, and rendering pauses while the document is hidden. The GPU scene is also mounted as a restrained, pointer-transparent visual layer behind the authenticated dashboard. CSS and semantic HTML continue to own layout, text, controls, focus, selection and accessibility; the canvas is decorative and never replaces an interactive surface.
 
@@ -121,16 +121,17 @@ The interface is separated by responsibility. Routes own page entry points; the 
 |:--|:--|
 | `frontend/app/` | Next.js route entry points: dashboard, login, Custom Roles, How It Works, status and policy pages. |
 | `frontend/src/App.tsx` | Dashboard orchestration and selected application state. |
-| `Components/Features/` | Overview, guilds, commands, archives, activity/audit, integrations, diagnostics, Atlas, status and settings. |
-| `Components/Layout/` | Dashboard shell, sidebar, topbar, mobile navigation and guild switcher. |
-| `Components/DesignSystem/` | Tokens, typography, theme provider, global styles, responsive rules and motion. |
-| `Components/UI/` · `Components/Forms/` | Shared controls, fields, save/reset flows and form sections. |
-| `Components/Icons/` | Typed icon component, registry and SVG glyphs. |
-| `Components/Feedback/` · `Components/Hooks/` | Loading, empty, error, success and offline states; focus and interaction hooks. |
-| `Components/Three/` | WebGPU-first Three.js visual engine, project-owned WGSL modules, native TSL `wgslFn` materials, renderer selection, geometry, scene disposal and WebGL2/static fallbacks. |
-| `frontend/src/Lib/` · `Types/` | API client, route helpers, validation and dashboard contracts. |
+| `components/features/` | Overview, guilds, commands, archives, activity/audit, integrations, diagnostics, Atlas, status and settings. |
+| `components/layout/` | Dashboard shell, sidebar, topbar, mobile navigation and guild switcher. |
+| `components/designsystem/` | Tokens, typography, theme provider, global styles, responsive rules and motion. |
+| `components/ui/` · `components/forms/` | Shared controls, fields, save/reset flows and form sections. |
+| `components/icons/` | Typed icon component, registry and SVG glyphs. |
+| `components/feedback/` | Loading, empty, error, success and offline states. |
+| `components/three/` | WebGPU-first Three.js visual engine, project-owned WGSL modules, native TSL `wgslFn` materials, renderer selection, geometry, scene disposal and WebGL2/static fallbacks. |
+| `frontend/src/hook/` | Shared React hooks for dialog focus, drafts, reduced motion, session, consent, sensory controls and command filtering; public hook exports use two-character aliases. |
+| `frontend/src/lib/` · `types/` | API client, route helpers, formatting, validation and dashboard contracts. |
 | `frontend/tests/` | Component, unit and Playwright browser tests. |
-| `backend/src/` | Axum routes, API handlers, auth/session lifecycle, security, shared store and static UI serving. |
+| `backend/src/` | Actix routes, API handlers, auth/session lifecycle, security, shared store and static UI serving. |
 
 Bot-side dashboard services remain under `helpers/dashboard/`; the private bridge is started by `bot.ts`. It is not a separate command runtime.
 

@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isIP } from "node:net";
 import { isPublicUnicastAddress } from "../security/public-address.js";
+import { context, propagation } from "@opentelemetry/api";
+import { withTelemetrySpan } from "../runtime/telemetry.js";
 
 export interface BotasaurusBridgeOptions {
   timeoutMs?: number;
@@ -227,12 +229,17 @@ async function workerFetch(
   try {
     return await connection.fetchImpl(connection.baseUrl + path, {
       ...init,
-      headers: {
-        Accept: "application/json",
-        Authorization: "Bearer " + connection.token,
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...init.headers,
-      },
+      headers: (() => {
+        const traceHeaders: Record<string, string> = {};
+        propagation.inject(context.active(), traceHeaders);
+        return {
+          Accept: "application/json",
+          Authorization: "Bearer " + connection.token,
+          ...(init.body ? { "Content-Type": "application/json" } : {}),
+          ...init.headers,
+          ...traceHeaders,
+        };
+      })(),
       signal: requestSignal(timeoutMs),
     });
   } catch (error) {
@@ -473,19 +480,24 @@ export async function scrapeWithBotasaurus(
   url: string,
   options: BotasaurusBridgeOptions = {},
 ): Promise<BotasaurusPageResult> {
-  const connection = await resolveWorker();
-  const scope = encodeScope(options);
-  const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 20000, 60000));
-  const submit = await workerFetch(connection, "/v1/jobs", {
-    method: "POST",
-    body: JSON.stringify({ url, options: encodeOptions(options), scope }),
-  }, 5000);
-  const submitted = await readJson(submit);
-  if (submit.status === 429) throw new BotasaurusWorkerError("The Botasaurus browser queue is full.");
-  if (!submit.ok || typeof submitted.jobId !== "string") {
-    throw workerError(submitted, "The Botasaurus worker rejected the scrape job.");
-  }
-  return waitForBotasaurusJob(connection, submitted.jobId, url, scope, timeoutMs);
+  return withTelemetrySpan("worker.botasaurus.scrape", {
+    "worker.name": "botasaurus",
+    "worker.operation": "scrape",
+  }, async () => {
+    const connection = await resolveWorker();
+    const scope = encodeScope(options);
+    const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 20000, 60000));
+    const submit = await workerFetch(connection, "/v1/jobs", {
+      method: "POST",
+      body: JSON.stringify({ url, options: encodeOptions(options), scope }),
+    }, 5000);
+    const submitted = await readJson(submit);
+    if (submit.status === 429) throw new BotasaurusWorkerError("The Botasaurus browser queue is full.");
+    if (!submit.ok || typeof submitted.jobId !== "string") {
+      throw workerError(submitted, "The Botasaurus worker rejected the scrape job.");
+    }
+    return waitForBotasaurusJob(connection, submitted.jobId, url, scope, timeoutMs);
+  });
 }
 
 export async function scrapeManyWithBotasaurus(

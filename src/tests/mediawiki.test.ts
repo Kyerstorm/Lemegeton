@@ -4,7 +4,7 @@ import {
   getMediaWikiEndpoint,
   MediaWikiClient,
   parseMediaWikiPages,
-} from "../../helpers/integration/mediawiki.js";
+} from "../../helpers/integration/metadata/mediawiki.js";
 
 test("MediaWiki pages accept only source-host HTTPS canonical URLs", () => {
   const pages = parseMediaWikiPages({ query: { pages: [

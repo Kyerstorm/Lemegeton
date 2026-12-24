@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderAtlasGraphSnapshot } from "../../helpers/media/atlas-renderer.js";
-import type { AtlasGraphResult, AtlasGraphPath } from "../../helpers/integration/atlas.js";
+import type { AtlasGraphResult, AtlasGraphPath } from "../../helpers/media/atlas.js";
 
 const graph: AtlasGraphResult = {
   rootId: "root",

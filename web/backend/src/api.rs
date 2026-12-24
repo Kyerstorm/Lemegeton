@@ -1,9 +1,12 @@
-use axum::{extract::{Path, Query, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, response::{IntoResponse, Response}, Json};
+use http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use crate::web_types::{Headers, IntoResponse, Json, Path, Query, Response, State};
+use garde::Validate;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use crate::security::is_discord_snowflake;
 use std::{collections::HashMap, time::Instant};
-use crate::state::{authorized_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
+use crate::state::{authorized_guild, authorize_setup_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
 
 mod atlas;
 mod commands;
@@ -37,7 +40,7 @@ fn cookie_consent_id(headers: &HeaderMap, state: &AppState) -> Option<String> {
     (value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(value)
 }
 
-pub async fn cookie_consent(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+pub async fn cookie_consent(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
     let consent_id = cookie_consent_id(&headers, &state).unwrap_or_default();
     let record = state.store.get_cookie_consent(&consent_id, now_secs()).await
         .map_err(|_| ApiError::unavailable())?;
@@ -53,7 +56,7 @@ pub async fn cookie_consent(State(state): State<AppState>, headers: HeaderMap) -
 
 pub async fn save_cookie_preferences(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Json(body): Json<CookiePreferenceRequest>,
 ) -> ApiResult<Response> {
     let origin = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok()).unwrap_or("");
@@ -72,7 +75,7 @@ pub async fn save_cookie_preferences(
     ).await.map_err(|_| ApiError::unavailable())?;
 
     let cookie = HeaderValue::from_str(&cookie_consent_cookie(&consent_id, &state))
-        .map_err(|_| ApiError::new(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "Could not create a cookie preference record."))?;
+        .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a cookie preference record."))?;
     let mut response = Json(json!({
         "saved": true,
         "remember_server": body.remember_server,
@@ -83,7 +86,7 @@ pub async fn save_cookie_preferences(
     response.headers_mut().insert(header::SET_COOKIE, cookie);
     if state.config.secure_cookie {
         let legacy = HeaderValue::from_str(&expired_legacy_cookie_consent(&state))
-            .map_err(|_| ApiError::new(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "Could not clear the legacy cookie preference."))?;
+            .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not clear the legacy cookie preference."))?;
         response.headers_mut().append(header::SET_COOKIE, legacy);
     }
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -93,7 +96,7 @@ pub async fn save_cookie_preferences(
 #[derive(Deserialize)]
 pub struct ConsentAcceptance { accepted: bool }
 
-pub async fn policy_consent(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+pub async fn policy_consent(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
     let (_, session) = session_from_headers(&state, &headers).await?;
     Ok(Json(bridge_json(
         &state,
@@ -105,7 +108,7 @@ pub async fn policy_consent(State(state): State<AppState>, headers: HeaderMap) -
 
 pub async fn accept_policy_consent(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Json(body): Json<ConsentAcceptance>,
 ) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
@@ -120,7 +123,7 @@ pub async fn accept_policy_consent(
     ).await?))
 }
 
-pub async fn system(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+pub async fn system(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
     let (_, session) = session_from_headers(&state, &headers).await?;
     if !is_bot_moderator(&state, &session.user.id).await? {
         return Err(ApiError::forbidden("Only registered bot moderators can view runtime and storage diagnostics."));
@@ -128,18 +131,18 @@ pub async fn system(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     match bridge_json(&state, Method::GET, "/health", None).await {
         Ok(mut current) => {
             current["observed_at"] = json!(crate::state::now_secs());
-            *state.last_status.lock().await = Some(current.clone());
+            state.last_status.store(Some(std::sync::Arc::new(current.clone())));
             Ok(Json(current))
         }
         Err(_) => {
-            let cached = state.last_status.lock().await.clone();
+            let cached = state.last_status.load_full().map(|value| (*value).clone());
             Ok(Json(json!({"status":"unknown","ready":false,"reason":"The bot status bridge is unreachable.",
                 "observed_at":crate::state::now_secs(),"last_known":cached})))
         }
     }
 }
 
-pub async fn integrations(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+pub async fn integrations(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
     let (_, session) = session_from_headers(&state, &headers).await?;
     if !is_bot_moderator(&state, &session.user.id).await? {
         return Err(ApiError::forbidden("Only registered bot moderators can view bot-wide integration status."));
@@ -147,14 +150,14 @@ pub async fn integrations(State(state): State<AppState>, headers: HeaderMap) -> 
     Ok(Json(bridge_json(&state, Method::GET, "/integrations", None).await?))
 }
 
-pub async fn overview(State(state): State<AppState>, headers: HeaderMap, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
+pub async fn overview(State(state): State<AppState>, headers: Headers, Path(guild_id): Path<String>) -> ApiResult<Json<Value>> {
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
     Ok(Json(bridge_json(&state, Method::GET, &format!("/guilds/{guild_id}/overview"), None).await?))
 }
 
 pub async fn database_search(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Query(parameters): Query<HashMap<String, String>>,
 ) -> ApiResult<Json<Value>> {
@@ -185,27 +188,23 @@ pub async fn database_search(
 
 pub async fn server_settings(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    let (_, session) = session_from_headers(&state, &headers).await?;
-    if !is_discord_snowflake(&guild_id) {
-        return Err(ApiError::bad_request("Invalid guild identifier."));
-    }
+    let (session_id, session) = session_from_headers(&state, &headers).await?;
+    authorize_setup_guild(&state, &session_id, &session, &guild_id).await?;
     let path = format!("/guilds/{guild_id}/settings?actor_id={}", urlencoding::encode(&session.user.id));
     Ok(Json(bridge_json(&state, Method::GET, &path, None).await?))
 }
 
 pub async fn save_server_settings(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Json(mut body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
-    let (_, session) = write_session(&state, &headers).await?;
-    if !is_discord_snowflake(&guild_id) {
-        return Err(ApiError::bad_request("Invalid guild identifier."));
-    }
+    let (session_id, session) = write_session(&state, &headers).await?;
+    authorize_setup_guild(&state, &session_id, &session, &guild_id).await?;
     let object = body.as_object_mut().ok_or_else(|| ApiError::bad_request("Server settings must be a JSON object."))?;
     object.insert("actor_id".to_string(), json!(session.user.id));
     Ok(Json(bridge_json(
@@ -218,7 +217,7 @@ pub async fn save_server_settings(
 
 pub async fn archive_settings(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
 ) -> ApiResult<Json<Value>> {
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
@@ -227,7 +226,7 @@ pub async fn archive_settings(
 
 pub async fn save_archive_settings(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Json(mut body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
@@ -243,34 +242,63 @@ pub async fn save_archive_settings(
     ).await?))
 }
 
-#[derive(Deserialize)]
+fn validate_dashboard_component(value: &str, _: &()) -> garde::Result {
+    if !value.is_empty()
+        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    {
+        Ok(())
+    } else {
+        Err(garde::Error::new("contains invalid component characters"))
+    }
+}
+
+fn validate_dashboard_path(value: &str, _: &()) -> garde::Result {
+    if value.len() <= 512 && value.starts_with('/') && !value.contains('?') && !value.contains('#') {
+        Ok(())
+    } else {
+        Err(garde::Error::new("must be an absolute path without a query or fragment"))
+    }
+}
+
+fn validate_non_blank(value: &str, _: &()) -> garde::Result {
+    if value.len() <= 2_000 && !value.trim().is_empty() {
+        Ok(())
+    } else {
+        Err(garde::Error::new("must not be blank"))
+    }
+}
+
+fn validate_stack(value: &Option<String>, _: &()) -> garde::Result {
+    match value {
+        None => Ok(()),
+        Some(value) if value.len() <= 12_000 => Ok(()),
+        Some(_) => Err(garde::Error::new("must not exceed 12000 bytes")),
+    }
+}
+
+#[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct DashboardIssueRequest {
+    #[garde(length(min = 1, max = 80), custom(validate_dashboard_component))]
     component: String,
+    #[garde(length(min = 1, max = 512), custom(validate_dashboard_path))]
     path: String,
+    #[garde(length(min = 1, max = 2_000), custom(validate_non_blank))]
     message: String,
+    #[garde(custom(validate_stack))]
     stack: Option<String>,
 }
 
 pub async fn report_issue(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Json(body): Json<DashboardIssueRequest>,
 ) -> ApiResult<Json<Value>> {
     let (_, session) = write_session(&state, &headers).await?;
     let _ = authorized_guild(&state, &headers, &guild_id).await?;
 
-    let valid_component = !body.component.is_empty()
-        && body.component.len() <= 80
-        && body.component.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'));
-    let valid_path = body.path.starts_with('/')
-        && body.path.len() <= 512
-        && !body.path.contains('?')
-        && !body.path.contains('#');
-    if !valid_component || !valid_path || body.message.trim().is_empty()
-        || body.message.len() > 2_000
-        || body.stack.as_ref().is_some_and(|stack| stack.len() > 12_000) {
+    if body.validate().is_err() {
         return Err(ApiError::bad_request("The diagnostic report contains invalid fields."));
     }
 
@@ -295,21 +323,48 @@ pub async fn report_issue(
     Ok(Json(json!({ "issue_reference": reference })))
 }
 
-pub async fn logs(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<HashMap<String, String>>) -> ApiResult<Json<Value>> {
+pub async fn logs(State(state): State<AppState>, headers: Headers, Query(query): Query<HashMap<String, String>>) -> ApiResult<Json<Value>> {
     let (_, session) = session_from_headers(&state, &headers).await?;
     if !is_bot_moderator(&state, &session.user.id).await? {
         return Err(ApiError::forbidden("Runtime logs are restricted to registered bot moderators."));
     }
     let filename = query.get("file").map(String::as_str).unwrap_or("bot.log");
     if !matches!(filename, "bot.log" | "dashboard.log") { return Err(ApiError::bad_request("That log file is not available.")); }
-    Ok(Json(bridge_json(&state, Method::GET, &format!("/logs?file={}", urlencoding::encode(filename)), None).await?))
+    Ok(Json(bridge_json(&state, Method::GET, &format!("/logs?file={}", utf8_percent_encode(filename, NON_ALPHANUMERIC)), None).await?))
 }
 
 
+pub async fn audit_integrity(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
+    let (_, session) = session_from_headers(&state, &headers).await?;
+    if !is_bot_moderator(&state, &session.user.id).await? {
+        return Err(ApiError::forbidden("Security audit diagnostics are restricted to registered bot moderators."));
+    }
+    let status = state.store.verify_security_audit_ledger().await.map_err(|_| ApiError::unavailable())?;
+    if !status.valid {
+        tracing::error!("Security audit ledger verification failed: {:?}", status.failure);
+    }
+    Ok(Json(serde_json::to_value(status).map_err(|_| ApiError::unavailable())?))
+}
+
+pub async fn create_audit_checkpoint(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
+    let (_, session) = write_session(&state, &headers).await?;
+    if !is_bot_moderator(&state, &session.user.id).await? {
+        return Err(ApiError::forbidden("Security audit checkpoint creation is restricted to registered bot moderators."));
+    }
+    let verification = state.store.verify_security_audit_ledger().await.map_err(|_| ApiError::unavailable())?;
+    if !verification.valid {
+        tracing::error!("Refused to checkpoint an invalid security audit ledger: {:?}", verification.failure);
+        return Err(ApiError::unavailable());
+    }
+    let checkpoint = state.store.create_security_audit_checkpoint().await.map_err(|_| ApiError::unavailable())?;
+    Ok(Json(serde_json::to_value(checkpoint).map_err(|_| ApiError::unavailable())?))
+}
+
 pub async fn public_status(State(state): State<AppState>) -> Response {
      
-    let mut cache = state.public_status_cache.lock().await;
-    if let Some((updated_at, snapshot)) = cache.as_ref() {
+    let cache = state.public_status_cache.load_full();
+    if let Some(cached) = cache.as_ref() {
+        let (updated_at, snapshot) = cached.as_ref();
         if updated_at.elapsed() < std::time::Duration::from_secs(10) {
             let mut response = Json(snapshot.clone()).into_response();
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -318,7 +373,7 @@ pub async fn public_status(State(state): State<AppState>) -> Response {
     }
 
     if let Some(snapshot) = state.cache.get_json::<Value>("dashboard-status", "public").await {
-        *cache = Some((Instant::now(), snapshot.clone()));
+        state.public_status_cache.store(Some(std::sync::Arc::new((Instant::now(), snapshot.clone()))));
         let mut response = Json(snapshot).into_response();
         response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         return response;

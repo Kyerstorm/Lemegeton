@@ -59,6 +59,7 @@ RAILWAY_DATA_UPLOAD_GUIDE.md
 _temp_upload_*.py
 
 # IDE
+.claude/settings.local.json
 .vscode/settings.json
 .vscode/launch.json
 .vscode/tasks.json

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emoji } from "../../helpers/emoji.js";
-import { withFakeLoading } from "../../helpers/runtime/fake-loading.js";
+import { withFakeLoading } from "../../helpers/commands/fake-loading.js";
 
 function makeMessage() {
   return {

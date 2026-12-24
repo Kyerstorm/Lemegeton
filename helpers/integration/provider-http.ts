@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
+import type { LookupFunction } from "node:net";
+import { isIP } from "node:net";
+import { Agent as UndiciAgent } from "undici";
+import { isPublicUnicastAddress } from "../security/public-address.js";
 import { cacheGet, cacheSet } from "../../src/utility/database/Redis/cache.js";
+import { resolveApiProviderId } from "../api/registry.js";
+import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
+import { withTelemetrySpan } from "../runtime/telemetry.js";
 
 export interface ProviderHttpCacheOptions { namespace: string; key: string; ttlSeconds: number; }
 interface CachedProviderResponse { status: 200; contentType: string | null; body: string; }
@@ -18,6 +26,134 @@ const SECRET_QUERY_PARAMETERS = new Set([
   "client_id", "clientid", "secret", "secret_key", "authorization", "auth",
 ]);
 const MAX_CACHED_PROVIDER_BODY_BYTES = 512 * 1024;
+const MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+function limitProviderResponse(response: Response): Response {
+  if (!response.body) return response;
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
+    void response.body.cancel();
+    throw new Error("Provider response exceeded the 16 MiB response limit.");
+  }
+
+  const reader = response.body.getReader();
+  let totalBytes = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_PROVIDER_RESPONSE_BYTES) {
+          await reader.cancel();
+          controller.error(new Error("Provider response exceeded the 16 MiB response limit."));
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    },
+  });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+interface ProviderAddress { address: string; family: 4 | 6; }
+type ProviderAddressLookup = (hostname: string) => Promise<ProviderAddress[]>;
+
+async function systemProviderAddressLookup(hostname: string): Promise<ProviderAddress[]> {
+  const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
+  return addresses.map(address => ({ address: address.address, family: address.family as 4 | 6 }));
+}
+
+export async function resolveProviderAddresses(
+  hostname: string,
+  lookupAll: ProviderAddressLookup = systemProviderAddressLookup,
+): Promise<ProviderAddress[]> {
+  const normalized = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+  const family = isIP(normalized);
+  if (family) {
+    if (!isPublicUnicastAddress(normalized)) {
+      throw new Error("The provider endpoint resolves to a private or reserved address.");
+    }
+    return [{ address: normalized, family: family as 4 | 6 }];
+  }
+
+  let addresses: ProviderAddress[];
+  try {
+    addresses = await lookupAll(normalized);
+  } catch {
+    throw new Error("The provider endpoint hostname could not be resolved safely.");
+  }
+  if (!addresses.length || addresses.some(address => !isPublicUnicastAddress(address.address))) {
+    throw new Error("The provider endpoint hostname resolves to a private or reserved address.");
+  }
+  return [...new Map(addresses.map(address => [address.address + "/" + address.family, address])).values()];
+}
+
+function createSafeProviderLookup(): LookupFunction {
+  const lookup = (
+    requestedHost: string,
+    options: number | { family?: number; all?: boolean },
+    callback: (...args: unknown[]) => void,
+  ): void => {
+    void resolveProviderAddresses(requestedHost).then(addresses => {
+      const family = typeof options === "number" ? options : options.family;
+      const candidates = addresses.filter(address => !family || family === 0 || address.family === family);
+      if (!candidates.length) {
+        callback(Object.assign(new Error("No validated address is available for this provider hostname."), { code: "ENOTFOUND" }), "", 0);
+        return;
+      }
+      if (typeof options === "object" && options.all) callback(null, candidates);
+      else callback(null, candidates[0]!.address, candidates[0]!.family);
+    }).catch(error => {
+      const message = error instanceof Error ? error.message : "The provider endpoint hostname could not be resolved safely.";
+      callback(Object.assign(new Error(message), { code: "ENOTFOUND" }), "", 0);
+    });
+  };
+  return lookup as unknown as LookupFunction;
+}
+
+const providerDispatcher = new UndiciAgent({
+  connect: { lookup: createSafeProviderLookup() },
+  connections: 16,
+  keepAliveTimeout: 10_000,
+  keepAliveMaxTimeout: 30_000,
+});
+
+function providerRequestUrl(input: RequestInfo | URL): URL {
+  const raw = input instanceof URL ? input.toString() : typeof input === "string" ? input : input.url;
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password
+    || (url.port && url.port !== "443")) {
+    throw new Error("Provider API requests must use HTTPS on the standard port without embedded credentials.");
+  }
+  return url;
+}
+
+async function safeProviderFetch(
+  fetcher: typeof fetch,
+  input: RequestInfo | URL,
+  init: RequestInit,
+): Promise<Response> {
+  providerRequestUrl(input);
+  if (fetcher !== globalThis.fetch) return fetcher(input, init);
+
+  return fetcher(input, {
+    ...init,
+    dispatcher: providerDispatcher,
+  } as RequestInit & { dispatcher: UndiciAgent });
+}
 
 function retryAfterMilliseconds(response: Response): number | null {
   const value = response.headers.get("retry-after");
@@ -126,6 +262,10 @@ export async function fetchProviderResponse(
   options: ProviderHttpRetryOptions = {},
 ): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
+  return withTelemetrySpan("provider.http.request", {
+    "http.request.method": method,
+    "provider.name": resolveApiProviderId(input) ?? "unknown",
+  }, async () => {
   const retryableMethod = method === "GET" || method === "HEAD" || (method === "POST" && options.retryPost === true);
   const requestedAttempts = Number.isFinite(options.maxAttempts) ? Math.floor(options.maxAttempts!) : 3;
   const requestedDelay = Number.isFinite(options.maxRetryDelayMs) ? Math.floor(options.maxRetryDelayMs!) : 5_000;
@@ -133,6 +273,7 @@ export async function fetchProviderResponse(
   const maxRetryDelayMs = Math.max(0, Math.min(10_000, requestedDelay));
   const sleep = options.sleep ?? delay;
   const cache = method === "GET" ? options.cache : undefined;
+  const requestInit: RequestInit = { ...init, redirect: "manual" };
 
   if (cache) {
     const cached = await cacheGet<CachedProviderResponse>(cache.namespace, cache.key);
@@ -147,7 +288,12 @@ export async function fetchProviderResponse(
   }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await fetcher(input, init);
+    const received = await providerHealth.run(
+      resolveApiProviderId(input),
+      () => safeProviderFetch(fetcher, input, requestInit),
+      value => isTransientProviderStatus(value.status),
+    );
+    const response = limitProviderResponse(received);
     if (cache && cacheableResponse(response)) {
       const ttlSeconds = cacheTtlSeconds(response, cache.ttlSeconds);
       const body = ttlSeconds > 0 ? await readBoundedCacheBody(response, MAX_CACHED_PROVIDER_BODY_BYTES) : null;
@@ -169,4 +315,5 @@ export async function fetchProviderResponse(
   }
 
   throw new Error("Provider request exhausted its retry attempts without a response.");
+  });
 }

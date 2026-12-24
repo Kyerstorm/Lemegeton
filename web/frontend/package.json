@@ -18,7 +18,19 @@
     "@react-three/fiber": "9.8.2",
     "three": "0.187.0",
     "thinking-orbs": "0.3.2",
-    "motion": "^12.23.24"
+    "motion": "^12.23.24",
+    "gsap": "^3.15.1",
+    "js-cookie": "^3.0.8",
+    "zod": "4.6.7",
+    "@hookform/resolvers": "7.0.24",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-virtual": "^3.15.4",
+    "nuqs": "2.10.3",
+    "react-hook-form": "7.94.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
@@ -30,7 +42,11 @@
     "@testing-library/react": "16.3.3",
     "jsdom": "26.1.0",
     "vitest": "5.1.2",
-    "bla-agents": "3.10.8"
+    "bla-agents": "3.10.8",
+    "@types/js-cookie": "^3.0.6",
+    "@axe-core/playwright": "4.14.1",
+    "@testing-library/user-event": "14.6.15",
+    "fast-check": "5.0.1"
   },
   "type": "module",
   "engines": {

@@ -1,6 +1,6 @@
 # Lemegeton documentation
 
-Lemegeton v3 is a TypeScript/Node.js Discord bot with shared local libSQL persistence, private RocksDB media storage and an optional Next.js + Rust/Axum dashboard.
+Lemegeton v3 is a TypeScript/Node.js Discord bot with shared local libSQL persistence, private RocksDB media storage and an optional Next.js + Rust/Actix Web dashboard.
 
 Start with the repository [README](../README.md) for the product overview and quick setup. Use the architecture guide when navigating code.
 
@@ -11,10 +11,13 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [Database Guide](DATABASE.md) — libSQL ownership, native storage path, RocksDB object contract, guild isolation, and recovery boundary.
 - [API Guide](API_GUIDE.md) — dashboard routes, OAuth/session boundaries, private bot bridge, and provider API conventions.
 - [Media Discovery](MEDIA_DISCOVERY.md) — providers, browsing, relationships, and source attribution.
-- [Media Sources & Scraping](MEDIA_SOURCES.md) — all 64 source targets, access modes, scraper boundaries, webnovel adapters, Timeline evidence and Industry providers.
+- [Media Sources & Scraping](MEDIA_SOURCES.md) — source targets, access methods, licence/credential conditions and integration status.
+- [Command Expansion Roadmap](COMMAND_EXPANSIONS.md) — concise scope, shipped behavior and known limits for expanded commands.
+- [Custom Roles](CUSTOM_ROLES_SPEC.md) — v3 role eligibility, administration, lifecycle, persistence and browser picker contract.
 - [Botasaurus browser worker](../workers/botasaurus.py) — isolated optional browser worker; see its [container definition](../workers/Dockerfile) and [dependencies](../workers/requirements.txt).
 - [Firecrawl Local integration](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — embedded Rust worker, local v2 endpoints, browser/document support and cloud-off security boundary.
 - [Dashboard](DASHBOARD.md) — Next.js frontend, Rust API, Discord OAuth, private bridge, and deployment.
+- [Dependency integration](DEPENDENCY_INTEGRATION.md) — HTTP transport, cross-language contracts, runtime validation, distributed tracing and test infrastructure.
 - [Cap CAPTCHA](CAP.md) — capd deployment, dashboard at `https://cap.url.com`, widget integration, server verification and operational settings.
 - [Data backups](DATA_BACKUPS.md) — backup verification, PQC wrapping and recovery boundaries.
 - [Design System](DESIGN.md) — normative visual source of truth, design tokens, responsive layouts, accessibility, motion and the complete UI/design-principles catalogue.
@@ -39,7 +42,6 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [DMCA & Copyright Policy](legal/DMCA.md) — permitted community uploads, copyright notices, counter-notifications, and operator requirements.
 - [Copyright complaints](legal/COPYRIGHT_AND_CONTENT_COMPLAINTS.md) — rights-holder reporting process.
 - [Security Policy](legal/SECURITY.md) — private vulnerability reporting.
-- [BLA agent skill](../.agents/skills/blind-llm-agents/SKILL.md) — upstream BLA v3.6.0 workflow and format guidance.
 
 ## Development and operations
 
@@ -50,8 +52,4 @@ Start with the repository [README](../README.md) for the product overview and qu
 - [GitHub Activity Tracker](GITHUB_TRACKER.md) — moderator-only activity command, grouped commit summaries and announcement configuration.
 - [Issue reference format](ISSUE_REFERENCE_FORMAT.md) — SHA-512-derived diagnostic reference contract.
 
-## Historical references
-
-- [Custom Roles specification](CUSTOM_ROLES_SPEC.md) — legacy pre-v3 implementation notes; consult the current source and dashboard guide for v3 behaviour.
-
-The supported runtime entry point for the combined bot and dashboard is `scripts/start.sh`. The bot source is in `bot.ts`, `src/`, and `helpers/`; dashboard sources are in `web/frontend/` and `web/backend/`; tests are in `tests/`.
+The supported runtime entry point for the combined bot and dashboard is `scripts/start.sh`. The bot source is in `bot.ts`, `src/`, and `helpers/`; dashboard sources are in `web/frontend/` and `web/backend/`; bot tests are in `src/tests/` and dashboard tests are in `web/frontend/tests/`.

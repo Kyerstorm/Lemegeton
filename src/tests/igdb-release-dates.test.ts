@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseIgdbUpcomingRelease } from "../../helpers/integration/igdb.js";
+import { parseIgdbUpcomingRelease } from "../../helpers/integration/gaming/igdb.js";
 
 test("IGDB release dates retain source, platform, region and safe artwork", () => {
   const release = parseIgdbUpcomingRelease({

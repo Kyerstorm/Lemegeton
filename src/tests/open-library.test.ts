@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OpenLibraryClient } from "../../helpers/integration/open-library.js";
+import { OpenLibraryClient } from "../../helpers/integration/books/open-library.js";
 
 const isbn = "9780441172719";
 

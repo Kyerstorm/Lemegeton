@@ -1,4 +1,4 @@
-use axum::{extract::{Path, Query, State}, http::HeaderMap, Json};
+use crate::web_types::{Headers, Json, Path, Query, State};
 use serde::Deserialize;
 use serde_json::Value;
 use crate::state::{authorized_guild, atlas_bridge_json, ApiError, ApiResult, AppState};
@@ -46,7 +46,7 @@ fn valid_atlas_provider_id(value: &str) -> bool {
 }
 
 fn validate_atlas_public_url(raw_url: &str) -> ApiResult<()> {
-    let url = reqwest::Url::parse(raw_url)
+    let url = url::Url::parse(raw_url)
         .map_err(|_| ApiError::bad_request("The media source URL is invalid."))?;
     if url.scheme() != "https" || url.host_str().is_none()
         || !url.username().is_empty() || url.password().is_some() {
@@ -114,7 +114,7 @@ fn validate_atlas_query(query: &AtlasQuery) -> ApiResult<()> {
 
 pub async fn atlas(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    headers: Headers,
     Path(guild_id): Path<String>,
     Query(query): Query<AtlasQuery>,
 ) -> ApiResult<Json<Value>> {

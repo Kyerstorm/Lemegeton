@@ -10,6 +10,7 @@ pub struct CookieConsentRecord {
 }
 
 impl DashboardStore {
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "cookie_consent.get"))]
     pub async fn get_cookie_consent(
         &self,
         consent_id: &str,
@@ -37,6 +38,7 @@ impl DashboardStore {
         }))
     }
 
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "cookie_consent.save"))]
     pub async fn save_cookie_consent(
         &self,
         consent_id: &str,

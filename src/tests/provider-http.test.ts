@@ -83,6 +83,82 @@ test("provider HTTP honors HTTP-date Retry-After values within and beyond the re
   }
 });
 
+test("provider DNS policy accepts global unicast answers and deduplicates results", async () => {
+  const { resolveProviderAddresses } = await import("../../helpers/integration/provider-http.js");
+  const addresses = await resolveProviderAddresses("provider.example", async hostname => {
+    assert.equal(hostname, "provider.example");
+    return [
+      { address: "8.8.8.8", family: 4 },
+      { address: "2606:4700:4700::1111", family: 6 },
+      { address: "8.8.8.8", family: 4 },
+    ];
+  });
+  assert.deepEqual(addresses, [
+    { address: "8.8.8.8", family: 4 },
+    { address: "2606:4700:4700::1111", family: 6 },
+  ]);
+  assert.deepEqual(await resolveProviderAddresses("8.8.8.8"), [
+    { address: "8.8.8.8", family: 4 },
+  ]);
+});
+
+test("provider DNS policy rejects mixed public/private and invalid DNS answers", async () => {
+  const { resolveProviderAddresses } = await import("../../helpers/integration/provider-http.js");
+  await assert.rejects(
+    () => resolveProviderAddresses("provider.example", async () => [
+      { address: "8.8.8.8", family: 4 },
+      { address: "127.0.0.1", family: 4 },
+    ]),
+    /private or reserved/,
+  );
+  await assert.rejects(
+    () => resolveProviderAddresses("provider.example", async () => []),
+    /private or reserved/,
+  );
+  await assert.rejects(
+    () => resolveProviderAddresses("127.0.0.1"),
+    /private or reserved/,
+  );
+  await assert.rejects(
+    () => resolveProviderAddresses("provider.example", async () => { throw new Error("DNS unavailable"); }),
+    /could not be resolved safely/,
+  );
+});
+
+test("provider API transport rejects non-HTTPS and non-standard ports", async () => {
+  await assert.rejects(
+    () => fetchProviderResponse(async () => new Response("unexpected"), "http://provider.example/items"),
+    /HTTPS on the standard port/,
+  );
+  await assert.rejects(
+    () => fetchProviderResponse(async () => new Response("unexpected"), "https://provider.example:8443/items"),
+    /HTTPS on the standard port/,
+  );
+});
+
+test("provider API requests never follow redirects automatically", async () => {
+  let redirectMode: RequestRedirect | undefined;
+  const response = await fetchProviderResponse(
+    async (_input, init) => {
+      redirectMode = init?.redirect;
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://redirect-target.example/collect" },
+      });
+    },
+    "https://provider.example/private",
+    {
+      method: "GET",
+      headers: { Authorization: "Bearer provider-secret" },
+      redirect: "follow",
+    },
+    { maxAttempts: 1 },
+  );
+
+  assert.equal(redirectMode, "manual");
+  assert.equal(response.status, 302);
+});
+
 test("provider HTTP does not retry non-idempotent POST requests unless explicitly enabled", async () => {
   let calls = 0;
   const fetcher = async () => { calls += 1; return new Response("unavailable", { status: 503 }); };
@@ -90,6 +166,33 @@ test("provider HTTP does not retry non-idempotent POST requests unless explicitl
   assert.equal(calls, 1);
   await fetchProviderResponse(fetcher, "https://provider.example/query", { method: "POST" }, { retryPost: true, maxAttempts: 2, sleep: async () => undefined });
   assert.equal(calls, 3);
+});
+
+test("provider response size limit rejects oversized declared bodies before parsing", async () => {
+  await assert.rejects(
+    () => fetchProviderResponse(
+      async () => new Response("too-large", {
+        status: 200,
+        headers: { "content-length": String(16 * 1024 * 1024 + 1) },
+      }),
+      "https://provider.example/items",
+      {},
+      { maxAttempts: 1 },
+    ),
+    /16 MiB response limit/,
+  );
+});
+
+test("provider response size limit stops streamed bodies that exceed the cap", async () => {
+  const response = new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16 * 1024 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    },
+  }), { status: 200 });
+  const result = await fetchProviderResponse(async () => response, "https://provider.example/items", {}, { maxAttempts: 1 });
+  await assert.rejects(() => result.arrayBuffer(), /16 MiB response limit/);
 });
 
 test("provider HTTP exposes network and timeout errors without retrying", async () => {

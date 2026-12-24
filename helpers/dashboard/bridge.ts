@@ -16,6 +16,15 @@ import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 
 
 import { logger } from "../runtime/logger.js";
+import { runWithTraceParent, withTelemetrySpan } from "../runtime/telemetry.js";
+import {
+  actorRequestSchema,
+  consentRequestSchema,
+  createSaveCommandSettingsRequestSchema,
+  dashboardIssueRequestSchema,
+  saveCommandAccessRequestSchema,
+  setCommandRequestSchema,
+} from "./request-schemas.js";
 import { createIssueLog } from "../runtime/issue-logs.js";
 import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "../commands/command-access.js";
 import { isBotModerator } from "../commands/moderation.js";
@@ -388,10 +397,12 @@ async function setCommand(
       errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
       return;
     }
-    if (typeof body.enabled !== "boolean" || !isDashboardGuildId(String(body.actor_id ?? ""))) {
+    const parsedBody = setCommandRequestSchema.safeParse(body);
+    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "enabled must be a boolean and actor_id must be a valid Discord ID.");
       return;
     }
+    const { enabled, actor_id: actorId } = parsedBody.data;
     const feature = fullname as FeatureName;
     if (!isFeatureName(fullname) || !commands.some(command => command.data.name === fullname)) {
       errorResponse(response, 404, "Command is not registered for dashboard management.");
@@ -403,21 +414,21 @@ async function setCommand(
     }
     const before = await getFeatureSettings(guild.id);
     const previous = before[feature];
-    if (previous === body.enabled) {
+    if (previous === enabled) {
       jsonResponse(response, 200, { fullname, enabled: previous, synced: true });
       return;
     }
     try {
-      await setFeatureEnabled(guild.id, feature, body.enabled, String(body.actor_id));
+      await setFeatureEnabled(guild.id, feature, enabled, actorId);
       await syncGlobalCommands(client, commands);
       await recordAudit(
         guild.id,
-        String(body.actor_id),
+        actorId,
         "toggle_command",
-        fullname + " -> " + (body.enabled ? "enabled" : "disabled"),
+        fullname + " -> " + (enabled ? "enabled" : "disabled"),
       );
     } catch (error) {
-      await setFeatureEnabled(guild.id, feature, previous, String(body.actor_id)).catch(() => undefined);
+      await setFeatureEnabled(guild.id, feature, previous, actorId).catch(() => undefined);
       logger.error("Dashboard command toggle failed", {
         guildId: guild.id,
         command: fullname,
@@ -426,7 +437,7 @@ async function setCommand(
       errorResponse(response, 503, "The command change failed. The previous configuration was restored where possible.");
       return;
     }
-    jsonResponse(response, 200, { fullname, enabled: body.enabled, synced: true });
+    jsonResponse(response, 200, { fullname, enabled, synced: true });
   });
 }
 
@@ -445,23 +456,15 @@ async function saveCommandSettings(
       errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
       return;
     }
-    const actorId = String(body.actor_id ?? "");
-    const expectedRevision = String(body.expected_revision ?? "");
-    const updates = body.updates;
-    if (!isDashboardGuildId(actorId) || !/^[a-f0-9]{64}$/.test(expectedRevision)
-      || !Array.isArray(updates) || updates.length > FEATURE_NAMES.length) {
+    const parsedBody = createSaveCommandSettingsRequestSchema(FEATURE_NAMES.length).safeParse(body);
+    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "A valid actor, revision, and command update list are required.");
       return;
     }
+    const { actor_id: actorId, expected_revision: expectedRevision, updates } = parsedBody.data;
     const requested = new Map<string, boolean>();
-    for (const item of updates) {
-      if (!item || typeof item !== "object" || typeof (item as Record<string, unknown>).fullname !== "string"
-        || typeof (item as Record<string, unknown>).enabled !== "boolean") {
-        errorResponse(response, 400, "Each command update needs a name and enabled state.");
-        return;
-      }
-      const value = item as Record<string, unknown>;
-      const fullname = String(value.fullname);
+    for (const value of updates) {
+      const fullname = value.fullname;
       if (!isFeatureName(fullname) || !commands.some(command => command.data.name === fullname)) {
         errorResponse(response, 404, "A command is not registered for dashboard management.");
         return;
@@ -474,7 +477,7 @@ async function saveCommandSettings(
         errorResponse(response, 400, "A command may only appear once in a save operation.");
         return;
       }
-      requested.set(fullname, value.enabled as boolean);
+      requested.set(fullname, value.enabled);
     }
     const before = await getFeatureSettings(guild.id);
     const liveRevision = createHash("sha256")
@@ -531,13 +534,14 @@ async function syncGuild(
       errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
       return;
     }
-    if (!isDashboardGuildId(String(body.actor_id ?? ""))) {
+    const parsedBody = actorRequestSchema.safeParse(body);
+    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "Invalid dashboard actor.");
       return;
     }
     try {
       const count = await syncGlobalCommands(client, commands);
-      await recordAudit(guild.id, String(body.actor_id), "sync_commands", "Published the v3 slash command registry.");
+      await recordAudit(guild.id, parsedBody.data.actor_id, "sync_commands", "Published the v3 slash command registry.");
       jsonResponse(response, 200, { synced: count, ok: true });
     } catch (error) {
       logger.error("Dashboard command synchronization failed", {
@@ -564,11 +568,12 @@ async function resetGuild(
       errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
       return;
     }
-    if (!isDashboardGuildId(String(body.actor_id ?? ""))) {
+    const parsedBody = actorRequestSchema.safeParse(body);
+    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "Invalid dashboard actor.");
       return;
     }
-    const actorId = String(body.actor_id);
+    const actorId = parsedBody.data.actor_id;
     const before = await getFeatureSettings(guild.id);
     try {
       for (const feature of FEATURE_NAMES) await setFeatureEnabled(guild.id, feature, true, actorId);
@@ -623,28 +628,26 @@ async function saveCommandAccess(
     errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
     return;
   }
-  const actorId = String(body.actor_id ?? "");
-  const expectedRevision = Number(body.expected_revision);
-  const roleMode = body.role_mode;
-  const channelMode = body.channel_mode;
-  const roleIds = body.role_ids;
-  const channelIds = body.channel_ids;
-  if (!isDashboardGuildId(actorId) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0
-    || !["everyone", "include", "exclude"].includes(String(roleMode))
-    || !["all", "include", "exclude"].includes(String(channelMode))
-    || !Array.isArray(roleIds) || roleIds.length > 100
-    || !Array.isArray(channelIds) || channelIds.length > 100
-    || [...roleIds, ...channelIds].some(id => typeof id !== "string" || !/^\d{17,20}$/.test(id))) {
+  const parsedBody = saveCommandAccessRequestSchema.safeParse(body);
+  if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
     errorResponse(response, 400, "Choose valid role and channel access rules.");
     return;
   }
+  const {
+    actor_id: actorId,
+    expected_revision: expectedRevision,
+    role_mode: roleMode,
+    channel_mode: channelMode,
+    role_ids: roleIds,
+    channel_ids: channelIds,
+  } = parsedBody.data;
   if (!commands.some(command => command.data.name === fullname) || PROTECTED_COMMANDS.has(fullname)
     || MODERATOR_COMMANDS.has(fullname)) {
     errorResponse(response, 403, "This command's access is managed by the bot and cannot be changed here.");
     return;
   }
-  const uniqueRoles = [...new Set(roleIds as string[])];
-  const uniqueChannels = [...new Set(channelIds as string[])];
+  const uniqueRoles = [...new Set(roleIds)];
+  const uniqueChannels = [...new Set(channelIds)];
   if (uniqueRoles.length !== roleIds.length || uniqueChannels.length !== channelIds.length) {
     errorResponse(response, 400, "A role or channel was selected more than once.");
     return;
@@ -758,21 +761,13 @@ async function handleRequest(
       return;
     }
 
-    const guildId = typeof body.guild_id === "string" ? body.guild_id : "";
-    const userId = typeof body.user_id === "string" ? body.user_id : "";
-    const username = typeof body.username === "string" ? body.username.slice(0, 120) : "Dashboard user";
-    const component = typeof body.component === "string" ? body.component : "";
-    const path = typeof body.path === "string" ? body.path : "";
-    const message = typeof body.message === "string" ? body.message : "";
-    const stack = typeof body.stack === "string" ? body.stack : "";
-
-    if (!isDashboardGuildId(guildId) || !isDashboardActorId(userId)
-      || !/^[a-z0-9._-]{1,80}$/i.test(component)
-      || !path.startsWith("/") || path.length > 512 || /[?#]/.test(path)
-      || !message.trim() || message.length > 2_000 || stack.length > 12_000) {
+    const parsedBody = dashboardIssueRequestSchema.safeParse(body);
+    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.guild_id)
+      || !isDashboardActorId(parsedBody.data.user_id)) {
       errorResponse(response, 400, "The diagnostic report contains invalid fields.");
       return;
     }
+    const { guild_id: guildId, user_id: userId, username, component, path, message, stack } = parsedBody.data;
 
     const diagnostic = new Error(message);
     diagnostic.name = "DashboardError";
@@ -812,7 +807,7 @@ async function handleRequest(
       errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
       return;
     }
-    if (body.accepted !== true) {
+    if (!consentRequestSchema.safeParse(body).success) {
       errorResponse(response, 400, "Explicit acceptance of the current policies is required.");
       return;
     }
@@ -1177,7 +1172,12 @@ export async function startDashboardBridge(
   startedAt = Date.now();
   hasBeenReady = client.isReady();
   const next = createServer((request, response) => {
-    void handleRequest(request, response, client, commands, config, secret).catch(error => {
+    const traceparent = typeof request.headers.traceparent === "string" ? request.headers.traceparent : undefined;
+    void runWithTraceParent(traceparent, () => withTelemetrySpan(
+      "dashboard.bridge.request",
+      { "http.request.method": request.method ?? "UNKNOWN" },
+      () => handleRequest(request, response, client, commands, config, secret),
+    )).catch(error => {
       logger.error("Dashboard bridge request failed", {
         path: request.url?.split("?")[0] ?? "/",
         reason: error instanceof Error ? error.message : "Unknown error",

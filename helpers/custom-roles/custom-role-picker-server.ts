@@ -504,10 +504,10 @@ async function handleRequest(
       imageInFlight += 1;
       try {
         const fetched = await fetchExternalImage(body.url, config.customRoleIconSourceMaxBytes);
-        await processCustomRoleIconImage(fetched.bytes);
+        const processed = await processCustomRoleIconImage(fetched.bytes);
         touchPickerLink(link);
         response.writeHead(200, {
-          "Content-Type": fetched.contentType,
+          "Content-Type": processed.sourceType === "png" ? "image/png" : "image/jpeg",
           "Content-Length": String(fetched.bytes.length),
           "Content-Disposition": "attachment",
           ...expiryHeaders(link),

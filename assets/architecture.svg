@@ -154,7 +154,7 @@
   <path class="line" d="M598 1085H688"/>
   <rect class="inner" x="688" y="1010" width="490" height="150" rx="8"/>
   <text x="716" y="1048" class="sub">RUST API / CONTROL BOUNDARY</text>
-  <text x="716" y="1083" class="mono">Axum · OAuth · sessions · CSRF</text>
+  <text x="716" y="1083" class="mono">Actix · Hyper/Rustls · OAuth</text>
   <text x="716" y="1118" class="body">Guild permission checks · API · rate limits</text>
   <text x="716" y="1145" class="small">Authorizes each protected request.</text>
   <path class="line" d="M1178 1085H1268"/>

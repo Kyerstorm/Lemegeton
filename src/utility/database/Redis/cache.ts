@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { withTelemetrySpan } from "../../../../helpers/runtime/telemetry.js";
 
 interface NativeCache {
   openCache(configJson: string): Promise<void>;
@@ -65,8 +66,10 @@ export async function openCache(options: CacheOpenOptions = {}): Promise<void> {
 export async function cacheGet<T>(namespace: string, key: string): Promise<T | null> {
   if (!opened) return null;
   try {
-    const value = await native.cacheGet(namespace, key);
-    return value === null ? null : JSON.parse(value) as T;
+    return await withTelemetrySpan("napi.cache.get", { "cache.system": "moka-redis-redb" }, async () => {
+      const value = await native.cacheGet(namespace, key);
+      return value === null ? null : JSON.parse(value) as T;
+    });
   } catch {
     return null;
   }
@@ -77,7 +80,11 @@ export async function cacheSet<T>(namespace: string, key: string, value: T, ttlS
   if (!opened) return;
   try {
     const encoded = JSON.stringify(value);
-    if (encoded !== undefined) await native.cacheSet(namespace, key, encoded, ttlSeconds);
+    if (encoded !== undefined) {
+      await withTelemetrySpan("napi.cache.set", { "cache.system": "moka-redis-redb" }, () =>
+        native.cacheSet(namespace, key, encoded, ttlSeconds),
+      );
+    }
   } catch {
     // Cache failures must not replace the authoritative operation.
   }
@@ -85,7 +92,7 @@ export async function cacheSet<T>(namespace: string, key: string, value: T, ttlS
 
 export async function cacheDelete(namespace: string, key: string): Promise<void> {
   if (!opened) return;
-  try { await native.cacheDelete(namespace, key); } catch { /* A TTL bounds stale derived data. */ }
+  try { await withTelemetrySpan("napi.cache.delete", { "cache.system": "moka-redis-redb" }, () => native.cacheDelete(namespace, key)); } catch { /* A TTL bounds stale derived data. */ }
 }
 
 export async function cacheInvalidateNamespace(namespace: string): Promise<void> {

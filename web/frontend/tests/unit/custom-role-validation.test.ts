@@ -10,12 +10,12 @@ import {
   normalizeHex,
   rgbToHex,
   rgbToHsv,
-} from "../../src/Components/Features/CustomRoles/picker-utils";
+} from "../../src/components/features/customroles/picker-utils";
 import {
   isValidRoleIconCrop,
   roleIconDimensionError,
   validateRoleIconImageHeader,
-} from "../../src/Components/Features/CustomRoles/UploadValidation";
+} from "../../src/components/features/customroles/UploadValidation";
 
 function pngHeader(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(24);
@@ -107,7 +107,7 @@ describe("Custom Roles image upload validation", () => {
     expect(roleIconDimensionError(4000, 4000)).toBeNull();
     expect(roleIconDimensionError(4096, 4096)).toContain("limit is 16 million pixels");
     expect(roleIconDimensionError(8193, 1)).toContain("8193 px wide");
-    expect(roleIconDimensionError(1, 0)).toContain("damaged");
+    expect(roleIconDimensionError(1, 0)).toBe("I couldn't read that image. It may be damaged.");
     expect(() => validateRoleIconImageHeader(pngHeader(4096, 4096), 24, 1024))
       .toThrow(/limit is 16 million pixels/);
   });

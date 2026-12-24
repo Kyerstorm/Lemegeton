@@ -6,11 +6,11 @@ import {
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
-import { linkAniListAccount } from "../../helpers/runtime/profile.js";
+import { linkAniListAccount } from "../../helpers/profiles/profile.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import { safeInteractionErrorMessage } from "../../helpers/commands/command-errors.js";
 import { queryOne } from "../utility/database/libsql/database.js";
-import { AniListClient } from "../../helpers/integration/anilist.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_-]{1,30}$/;
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { query, transaction } from "../../src/utility/database/libsql/database.js";
 import { logger } from "../runtime/logger.js";
+import { recordSecurityEvent } from "../runtime/security-audit.js";
 
 export interface DashboardOutboxEvent {
   id: string;
@@ -27,6 +28,8 @@ const MAX_ATTEMPTS = 12;
 const CLAIM_SECONDS = 60;
 const MAX_BACKOFF_SECONDS = 60 * 60;
 const BATCH_SIZE = 25;
+const MAX_CONCURRENT_GUILDS = 4;
+type ClaimedOutboxEvent = DashboardOutboxEvent & { claim_token: string };
 
 export async function databaseOutboxStats(): Promise<DashboardOutboxStats> {
   const rows = await query<{ status: string; count: number; failed_last_hour: number }>(
@@ -44,7 +47,7 @@ export async function databaseOutboxStats(): Promise<DashboardOutboxStats> {
   return stats;
 }
 
-async function claimOutboxBatch(): Promise<Array<DashboardOutboxEvent & { claim_token: string }>> {
+async function claimOutboxBatch(): Promise<ClaimedOutboxEvent[]> {
   const now = Math.floor(Date.now() / 1000);
   return transaction(async client => {
     const due = await client.query<{
@@ -56,7 +59,7 @@ async function claimOutboxBatch(): Promise<Array<DashboardOutboxEvent & { claim_
       " ORDER BY next_attempt_at,created_at LIMIT $2",
       [now, BATCH_SIZE],
     );
-    const claimed: Array<DashboardOutboxEvent & { claim_token: string }> = [];
+    const claimed: ClaimedOutboxEvent[] = [];
     for (const row of due.rows) {
       const claimToken = randomUUID();
       const updated = await client.query(
@@ -124,6 +127,61 @@ async function retryOutboxEvent(
   );
 }
 
+async function processOutboxEvent(
+  event: ClaimedOutboxEvent,
+  handle: (event: DashboardOutboxEvent) => Promise<void>,
+): Promise<void> {
+  try {
+    await handle(event);
+    await completeOutboxEvent(event.id, event.claim_token);
+  } catch (error) {
+    await retryOutboxEvent(event, event.claim_token, error).catch(retryError => {
+      logger.error("Could not reschedule a failed dashboard outbox event", {
+        eventId: event.id,
+        guildId: event.guild_id,
+        reason: retryError instanceof Error ? retryError.message : "Unknown error",
+      });
+    });
+    logger.error("Dashboard outbox event failed", {
+      eventId: event.id,
+      guildId: event.guild_id,
+      eventType: event.event_type,
+      attempts: event.attempts,
+      terminal: event.attempts >= MAX_ATTEMPTS,
+      reason: error instanceof Error ? error.message : "Unknown error",
+    });
+    void recordSecurityEvent({
+      event_type: "worker.job.failed", severity: "error", actor_id: null,
+      guild_id: event.guild_id, resource_type: "dashboard-outbox-event",
+      resource_id: event.id, outcome: "failure", correlation_id: event.id, attributes: {},
+    }).catch(auditError => logger.error("Could not persist a worker failure security event", {
+      eventId: event.id, reason: auditError instanceof Error ? auditError.message : "Unknown error",
+    }));
+  }
+}
+
+async function processOutboxBatch(
+  events: ClaimedOutboxEvent[],
+  handle: (event: DashboardOutboxEvent) => Promise<void>,
+): Promise<void> {
+  const guildGroups = new Map<string, ClaimedOutboxEvent[]>();
+  for (const event of events) {
+    const group = guildGroups.get(event.guild_id);
+    if (group) group.push(event);
+    else guildGroups.set(event.guild_id, [event]);
+  }
+
+  const groups = [...guildGroups.values()];
+  let nextGroup = 0;
+  await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_GUILDS, groups.length) }, async () => {
+    while (nextGroup < groups.length) {
+      const group = groups[nextGroup++];
+      if (!group) return;
+      for (const event of group) await processOutboxEvent(event, handle);
+    }
+  }));
+}
+
 export function startDatabaseOutboxWorker(
   handle: (event: DashboardOutboxEvent) => Promise<void>,
   intervalMs = 2_000,
@@ -136,22 +194,7 @@ export function startDatabaseOutboxWorker(
     running = true;
     try {
       const events = await claimOutboxBatch();
-      for (const event of events) {
-        try {
-          await handle(event);
-          await completeOutboxEvent(event.id, event.claim_token);
-        } catch (error) {
-          await retryOutboxEvent(event, event.claim_token, error);
-          logger.error("Dashboard outbox event failed", {
-            eventId: event.id,
-            guildId: event.guild_id,
-            eventType: event.event_type,
-            attempts: event.attempts,
-            terminal: event.attempts >= MAX_ATTEMPTS,
-            reason: error instanceof Error ? error.message : "Unknown error",
-          });
-        }
-      }
+      await processOutboxBatch(events, handle);
     } catch (error) {
       logger.error("Dashboard outbox poll failed", {
         reason: error instanceof Error ? error.message : "Unknown error",

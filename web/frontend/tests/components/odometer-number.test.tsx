@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AnimatedNumber } from "../../src/Components/UI/AnimatedNumber";
-import { OdometerNumber, SlidingNumber } from "../../src/Components/UI/SlidingNumber";
+import { AnimatedNumber } from "../../src/components/ui/AnimatedNumber";
+import { OdometerNumber, SlidingNumber } from "../../src/components/ui/SlidingNumber";
 
 describe("OdometerNumber", () => {
   it("renders an accessible value using one rolling wheel per digit", () => {

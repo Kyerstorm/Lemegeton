@@ -97,6 +97,30 @@ use super::*;
     }
 
     #[tokio::test]
+    async fn an_oauth_state_can_only_be_consumed_once_across_dashboard_instances() {
+        let (path, directory) = temporary_database();
+        let first = DashboardStore::open(&path, None).unwrap();
+        let second = DashboardStore::open(&path, None).unwrap();
+        let state = OAuthState {
+            expires_at: 600,
+            browser_nonce: "browser-bound-nonce".to_string(),
+            code_verifier: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
+        };
+        assert!(first.insert_oauth_state("single-use-state", &state, 1, 5).await.unwrap());
+
+        let (left, right) = tokio::join!(
+            first.take_oauth_state("single-use-state", 2),
+            second.take_oauth_state("single-use-state", 2),
+        );
+        let consumed = usize::from(left.unwrap().is_some()) + usize::from(right.unwrap().is_some());
+        assert_eq!(consumed, 1);
+
+        drop(first);
+        drop(second);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
     async fn existing_oauth_state_tables_receive_the_pkce_verifier_column() {
         let (path, directory) = temporary_database();
         let legacy = lemegeton_storage::LibSqlStore::open(&path).await.unwrap();
@@ -135,15 +159,146 @@ use super::*;
         let first_claim = first.claim_session_refresh("session-two", 20, 30).await.unwrap();
         assert!(first_claim.is_some());
         assert!(second.claim_session_refresh("session-two", 21, 30).await.unwrap().is_none());
-        let (snapshot, lease) = first_claim.unwrap();
+        let (snapshot, lease, lease_token, generation) = first_claim.unwrap();
         assert_eq!(snapshot.access_token, "access-token");
-        assert!(first.save_refreshed_tokens("session-two", lease, "new-access".to_string(), Some("new-refresh".to_string()), 900, 21).await.unwrap());
+        assert!(first.save_refreshed_tokens("session-two", lease, &lease_token, generation, "new-access".to_string(), "new-refresh".to_string(), 900, 21).await.unwrap());
         let updated = second.get_session("session-two", 22, 300).await.unwrap().unwrap();
         assert_eq!(updated.access_token, "new-access");
         assert_eq!(updated.refresh_token.as_deref(), Some("new-refresh"));
         assert!(second.claim_session_refresh("session-two", 23, 30).await.unwrap().is_none());
         drop(first);
         drop(second);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn refresh_lease_tokens_prevent_same_second_aba_and_stale_commits() {
+        let (path, directory) = temporary_database();
+        let first = DashboardStore::open(&path, None).unwrap();
+        let second = DashboardStore::open(&path, None).unwrap();
+        let mut expired = session();
+        expired.access_expires_at = 10;
+        assert!(first.insert_session("lease-aba", &expired, 1, 5).await.unwrap());
+
+        let (old_snapshot, old_lease, old_token, old_generation) =
+            first.claim_session_refresh("lease-aba", 20, 30).await.unwrap().unwrap();
+        assert_eq!(old_snapshot.access_token, "access-token");
+        first.release_session_refresh("lease-aba", old_lease, &old_token, old_generation).await.unwrap();
+
+        let (_, new_lease, new_token, new_generation) =
+            second.claim_session_refresh("lease-aba", 20, 30).await.unwrap().unwrap();
+        assert_eq!(old_lease, new_lease, "the timestamp-only lease would have been reused");
+        assert_ne!(old_token, new_token);
+        assert!(!first.save_refreshed_tokens(
+            "lease-aba", old_lease, &old_token, old_generation,
+            "stale-access".to_string(), "stale-refresh".to_string(), 900, 21,
+        ).await.unwrap());
+        assert!(second.save_refreshed_tokens(
+            "lease-aba", new_lease, &new_token, new_generation,
+            "new-access".to_string(), "new-refresh".to_string(), 900, 21,
+        ).await.unwrap());
+        assert!(!first.save_refreshed_tokens(
+            "lease-aba", old_lease, &old_token, old_generation,
+            "stale-access".to_string(), "stale-refresh".to_string(), 901, 22,
+        ).await.unwrap());
+
+        drop(first);
+        drop(second);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn refresh_results_cannot_commit_after_their_lease_expires() {
+        let (path, directory) = temporary_database();
+        let store = DashboardStore::open(&path, None).unwrap();
+        let mut expired = session();
+        expired.access_expires_at = 10;
+        assert!(store.insert_session("refresh-expired-lease", &expired, 1, 5).await.unwrap());
+        let (_, lease, lease_token, generation) =
+            store.claim_session_refresh("refresh-expired-lease", 20, 30).await.unwrap().unwrap();
+
+        assert!(!store.save_refreshed_tokens(
+            "refresh-expired-lease", lease, &lease_token, generation,
+            "late-access".to_string(), "late-refresh".to_string(), 900, lease + 1,
+        ).await.unwrap());
+        let (_, next_lease, next_token, next_generation) =
+            store.claim_session_refresh("refresh-expired-lease", lease + 1, 30).await.unwrap().unwrap();
+        assert_ne!(lease_token, next_token);
+        assert!(next_lease > lease);
+        assert_eq!(next_generation, generation);
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn invalid_refresh_credentials_revoke_the_session_and_reject_delayed_results() {
+        let (path, directory) = temporary_database();
+        let store = DashboardStore::open(&path, None).unwrap();
+        let mut expired = session();
+        expired.access_expires_at = 10;
+        assert!(store.insert_session("refresh-revocation", &expired, 1, 5).await.unwrap());
+        let (_, lease, lease_token, generation) =
+            store.claim_session_refresh("refresh-revocation", 20, 30).await.unwrap().unwrap();
+
+        store.invalidate_refreshed_tokens("refresh-revocation", lease, &lease_token, generation, 21).await.unwrap();
+        assert!(store.get_session("refresh-revocation", 21, 300).await.unwrap().is_none());
+        assert!(!store.save_refreshed_tokens(
+            "refresh-revocation", lease, &lease_token, generation,
+            "stale-access".to_string(), "stale-refresh".to_string(), 900, 22,
+        ).await.unwrap());
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn session_idle_expiry_never_exceeds_the_absolute_lifetime() {
+        let (path, directory) = temporary_database();
+        let store = DashboardStore::open(&path, None).unwrap();
+        let issued_at = 100_u64;
+        let absolute_expiry = issued_at + 30 * 24 * 60 * 60;
+        assert!(store.insert_session("absolute-session", &session(), issued_at, 5).await.unwrap());
+
+        let first = store.get_session("absolute-session", 200, 60 * 24 * 60 * 60).await.unwrap().unwrap();
+        assert_eq!(first.expires_at, absolute_expiry);
+
+        let renewed = store.get_session("absolute-session", absolute_expiry - 10, 300).await.unwrap().unwrap();
+        assert_eq!(renewed.expires_at, absolute_expiry);
+        assert!(store.get_session("absolute-session", absolute_expiry, 300).await.unwrap().is_none());
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn existing_session_tables_receive_the_absolute_expiry_column() {
+        let (path, directory) = temporary_database();
+        let legacy = lemegeton_storage::LibSqlStore::open(&path).await.unwrap();
+        legacy.execute_batch(
+            "CREATE TABLE dashboard_sessions (
+                session_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                access_expires_at INTEGER NOT NULL,
+                refresh_lease_until INTEGER
+            )"
+        ).await.unwrap();
+        drop(legacy);
+
+        let store = DashboardStore::open(&path, None).unwrap();
+        let columns = store.database.query("PRAGMA table_info(dashboard_sessions)", Vec::new()).await.unwrap();
+        assert!(columns.rows.iter().any(|row| {
+            row.get("name").and_then(JsonValue::as_str) == Some("absolute_expires_at")
+        }));
+        assert!(columns.rows.iter().any(|row| {
+            row.get("name").and_then(JsonValue::as_str) == Some("refresh_lease_token")
+        }));
+        assert!(columns.rows.iter().any(|row| {
+            row.get("name").and_then(JsonValue::as_str) == Some("token_generation")
+        }));
+
+        drop(store);
         let _ = std::fs::remove_dir_all(directory);
     }
 

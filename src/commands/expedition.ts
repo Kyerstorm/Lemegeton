@@ -1,4 +1,5 @@
 import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { z } from "zod";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
   SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
@@ -14,7 +15,7 @@ import {
   editExpeditionStage, getExpedition, joinExpedition, listExpeditionInvitations, listExpeditions, listExpeditionStageRevisions, publishExpedition, updateExpeditionStageContent,
   reorderExpeditionStages, respondExpeditionInvitation, reviewExpeditionDispute,
   setExpeditionAnnouncement, setExpeditionStatus, submitExpeditionAnswer,
-  type ExpeditionDetails, type ExpeditionStageOptionInput, type ExpeditionStageType,
+  type ExpeditionDetails, type ExpeditionStage, type ExpeditionStageOptionInput, type ExpeditionStageType,
 } from "../../helpers/community/expedition.js";
 
 function expeditionModal(
@@ -65,6 +66,33 @@ function splitTeamNames(value: string): string[] {
 }
 function modalAnswer(interaction: ModalSubmitInteraction, id: string): string {
   return interaction.fields.getTextInputValue(id).trim();
+}
+
+const EXPEDITION_PREVIEW_PAGE_SIZE = 1;
+const expeditionRevisionOptionsJsonSchema = z.string().transform((value, context) => {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    context.addIssue({ code: "custom", message: "Invalid stored expedition revision JSON." });
+    return z.NEVER;
+  }
+}).pipe(z.array(z.object({
+  option_key: z.string().min(1).max(24),
+  label: z.string().min(1).max(80),
+  target_stage_id: z.string().nullable(),
+  finish_route: z.union([z.boolean(), z.number().int()]),
+})));
+
+export function getExpeditionPreviewPage(
+  stages: readonly ExpeditionStage[],
+  requestedPage: number,
+): { page: number; pageCount: number; stages: ExpeditionStage[] } {
+  const pageCount = Math.max(1, Math.ceil(stages.length / EXPEDITION_PREVIEW_PAGE_SIZE));
+  const page = Number.isSafeInteger(requestedPage)
+    ? Math.max(0, Math.min(requestedPage, pageCount - 1))
+    : 0;
+  const start = page * EXPEDITION_PREVIEW_PAGE_SIZE;
+  return { page, pageCount, stages: stages.slice(start, start + EXPEDITION_PREVIEW_PAGE_SIZE) };
 }
 
 export class ExpeditionCommand implements FeatureCommand {
@@ -184,6 +212,14 @@ export class ExpeditionCommand implements FeatureCommand {
     }
     if (action === "view") {
       await interaction.update(this.detailPayload(item, interaction.user.id));
+      return true;
+    }
+    if (action === "preview") {
+      if (item.expedition.owner_id !== interaction.user.id || item.expedition.status !== "draft") {
+        await interaction.reply({ content: "Only the owner can preview an unpublished expedition draft.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.update(this.previewPayload(item, Number(parts[3] ?? "0")));
       return true;
     }
     if (action === "join") {
@@ -337,6 +373,14 @@ export class ExpeditionCommand implements FeatureCommand {
       await interaction.reply({ content: "That expedition was not found in this server.", flags: MessageFlags.Ephemeral });
       return true;
     }
+    if (action === "preview-stage") {
+      if (item.expedition.owner_id !== interaction.user.id || item.expedition.status !== "draft") {
+        await interaction.reply({ content: "Only the owner can preview an unpublished expedition draft.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.update(this.previewPayload(item, Number(interaction.values[0] ?? "0")));
+      return true;
+    }
     if (action === "team-join") {
       const teamId = interaction.values[0];
       const joined = teamId ? await joinExpedition(interaction.guildId, expeditionId, interaction.user.id, teamId) : false;
@@ -424,9 +468,11 @@ export class ExpeditionCommand implements FeatureCommand {
       });
       const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary).setTitle("Stage revision history")
         .setDescription(revisions.map(revision => {
-          const options = JSON.parse(revision.options_json) as Array<{
-            option_key: string; label: string; target_stage_id: string | null; finish_route: number;
-          }>;
+          const parsedOptions = expeditionRevisionOptionsJsonSchema.safeParse(revision.options_json);
+          if (!parsedOptions.success) {
+            throw new Error("A saved expedition revision contains invalid choice options.");
+          }
+          const options = parsedOptions.data;
           return [
             "**Revision " + revision.revision_number + " · " + revision.title + "**",
             revision.prompt.slice(0, 420),
@@ -748,6 +794,71 @@ export class ExpeditionCommand implements FeatureCommand {
     ] };
   }
 
+  private previewPayload(item: ExpeditionDetails, requestedPage: number) {
+    const preview = getExpeditionPreviewPage(item.stages, requestedPage);
+    const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary)
+      .setTitle("Draft preview · #" + item.expedition.id + " · " + item.expedition.title)
+      .setDescription("Participant-facing content only. Expected answers remain private. Page " +
+        (preview.page + 1) + " of " + preview.pageCount + ".");
+
+    if (!preview.stages.length) {
+      embed.addFields({ name: "No stages yet", value: "Add the first stage to build this expedition's route." });
+    }
+
+    for (const stage of preview.stages) {
+      embed.addFields(
+        { name: "Stage " + stage.order + " · " + stage.title, value: stage.prompt },
+        {
+          name: "Stage " + stage.order + " · details",
+          value: [
+            "Format: " + (stage.stage_type === "choice" ? "Keyed choice" : "Text answer"),
+            "Opens: " + (stage.opens_at ?? "When the expedition is published"),
+            "Hint: " + (stage.hint ?? "None"),
+          ].join("\n"),
+        },
+      );
+      const routes = stage.options.map(option => {
+        const target = item.stages.find(candidate => candidate.id === option.target_stage_id);
+        const destination = option.finish_route
+          ? "Finish"
+          : target
+            ? "Stage " + target.order
+            : "Next stage";
+        return "`" + option.key + "` — " + option.label + " → " + destination;
+      });
+      for (let offset = 0; offset < routes.length; offset += 5) {
+        embed.addFields({
+          name: "Stage " + stage.order + " · choice routes " + (Math.floor(offset / 5) + 1),
+          value: routes.slice(offset, offset + 5).join("\n"),
+        });
+      }
+    }
+
+    embed.setFooter({
+      text: "Page " + (preview.page + 1) + " of " + preview.pageCount + " · " + item.stageCount + " stages",
+    });
+    const components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [];
+    if (item.stages.length) {
+      components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+        new StringSelectMenuBuilder().setCustomId("expedition:preview-stage:" + item.expedition.id)
+          .setPlaceholder("Jump to a stage")
+          .addOptions(item.stages.map((stage, index) => ({
+            label: (stage.order + ". " + stage.title).slice(0, 100),
+            value: String(index),
+          }))),
+      ));
+    }
+    components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("expedition:preview:" + item.expedition.id + ":" + (preview.page - 1))
+        .setLabel("Previous").setStyle(ButtonStyle.Secondary).setDisabled(preview.page === 0),
+      new ButtonBuilder().setCustomId("expedition:view:" + item.expedition.id)
+        .setLabel("Back to draft").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("expedition:preview:" + item.expedition.id + ":" + (preview.page + 1))
+        .setLabel("Next").setStyle(ButtonStyle.Secondary).setDisabled(preview.page >= preview.pageCount - 1),
+    ));
+    return { embeds: [embed], components };
+  }
+
   private detailPayload(item: ExpeditionDetails, viewerId: string) {
     const expedition = item.expedition;
     const isOwner = expedition.owner_id === viewerId;
@@ -787,9 +898,9 @@ export class ExpeditionCommand implements FeatureCommand {
     if (expedition.status === "draft" && isOwner) {
       buttons.push(
         new ButtonBuilder().setCustomId("expedition:add-stage:" + expedition.id).setLabel("Add stage").setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId("expedition:publish:" + expedition.id).setLabel("Publish").setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId("expedition:cancel:" + expedition.id).setLabel("Cancel").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("expedition:preview:" + expedition.id + ":0").setLabel("Preview").setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId("expedition:reorder:" + expedition.id).setLabel("Reorder").setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("expedition:publish:" + expedition.id).setLabel("Publish").setStyle(ButtonStyle.Success),
       );
       if (item.stages.length) {
         rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(

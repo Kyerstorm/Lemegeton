@@ -1,4 +1,5 @@
 import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder,
@@ -10,7 +11,7 @@ import { canManageGuild, canModerateGuild, memberRoleIds as exchangeRoleIds } fr
 import { buildTextInputModal } from "../../helpers/commands/modal.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/media-source-clients.js";
+import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/metadata/media-source-clients.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
   deleteExchangeRequest, EXCHANGE_MEDIA_CATEGORIES, findSimilarExchangeRequests,
@@ -34,6 +35,13 @@ interface ExchangeSearchSession {
 }
 
 const EXCHANGE_SESSION_TTL_MS = 15 * 60_000;
+const exchangePageInputSchema = z.object({
+  mode: z.enum(["all", "needs-help"]),
+  category: z.string().refine(value =>
+    value === "all" || (EXCHANGE_MEDIA_CATEGORIES as readonly string[]).includes(value),
+  ),
+  page: z.coerce.number().int().min(0).max(1_000),
+});
 
 function parseExchangeRequestDetails(value: string): {
   lengthConstraints?: string; complexityConstraints?: string; examplesLiked?: string; examplesAvoided?: string;
@@ -94,7 +102,6 @@ export class ExchangeCommand implements FeatureCommand {
 
     if (action === "page") {
       const [, , mode, encodedCategory, pageText] = interaction.customId.split(":");
-      const page = Number(pageText);
       let category: string;
       try {
         category = decodeURIComponent(encodedCategory ?? "");
@@ -102,13 +109,14 @@ export class ExchangeCommand implements FeatureCommand {
         await interaction.reply({ content: "That request page is invalid.", flags: MessageFlags.Ephemeral });
         return true;
       }
-      if ((mode !== "all" && mode !== "needs-help") || !Number.isSafeInteger(page) || page < 0 || page > 1_000
-        || (category !== "all" && !(EXCHANGE_MEDIA_CATEGORIES as readonly string[]).includes(category))) {
+      const parsedPage = exchangePageInputSchema.safeParse({ mode, category, page: pageText });
+      if (!parsedPage.success) {
         await interaction.reply({ content: "That request page is invalid.", flags: MessageFlags.Ephemeral });
         return true;
       }
+      const { mode: pageMode, category: pageCategory, page } = parsedPage.data;
       await interaction.update(await this.browsePayload(
-        interaction.guildId, interaction.user.id, category, exchangeRoleIds(interaction), mode === "needs-help", page,
+        interaction.guildId, interaction.user.id, pageCategory, exchangeRoleIds(interaction), pageMode === "needs-help", page,
       ));
       return true;
     }

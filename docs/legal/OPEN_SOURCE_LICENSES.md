@@ -15,8 +15,8 @@ The following names are direct dependencies declared in the current v3 manifests
 | Area | Direct dependencies declared |
 |---|---|
 | Bot runtime | discord.js, sharp, @extractus/article-extractor, cheerio, fast-xml-parser, robots-parser, axios, jsdom, node-html-parser, p-limit, p-retry, playwright, tough-cookie, undici, node-addon-api |
-| Dashboard frontend | react, react-dom, next, @react-three/fiber, three, thinking-orbs (MIT; version 0.3.2) |
-| Dashboard backend | axum, dotenvy, reqwest, libsql, serde, serde_json, subtle, tokio, tracing, tracing-subscriber, urlencoding, uuid |
+| Dashboard frontend | react, react-dom, next, @react-three/fiber, three, thinking-orbs, motion, js-cookie, @types/js-cookie |
+| Dashboard backend | axum, base64, cookie, dotenvy, reqwest, libsql, serde, serde_json, sha2, subtle, tokio, tracing, tracing-subscriber, urlencoding, zeroize, uuid |
 | Local storage crate | lemegeton-storage (project-maintained local crate; review its bundled Rust/C++ dependencies separately) |
 
 Source manifests:

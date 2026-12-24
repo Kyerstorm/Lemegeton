@@ -1,4 +1,4 @@
-import NotFoundPage from "../src/Components/Feedback/NotFoundPage";
+import NotFoundPage from "../src/components/feedback/NotFoundPage";
 
 export default function NotFoundRoute() {
   return <NotFoundPage />;

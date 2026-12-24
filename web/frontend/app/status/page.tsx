@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { StatusPage } from "../../src/Components/Features/Status/StatusPage";
-import { StatusStyles } from "../../src/Components/Features/Status/status";
+import { StatusPage } from "../../src/components/features/status/StatusPage";
+import { StatusStyles } from "../../src/components/features/status/status";
 
 export const metadata: Metadata = {
   title: "System status | Lemegeton",

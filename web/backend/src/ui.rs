@@ -1,17 +1,33 @@
-use axum::{body::Body,http::{header,StatusCode},response::{IntoResponse,Response}};
-use axum::extract::{Path, State};
-use crate::state::AppState;
+use actix_web::{http::{header, StatusCode}, HttpMessage, HttpRequest, HttpResponse};
+use crate::{
+    security::CspNonce,
+    state::AppState,
+    web_types::{Path, State},
+};
 use std::path::Path as FsPath;
 
-async fn export_page(path: &str) -> Response {
+fn page_nonce(request: &HttpRequest) -> Option<&str> {
+    request.extensions().get::<CspNonce>().map(|value| value.0.as_str())
+}
+
+async fn export_page(path: &str, nonce: Option<&str>) -> HttpResponse {
     match tokio::fs::read(path).await {
-        Ok(contents) => Response::builder()
-            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-            .header(header::CACHE_CONTROL, "no-store")
-            .body(Body::from(contents))
-            .unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Could not serve the dashboard page").into_response()),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE,
-            "The Next.js dashboard has not been exported. Run npm install --prefix web/frontend && npm run build --prefix web/frontend.").into_response(),
+        Ok(contents) => {
+            let html = match String::from_utf8(contents) {
+                Ok(html) => html,
+                Err(_) => return HttpResponse::InternalServerError().body("Could not secure the dashboard document."),
+            };
+            let html = match nonce {
+                Some(nonce) => crate::security::add_nonce_to_elements(&html, nonce),
+                None => html,
+            };
+            HttpResponse::Ok()
+                .insert_header((header::CONTENT_TYPE, "text/html; charset=utf-8"))
+                .insert_header((header::CACHE_CONTROL, "no-store"))
+                .body(html)
+        }
+        Err(_) => HttpResponse::ServiceUnavailable()
+            .body("The Next.js dashboard has not been exported. Run npm install --prefix web/frontend && npm run build --prefix web/frontend."),
     }
 }
 
@@ -19,74 +35,73 @@ fn replace_public_origin(content: &str, origin: &str) -> String {
     content.replace("https://example.invalid", origin)
 }
 
-async fn export_public_text(path: &str, content_type: &str, origin: &str) -> Response {
+async fn export_public_text(path: &str, content_type: &str, origin: &str) -> HttpResponse {
     match tokio::fs::read_to_string(path).await {
-        Ok(contents) => Response::builder()
-            .header(header::CONTENT_TYPE, content_type)
-            .header(header::CACHE_CONTROL, "public, max-age=3600")
-            .body(Body::from(replace_public_origin(&contents, origin)))
-            .unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Could not serve public crawler metadata").into_response()),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE,
-            "The Next.js dashboard has not been exported. Run npm install --prefix web/frontend && npm run build --prefix web/frontend.").into_response(),
+        Ok(contents) => HttpResponse::Ok()
+            .insert_header((header::CONTENT_TYPE, content_type))
+            .insert_header((header::CACHE_CONTROL, "public, max-age=3600"))
+            .body(replace_public_origin(&contents, origin)),
+        Err(_) => HttpResponse::ServiceUnavailable()
+            .body("The Next.js dashboard has not been exported. Run npm install --prefix web/frontend && npm run build --prefix web/frontend."),
     }
 }
 
-pub async fn robots_txt(State(state): State<AppState>) -> Response {
+pub async fn robots_txt(State(state): State<AppState>) -> HttpResponse {
     export_public_text("web/frontend/out/robots.txt", "text/plain; charset=utf-8", &state.config.public_origin).await
 }
 
-pub async fn sitemap_xml(State(state): State<AppState>) -> Response {
+pub async fn sitemap_xml(State(state): State<AppState>) -> HttpResponse {
     export_public_text("web/frontend/out/sitemap.xml", "application/xml; charset=utf-8", &state.config.public_origin).await
 }
 
-pub async fn dashboard_html() -> Response {
-    export_page("web/frontend/out/index.html").await
+pub async fn dashboard_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/index.html", page_nonce(&request)).await
 }
 
-pub async fn login_html() -> Response {
-    export_page("web/frontend/out/login.html").await
+pub async fn login_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/login.html", page_nonce(&request)).await
 }
 
-pub async fn custom_roles_html() -> Response {
-    export_page("web/frontend/out/custom-roles.html").await
+pub async fn custom_roles_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/custom-roles.html", page_nonce(&request)).await
 }
 
-pub async fn terms_of_service_html() -> Response {
-    export_page("web/frontend/out/terms-of-service.html").await
+pub async fn terms_of_service_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/terms-of-service.html", page_nonce(&request)).await
 }
 
-pub async fn privacy_policy_html() -> Response {
-    export_page("web/frontend/out/privacy-policy.html").await
+pub async fn privacy_policy_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/privacy-policy.html", page_nonce(&request)).await
 }
 
-pub async fn community_guidelines_html() -> Response {
-    export_page("web/frontend/out/community-guidelines.html").await
+pub async fn community_guidelines_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/community-guidelines.html", page_nonce(&request)).await
 }
 
-pub async fn copyright_complaints_html() -> Response {
-    export_page("web/frontend/out/copyright-complaints.html").await
+pub async fn copyright_complaints_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/copyright-complaints.html", page_nonce(&request)).await
 }
 
-pub async fn dmca_html() -> Response {
-    export_page("web/frontend/out/dmca.html").await
+pub async fn dmca_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/dmca.html", page_nonce(&request)).await
 }
 
-pub async fn status_html() -> Response {
-    export_page("web/frontend/out/status.html").await
+pub async fn status_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/status.html", page_nonce(&request)).await
 }
 
-pub async fn how_it_works_html() -> Response {
-    export_page("web/frontend/out/how-it-works.html").await
+pub async fn how_it_works_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/how-it-works.html", page_nonce(&request)).await
 }
 
-pub async fn next_asset(Path(path): Path<String>) -> Response {
+pub async fn next_asset(Path(path): Path<String>) -> HttpResponse {
     if path.is_empty() || path.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
-        return (StatusCode::NOT_FOUND, "Asset not found").into_response();
+        return HttpResponse::NotFound().body("Asset not found");
     }
     let root = FsPath::new("web/frontend/out/_next");
     let disk_path = root.join(&path);
     if !disk_path.starts_with(root) {
-        return (StatusCode::NOT_FOUND, "Asset not found").into_response();
+        return HttpResponse::NotFound().body("Asset not found");
     }
     let content_type = match disk_path.extension().and_then(|value| value.to_str()).unwrap_or("") {
         "js" | "mjs" => "application/javascript; charset=utf-8",
@@ -100,31 +115,30 @@ pub async fn next_asset(Path(path): Path<String>) -> Response {
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         "ico" => "image/x-icon",
-        _ => return (StatusCode::NOT_FOUND, "Asset not found").into_response(),
+        _ => return HttpResponse::NotFound().body("Asset not found"),
     };
     let contents = match tokio::fs::read(&disk_path).await {
         Ok(contents) => contents,
-        Err(_) => return (StatusCode::NOT_FOUND, "Asset not found").into_response(),
+        Err(_) => return HttpResponse::NotFound().body("Asset not found"),
     };
-    Response::builder()
-        .header(header::CONTENT_TYPE, content_type)
-        .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
-        .body(Body::from(contents))
-        .unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Could not serve dashboard asset").into_response())
+    HttpResponse::Ok()
+        .insert_header((header::CONTENT_TYPE, content_type))
+        .insert_header((header::CACHE_CONTROL, "public, max-age=31536000, immutable"))
+        .body(contents)
 }
 
-async fn exported_public_asset(root: &str, path: &str) -> Response {
+async fn exported_public_asset(root: &str, path: &str) -> HttpResponse {
     if path.is_empty()
         || path.contains('\\')
         || path.split('/').any(|part| part.is_empty() || part == "." || part == "..")
     {
-        return (StatusCode::NOT_FOUND, "Asset not found").into_response();
+        return HttpResponse::NotFound().body("Asset not found");
     }
 
     let root = FsPath::new(root);
     let disk_path = root.join(path);
     if !disk_path.starts_with(root) {
-        return (StatusCode::NOT_FOUND, "Asset not found").into_response();
+        return HttpResponse::NotFound().body("Asset not found");
     }
 
     let content_type = match disk_path.extension().and_then(|value| value.to_str()).unwrap_or("") {
@@ -137,47 +151,55 @@ async fn exported_public_asset(root: &str, path: &str) -> Response {
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
         "otf" => "font/otf",
-        _ => return (StatusCode::NOT_FOUND, "Asset not found").into_response(),
+        _ => return HttpResponse::NotFound().body("Asset not found"),
     };
 
     let contents = match tokio::fs::read(&disk_path).await {
         Ok(contents) => contents,
-        Err(_) => return (StatusCode::NOT_FOUND, "Asset not found").into_response(),
+        Err(_) => return HttpResponse::NotFound().body("Asset not found"),
     };
 
-    Response::builder()
-        .header(header::CONTENT_TYPE, content_type)
-        .header(header::CACHE_CONTROL, "public, max-age=3600")
-        .header("X-Content-Type-Options", "nosniff")
-        .body(Body::from(contents))
-        .unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Could not serve public asset").into_response())
+    HttpResponse::Ok()
+        .insert_header((header::CONTENT_TYPE, content_type))
+        .insert_header((header::CACHE_CONTROL, "public, max-age=3600"))
+        .insert_header(("X-Content-Type-Options", "nosniff"))
+        .body(contents)
 }
 
-pub async fn brand_asset(Path(path): Path<String>) -> Response {
+pub async fn brand_asset(Path(path): Path<String>) -> HttpResponse {
     exported_public_asset("web/frontend/out/brand", &path).await
 }
 
-pub async fn font_asset(Path(path): Path<String>) -> Response {
+pub async fn font_asset(Path(path): Path<String>) -> HttpResponse {
     exported_public_asset("web/frontend/out/fonts", &path).await
 }
 
-pub async fn app_icon() -> Response {
+pub async fn app_icon() -> HttpResponse {
     exported_public_asset("web/frontend/out", "icon.svg").await
 }
 
-pub async fn apple_touch_icon() -> Response {
+pub async fn apple_touch_icon() -> HttpResponse {
     exported_public_asset("web/frontend/out", "apple-touch-icon.png").await
 }
 
-pub async fn not_found_html() -> Response {
+pub async fn not_found_html(request: HttpRequest) -> HttpResponse {
+    let nonce = page_nonce(&request);
     match tokio::fs::read("web/frontend/out/404.html").await {
-        Ok(contents) => Response::builder()
-            .status(StatusCode::NOT_FOUND)
-            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-            .header(header::CACHE_CONTROL, "no-store")
-            .body(Body::from(contents))
-            .unwrap_or_else(|_| (StatusCode::NOT_FOUND, "Page not found").into_response()),
-        Err(_) => (StatusCode::NOT_FOUND, "Page not found").into_response(),
+        Ok(contents) => {
+            let html = match String::from_utf8(contents) {
+                Ok(html) => html,
+                Err(_) => return HttpResponse::NotFound().body("Page not found"),
+            };
+            let html = match nonce {
+                Some(nonce) => crate::security::add_nonce_to_elements(&html, nonce),
+                None => html,
+            };
+            HttpResponse::NotFound()
+                .insert_header((header::CONTENT_TYPE, "text/html; charset=utf-8"))
+                .insert_header((header::CACHE_CONTROL, "no-store"))
+                .body(html)
+        }
+        Err(_) => HttpResponse::NotFound().body("Page not found"),
     }
 }
 

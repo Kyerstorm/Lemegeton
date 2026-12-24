@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 test("the public status page renders real response fields and can refresh", async ({ page }) => {
   let checks = 0;
@@ -39,4 +40,33 @@ test("legacy status URLs redirect to the clean public route", async ({ request }
     expect(response.status(), path).toBe(308);
     expect(response.headers().location, path).toBe("/status");
   }
+});
+
+
+test("public status page has no critical or serious automated accessibility violations", async ({ page }) => {
+  await page.route("**/api/status", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "operational",
+        observed_at: 1795680000,
+        components: [{
+          id: "dashboard-api",
+          name: "Dashboard API",
+          status: "operational",
+          detail: "The public status API is responding.",
+        }],
+      }),
+    });
+  });
+  await page.goto("/status");
+
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const blocking = results.violations.filter(violation =>
+    violation.impact === "critical" || violation.impact === "serious",
+  );
+  expect(blocking).toEqual([]);
 });

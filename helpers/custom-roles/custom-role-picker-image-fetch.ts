@@ -1,6 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
 import { isPublicUnicastAddress } from "../security/public-address.js";
+import { recordSecurityEvent } from "../runtime/security-audit.js";
+
+function auditBlockedImageDestination(): void {
+  void recordSecurityEvent({
+    event_type: "network.ssrf.blocked", severity: "warning", actor_id: null, guild_id: null,
+    resource_type: "external-image-source", resource_id: null, outcome: "denied",
+    correlation_id: randomUUID(), attributes: { reason_code: "non-public-destination" },
+  }).catch(() => undefined);
+}
 export { isPublicUnicastAddress as isPublicImageAddress } from "../security/public-address.js";
 import https from "node:https";
 
@@ -21,6 +31,7 @@ export async function fetchExternalImage(
   if (url.port && url.port !== "443") throw new Error("Only links on the normal https port (443) work.");
   const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+    auditBlockedImageDestination();
     throw new Error("That link points to a private or local network address, which isn't allowed.");
   }
 
@@ -31,6 +42,7 @@ export async function fetchExternalImage(
     throw new Error("I couldn't find that website. Check the link.");
   }
   if (!addresses.length || addresses.some(item => !isPublicUnicastAddress(item.address))) {
+    auditBlockedImageDestination();
     throw new Error("That link points to a private or local network address, which isn't allowed.");
   }
 

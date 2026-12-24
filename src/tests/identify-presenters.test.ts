@@ -11,11 +11,14 @@ import {
 test("Identify home exposes moderation controls only to moderators", () => {
   const memberHome = identifyHomePayload();
   const moderatorHome = identifyHomePayload(true);
+  const managerHome = identifyHomePayload(true,true,false);
 
   assert.equal(memberHome.embeds.length, 1);
-  assert.equal(memberHome.components.length, 1);
-  assert.equal(moderatorHome.components.length, 2);
-  assert.equal(componentCustomId(moderatorHome.components[1]?.components[0]), "identify:reports");
+  assert.equal(memberHome.components.length, 2);
+  assert.equal(componentCustomId(memberHome.components[1]?.components[0]), "identify:external-search");
+  assert.equal(moderatorHome.components.length, 3);
+  assert.equal(componentCustomId(moderatorHome.components[2]?.components[0]), "identify:reports");
+  assert.equal(componentCustomId(managerHome.components[1]?.components[1]), "identify:external-toggle");
 });
 
 test("Identify browse and report views retain safe empty states and return navigation", () => {
@@ -32,5 +35,6 @@ test("Identify solved search has no selector when there are no matches", () => {
   const payload = identifySolvedSearchPayload([]);
 
   assert.equal(payload.embeds.length, 1);
-  assert.equal(payload.components.length, 0);
+  assert.equal(payload.components.length, 1);
+  assert.equal(componentCustomId(payload.components[0]?.components[0]), "identify:home");
 });

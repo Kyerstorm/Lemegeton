@@ -16,7 +16,7 @@ This guide describes the current `lemegeton-v3` source tree.
 
 The shared Rust storage crate provides ML-KEM-768 value/key wrapping, HKDF-SHA-512 derivation, ChaCha20-Poly1305 payload protection and ML-DSA-65 signatures. The N-API layer exposes the same engine to TypeScript; the Rust dashboard uses the crate directly. See [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md).
 
-The optional dashboard is a separate control plane: the Next.js frontend calls the Rust/Axum service, which handles OAuth, sessions, and server-side authorization before forwarding approved operations through the private bridge in the running bot. It does not create another Discord gateway.
+The optional dashboard is a separate control plane: the Next.js frontend calls the Actix Web service with a shared Hyper/Rustls outbound client, which handles OAuth, sessions, and server-side authorization before forwarding approved operations through the private bridge in the running bot. It does not create another Discord gateway.
 
 ## Module map
 
@@ -35,22 +35,24 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `helpers/archive/` | Collections, access, curation, visibility, and moderation |
 | `helpers/community/` | Daily activities, rankings, sessions, releases, and delivery |
 | `helpers/custom-roles/` | Role lifecycle, validation, icons, picker, and storage |
-| `helpers/integration/` | Provider clients, HTTP policy, and web discovery |
+| `helpers/integration/` | Media-category providers in `anime/`, `manga/`, `books/`, `gaming/`, `metadata/`, `music/`, and `webnovels/`; shared HTTP, scraping, and worker bridges |
 | `helpers/media/` | Media search, relationships, provenance, comparisons, Atlas, industry, and chronology |
 | `helpers/commands/` | Command contracts, access policy, permissions, loading/session helpers, and command metadata |
 | `helpers/embeds/` | Reusable Discord embeds, presenters, modal/button/select payloads, and presentation colours |
-| `helpers/storage/` | Backups, encryption, outbox delivery, persisted search, and cross-feature object storage |
+| `helpers/profiles/` | Linked profile services and AniList leaderboard calculations |
+| `helpers/storage/` | Outbox delivery, persisted search, and cross-feature object storage |
+| `helpers/storage/backup/` | Backup encryption, database backup operations, and scheduling |
 | `helpers/runtime/` | Configuration, lifecycle, guild retention, logging, and diagnostics |
 | `helpers/dashboard/` | Private dashboard bridge, guild permissions, Archive settings and server setup |
 | `helpers/security/` | SHA-512 utilities, PQC TypeScript bridge, consent, and security controls |
-| `web/frontend/` · `web/backend/` | Next.js dashboard and Rust/Axum control plane |
+| `web/frontend/` · `web/backend/` | Next.js dashboard and Actix Web control plane |
 | `src/tests/` · `.github/workflows/` | Bot, provider, storage, dashboard, security, and repository checks |
 
 ## Command and presentation boundaries
 
 Feature command modules in `src/commands/` own Discord registration, interaction routing, interaction-boundary permission checks, and response lifecycle. Reusable presentation modules in `helpers/embeds/` own embeds, buttons, selects, modals, and response payload construction; command handlers compose them with typed domain services rather than implementing provider aggregation or domain rules in Discord handlers.
 
-`helpers/` owns reusable application and domain behavior. `helpers/embeds/` is the Discord presentation boundary; domain services do not import command handlers or embed presenters and do not depend on Discord component builders. Command identifiers and deployment scopes are pure data in `helpers/commands/metadata.ts`. Provider transport stays in `helpers/integration/`; capability logic stays in the corresponding `helpers/media/`, `helpers/community/`, or other domain module.
+`helpers/` owns reusable application and domain behavior. `helpers/embeds/` is the Discord presentation boundary; domain services do not import command handlers or embed presenters and do not depend on Discord component builders. Command identifiers and deployment scopes are pure data in `helpers/commands/metadata.ts`. Provider clients are grouped by media category under `helpers/integration/`; shared transport and scraping bridges remain at its root. Profile and linked-account operations live in `helpers/profiles/`, and backup lifecycle services live in `helpers/storage/backup/`. Capability logic stays in the corresponding `helpers/media/`, `helpers/community/`, or other domain module.
 
 Shared interaction-session ownership, guild scoping, expiry, and bounded cleanup live in `helpers/commands/interaction-sessions.ts`. Feature services retain their own payload types and feature-specific access rules. Community services share the common required-text and guild-permission policies through `helpers/security/security.ts`, while Council's ranked-choice calculation and Expedition's input normalization remain isolated as pure domain helpers.
 

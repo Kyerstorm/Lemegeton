@@ -44,7 +44,7 @@ The result has separate sections for:
 - **Provider-generated recommendations**, where AniList, TMDB or IGDB supplies them.
 - **Local metadata-overlap matches**, ranked using transparent provider-reported genres, tags, subjects or book categories and accompanied by the source-labelled overlaps.
 
-The local ranking is a transparent metadata heuristic, not an AI-generated recommendation score. It uses normalized Dice overlap so providers with larger metadata lists do not win simply by returning more labels. It compares source labels without relabelling tags or subjects as genres. Each match records both sides of the overlap (for example, a candidate subject matched against a seed genre), and the saved Atlas relationship retains that overlap evidence alongside provider provenance. Providers with missing comparable metadata may not yield local matches; generic catalogue labels are ignored.
+The local ranking uses normalized Dice overlap, so a provider does not score higher just because it returns a longer list. Labels stay in their source fields: tags and subjects are not relabelled as genres. Each match records both sides of the overlap (for example, a candidate subject matched against a seed genre), and the saved Atlas relationship keeps that evidence alongside provider provenance. Providers with no comparable metadata may not produce local matches; generic catalogue labels are ignored.
 
 ## TV season and episode guide
 

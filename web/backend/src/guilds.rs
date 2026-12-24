@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use axum::http::{HeaderMap, Method};
+use http::{HeaderMap, Method};
 use serde_json::Value;
 
 use crate::state::{
-    access_token, bridge_json, can_manage_guild, discord_json, session_from_headers,
+    access_token, bridge_json, can_manage_guild, discord_json, security_audit_event, session_from_headers,
     ApiError, ApiResult, AppState, DashboardGuild, Session, ADMINISTRATOR,
 };
 
@@ -23,7 +23,7 @@ pub fn bot_invite_url(client_id: &str, guild_id: &str) -> Option<String> {
         return None;
     }
 
-    let mut url = reqwest::Url::parse("https://discord.com/oauth2/authorize").ok()?;
+    let mut url = url::Url::parse("https://discord.com/oauth2/authorize").ok()?;
     url.query_pairs_mut()
         .append_pair("client_id", client_id)
         .append_pair("scope", "bot applications.commands")
@@ -99,6 +99,27 @@ pub async fn manageable_guilds(
     Ok(result)
 }
 
+pub fn can_access_setup_guild(guilds: &[DashboardGuild], guild_id: &str) -> bool {
+    is_discord_snowflake(guild_id)
+        && guilds.iter().any(|guild| guild.id == guild_id && guild.bot_installed)
+}
+
+pub async fn authorize_setup_guild(
+    state: &AppState,
+    session_id: &str,
+    session: &Session,
+    guild_id: &str,
+) -> ApiResult<()> {
+    if !is_discord_snowflake(guild_id) {
+        return Err(ApiError::bad_request("Invalid guild identifier."));
+    }
+    let guilds = manageable_guilds(state, session_id, session).await?;
+    if can_access_setup_guild(&guilds, guild_id) {
+        return Ok(());
+    }
+    Err(ApiError::forbidden("You must currently manage this server or be its recorded bot inviter, and Lemegeton must be installed."))
+}
+
 pub async fn authorized_guild(
     state: &AppState,
     headers: &HeaderMap,
@@ -109,12 +130,28 @@ pub async fn authorized_guild(
     }
     let (id, session) = session_from_headers(state, headers).await?;
     let guilds = manageable_guilds(state, &id, &session).await?;
-    let guild = guilds.into_iter().find(|guild| guild.id == guild_id)
-        .ok_or_else(|| ApiError::forbidden("You do not have permission to manage this server."))?;
+    let Some(guild) = guilds.into_iter().find(|guild| guild.id == guild_id) else {
+        let event = security_audit_event(headers, "tenant.boundary.denied", "warning", "denied",
+            Some(session.user.id.clone()), Some(guild_id.to_string()), Some("guild".to_string()), Some(guild_id.to_string()));
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a cross-guild access denial: {}", error);
+        }
+        return Err(ApiError::forbidden("You do not have permission to manage this server."));
+    };
     if !guild.can_manage_server {
+        let event = security_audit_event(headers, "authorization.denied", "warning", "denied",
+            None, Some(guild_id.to_string()), Some("guild".to_string()), Some(guild_id.to_string()));
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a guild authorization denial: {}", error);
+        }
         return Err(ApiError::forbidden("Manage Server or Administrator permission is required for this dashboard section."));
     }
     if !guild.bot_installed {
+        let event = security_audit_event(headers, "authorization.denied", "warning", "denied",
+            None, Some(guild_id.to_string()), Some("guild".to_string()), Some(guild_id.to_string()));
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a missing-bot guild authorization denial: {}", error);
+        }
         return Err(ApiError::forbidden("Lemegeton is not installed in this server yet. Invite the bot before opening its configuration."));
     }
     Ok((id, session, guild))
@@ -132,8 +169,50 @@ mod tests {
     }
 
     #[test]
+    fn setup_access_requires_a_current_manageable_or_invited_bot_guild() {
+        let guilds = vec![
+            DashboardGuild {
+                id: "111111111111111111".to_string(),
+                name: "Managed".to_string(),
+                icon: None,
+                administrator: false,
+                can_manage_server: true,
+                member_count: None,
+                bot_installed: true,
+                invite_url: None,
+            },
+            DashboardGuild {
+                id: "222222222222222222".to_string(),
+                name: "Invited".to_string(),
+                icon: None,
+                administrator: false,
+                can_manage_server: false,
+                member_count: None,
+                bot_installed: true,
+                invite_url: None,
+            },
+            DashboardGuild {
+                id: "333333333333333333".to_string(),
+                name: "Not installed".to_string(),
+                icon: None,
+                administrator: false,
+                can_manage_server: true,
+                member_count: None,
+                bot_installed: false,
+                invite_url: Some("https://discord.com/oauth2/authorize".to_string()),
+            },
+        ];
+
+        assert!(can_access_setup_guild(&guilds, "111111111111111111"));
+        assert!(can_access_setup_guild(&guilds, "222222222222222222"));
+        assert!(!can_access_setup_guild(&guilds, "333333333333333333"));
+        assert!(!can_access_setup_guild(&guilds, "444444444444444444"));
+        assert!(!can_access_setup_guild(&guilds, "not-a-guild"));
+    }
+
+    #[test]
     fn invite_urls_pin_the_target_server_and_request_the_bot_permissions() {
-        let url = reqwest::Url::parse(
+        let url = url::Url::parse(
             &bot_invite_url("123456789012345678", "987654321098765432").unwrap()
         ).unwrap();
         let pairs: HashMap<_, _> = url.query_pairs().into_owned().collect();

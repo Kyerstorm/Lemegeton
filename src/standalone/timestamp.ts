@@ -1,17 +1,36 @@
 import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { z } from "zod";
 
-export function parseUtcDateTime(date: string, time: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+const utcDateTimeSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+}).superRefine(({ date, time }, context) => {
   const [year = 0, month = 0, day = 0] = date.split("-").map(Number);
   const [hour = 0, minute = 0] = time.split(":").map(Number);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
+    context.addIssue({ code: "custom", message: "The UTC date or time is outside its valid range." });
+    return;
+  }
   const result = new Date(0);
   result.setUTCFullYear(year, month - 1, day);
   result.setUTCHours(hour, minute, 0, 0);
-  if (result.getUTCFullYear() !== year || result.getUTCMonth() !== month - 1 || result.getUTCDate() !== day) return null;
+  if (result.getUTCFullYear() !== year || result.getUTCMonth() !== month - 1 || result.getUTCDate() !== day) {
+    context.addIssue({ code: "custom", message: "The UTC calendar date does not exist." });
+  }
+}).transform(({ date, time }) => {
+  const [year = 0, month = 0, day = 0] = date.split("-").map(Number);
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  const result = new Date(0);
+  result.setUTCFullYear(year, month - 1, day);
+  result.setUTCHours(hour, minute, 0, 0);
   return result;
+});
+
+export function parseUtcDateTime(date: string, time: string): Date | null {
+  const parsed = utcDateTimeSchema.safeParse({ date, time });
+  return parsed.success ? parsed.data : null;
 }
 
 export class TimestampCommand implements FeatureCommand {

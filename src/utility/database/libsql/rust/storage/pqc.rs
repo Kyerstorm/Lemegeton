@@ -16,7 +16,11 @@ const KEM_CIPHERTEXT_BYTES: usize = 1088;
 const AEAD_KEY_BYTES: usize = 32;
 const AEAD_NONCE_BYTES: usize = 12;
 const AEAD_TAG_BYTES: usize = 16;
-const MAX_CONTEXT_BYTES: usize = 256;
+pub const MAX_CONTEXT_BYTES: usize = 256;
+pub const MAX_SECRET_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_SECRET_BASE64URL_BYTES: usize = (MAX_SECRET_BYTES + 2) / 3 * 4;
+pub const MAX_WRAPPED_CIPHERTEXT_BASE64URL_BYTES: usize = (MAX_SECRET_BYTES + AEAD_TAG_BYTES + 2) / 3 * 4;
+pub const MAX_ENVELOPE_BYTES: usize = MAX_WRAPPED_CIPHERTEXT_BASE64URL_BYTES + 2_000;
 const MAX_KEY_COUNT: usize = 8;
 
 #[derive(Clone)]
@@ -66,8 +70,8 @@ impl PqcKeyRing {
             if !valid_key_id(id) {
                 return Err("DATABASE_PQC_KEM_KEYS contains an invalid key ID.".to_string());
             }
-            if private.is_empty() || public.is_empty() {
-                return Err("DATABASE_PQC_KEM_KEYS entries must contain key ID, private key and public key.".to_string());
+            if private.len() != 3_200 || public.len() != 1_579 {
+                return Err("ML-KEM-768 key entries have invalid encoded key lengths.".to_string());
             }
             let private_key = Zeroizing::new(URL_SAFE_NO_PAD.decode(private)
                 .map_err(|_| "DATABASE_PQC_KEM_KEYS contains an invalid base64url private key.".to_string())?);
@@ -128,6 +132,10 @@ impl PqcKeyRing {
     }
 
     pub fn decrypt(&self, context: &str, envelope: &str) -> Result<String, String> {
+        validate_context(context)?;
+        if envelope.len() > MAX_ENVELOPE_BYTES {
+            return Err("The PQC envelope exceeds the supported size limit.".to_string());
+        }
         let mut fields = envelope.split('.');
         if fields.next() != Some("pqc2") {
             return Err("The persisted value is not a supported PQC envelope.".to_string());
@@ -136,6 +144,10 @@ impl PqcKeyRing {
         let kem_ciphertext = fields.next().ok_or_else(|| "The PQC envelope has no KEM ciphertext.".to_string())?;
         let nonce = fields.next().ok_or_else(|| "The PQC envelope has no nonce.".to_string())?;
         let ciphertext = fields.next().ok_or_else(|| "The PQC envelope has no ciphertext.".to_string())?;
+        if !valid_key_id(key_id) || kem_ciphertext.len() > 1_500 || nonce.len() != 16
+            || ciphertext.len() > MAX_WRAPPED_CIPHERTEXT_BASE64URL_BYTES {
+            return Err("The PQC envelope contains invalid or oversized fields.".to_string());
+        }
         if fields.next().is_some() {
             return Err("The PQC envelope has an invalid field count.".to_string());
         }
@@ -152,6 +164,9 @@ impl PqcKeyRing {
 
     pub fn wrap_secret(&self, plaintext: &[u8], context: &str) -> Result<WrappedSecret, String> {
         validate_context(context)?;
+        if plaintext.len() > MAX_SECRET_BYTES {
+            return Err("The secret exceeds the 64 MiB storage limit.".to_string());
+        }
         let material = self.keys.get(&self.active_key_id)
             .ok_or_else(|| "The active ML-KEM-768 private key is unavailable.".to_string())?;
         let public_key = EncapsulationKey::new(&ML_KEM_768, &material.public_key)
@@ -182,8 +197,9 @@ impl PqcKeyRing {
         context: &str,
     ) -> Result<Vec<u8>, String> {
         validate_context(context)?;
-        if kem_ciphertext.len() != KEM_CIPHERTEXT_BYTES || nonce.len() != AEAD_NONCE_BYTES
-            || ciphertext.len() < AEAD_TAG_BYTES {
+        if !valid_key_id(key_id) || kem_ciphertext.len() != KEM_CIPHERTEXT_BYTES
+            || nonce.len() != AEAD_NONCE_BYTES || ciphertext.len() < AEAD_TAG_BYTES
+            || ciphertext.len() > MAX_SECRET_BYTES + AEAD_TAG_BYTES {
             return Err("The PQC envelope has invalid cryptographic field lengths.".to_string());
         }
         let material = self.keys.get(key_id)
@@ -275,6 +291,16 @@ mod tests {
         let last = changed.len() - 1;
         changed[last] ^= 1;
         assert!(ring.decrypt("dashboard-session:one", std::str::from_utf8(&changed).unwrap()).is_err());
+        assert!(ring.decrypt("dashboard-session:one", "pqc2.bad$.not-base64.not-base64.not-base64").is_err());
+        assert!(ring.wrap_secret(b"secret", &"x".repeat(MAX_CONTEXT_BYTES + 1)).is_err());
+    }
+
+    #[test]
+    fn pqc_envelope_rejects_malformed_identifiers_and_oversized_contexts() {
+        let ring = PqcKeyRing::from_generated_key("primary").unwrap();
+        assert!(ring.decrypt(" ", "pqc2.primary.invalid.invalid.invalid").is_err());
+        assert!(ring.decrypt("x".repeat(MAX_CONTEXT_BYTES + 1).as_str(), "pqc2.primary.invalid.invalid.invalid").is_err());
+        assert!(ring.wrap_secret(b"secret", &"x".repeat(MAX_CONTEXT_BYTES + 1)).is_err());
     }
 
     #[test]

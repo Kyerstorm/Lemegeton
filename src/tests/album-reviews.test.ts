@@ -7,7 +7,7 @@ import {
   parseAnyDecentMusicAlbumPage,
   parseMetacriticCriticReviewsPage,
   parseRateYourMusicSearchResult,
-} from "../../helpers/integration/album-reviews.js";
+} from "../../helpers/integration/music/album-reviews.js";
 
 test("AllMusic parser normalizes editorial stars and attributes its short review", () => {
   const html = [

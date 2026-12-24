@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import "../src/Components/DesignSystem/fonts.css";
-import { AppProviders } from "../src/Components/Providers/AppProviders";
+import "../src/components/designsystem/fonts.css";
+import { AppProviders } from "../src/components/providers/AppProviders";
 
 export const metadata: Metadata = {
   title: "Lemegeton / Control",

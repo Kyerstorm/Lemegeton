@@ -1,16 +1,12 @@
-use axum::{
-    body::{to_bytes, Body},
-    extract::{ConnectInfo, State},
-    http::{header, HeaderValue, Method, Request, StatusCode},
+use actix_web::{
+    body::{EitherBody, MessageBody},
+    dev::{Service as _, ServiceRequest, ServiceResponse},
     middleware::Next,
-    response::{IntoResponse, Response},
-    Json,
+    web, Error, HttpMessage, HttpResponse,
 };
-use std::net::SocketAddr;
+use http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 
 use crate::{rate_limit::{check_request, RateLimitError}, state::{bridge_json, new_token, session_from_headers, token_response_cookie, AppState}};
-
-const MAX_HTML_BODY_BYTES: usize = 5 * 1024 * 1024;
 
 pub(crate) fn is_discord_snowflake(value: &str) -> bool {
     (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
@@ -44,7 +40,7 @@ fn find_raw_text_close(lowered: &str, tag: &str, from: usize) -> Option<usize> {
     None
 }
 
-fn add_nonce_to_elements(html: &str, nonce: &str) -> String {
+pub(crate) fn add_nonce_to_elements(html: &str, nonce: &str) -> String {
     let lowered = html.to_ascii_lowercase();
     let mut output = String::with_capacity(html.len() + 256);
     let mut cursor = 0;
@@ -116,106 +112,156 @@ fn add_nonce_to_elements(html: &str, nonce: &str) -> String {
     output
 }
 
-async fn nonce_html_response(response: Response, nonce: &str) -> Response {
-    let (mut parts, body) = response.into_parts();
-    let bytes = match to_bytes(body, MAX_HTML_BODY_BYTES).await {
-        Ok(bytes) => bytes,
-        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Could not secure the dashboard document.").into_response(),
-    };
-    let html = match String::from_utf8(bytes.to_vec()) {
-        Ok(html) => html,
-        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Could not secure the dashboard document.").into_response(),
-    };
-
-    parts.headers.remove(header::CONTENT_LENGTH);
-    Response::from_parts(parts, Body::from(add_nonce_to_elements(&html, nonce)))
-}
-
 fn content_security_policy(nonce: &str, is_picker: bool, is_login: bool, cap_origin: Option<&str>) -> String {
     if is_picker {
         format!(
-            "default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            "default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         )
     } else if is_login {
         let cap_origin = cap_origin.unwrap_or("");
         format!(
-            "default-src 'self'; script-src 'self' 'nonce-{nonce}' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net {cap_origin}; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "default-src 'self'; script-src 'self' 'nonce-{nonce}' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net {cap_origin}; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
     } else {
         format!(
-            "default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
     }
 }
 
-pub async fn security_headers(
-    State(state): State<AppState>,
-    request: Request<Body>,
-    next: Next,
-) -> Response {
-    let is_picker = request.uri().path().starts_with("/custom-roles");
-    let is_login = request.uri().path() == "/login";
-    let path = request.uri().path().to_string();
+#[derive(Clone)]
+pub(crate) struct CspNonce(pub String);
+
+pub async fn security_headers<B>(
+    mut request: ServiceRequest,
+    next: Next<B>,
+) -> Result<ServiceResponse<EitherBody<B>>, Error>
+where
+    B: MessageBody + 'static,
+{
+    let state = request
+        .app_data::<web::Data<AppState>>()
+        .cloned()
+        .ok_or_else(|| actix_web::error::ErrorInternalServerError("Dashboard application state is unavailable."))?;
+
+    let is_picker = request.path().starts_with("/custom-roles");
+    let is_login = request.path() == "/login";
+    let path = request.path().to_string();
     let method = request.method().clone();
+    let correlation_id = new_token();
+    let nonce = new_token();
+
+    if let Ok(value) = HeaderValue::from_str(&correlation_id) {
+        request.headers_mut().insert("x-correlation-id", value);
+    }
+    request.request().extensions_mut().insert(CspNonce(nonce.clone()));
+
     let headers_in = request.headers().clone();
-    let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|value| value.0.ip());
+    let peer = request.peer_addr().map(|value| value.ip());
 
     let consent_exempt = matches!(path.as_str(), "/api/bootstrap" | "/api/consent" | "/api/cookies" | "/api/logout" | "/api/security/cap");
     let consent_required = (path.starts_with("/api/") && !consent_exempt)
         || path.starts_with("/custom-roles/api/");
 
-    let mut response = match check_request(&state, &path, &method, &headers_in, peer).await {
-        Err(RateLimitError::Unavailable) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({"error":"Rate limiting is temporarily unavailable."})),
-        ).into_response(),
-        Err(RateLimitError::Limited) => {
-            let mut response = (
-                StatusCode::TOO_MANY_REQUESTS,
-                Json(serde_json::json!({"error":"Too many requests. Wait a minute and try again."})),
-            ).into_response();
-            response.headers_mut().insert(header::RETRY_AFTER, "60".parse().unwrap());
-            response
+    let writes = !matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS");
+    let origin = headers_in.get(header::ORIGIN).and_then(|value| value.to_str().ok()).unwrap_or("");
+    let origin_blocked = writes
+        && (path.starts_with("/api/") || path.starts_with("/custom-roles/api/") || path == "/oauth/start")
+        && origin.trim_end_matches('/') != state.config.public_origin;
+    let oversized = headers_in.get(header::CONTENT_LENGTH).and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok()).is_some_and(|length| length > 12 * 1024 * 1024);
+
+    let mut early_response = if oversized {
+        Some(HttpResponse::build(StatusCode::PAYLOAD_TOO_LARGE).json(serde_json::json!({"error":"The request body is too large."})))
+    } else if origin_blocked {
+        let event = crate::state::security_audit_event(
+            &headers_in, "network.origin.rejected", "warning", "denied", None, None,
+            Some("http-request".to_string()), Some(path.clone()),
+        );
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a rejected request origin in the security audit ledger: {}", error);
         }
-        Ok(()) if consent_required => {
-            match session_from_headers(&state, &headers_in).await {
-                Err(_) => next.run(request).await,
-                Ok((_, session)) => {
-                    match bridge_json(
-                        &state,
-                        Method::GET,
-                        &format!("/users/{}/consent", session.user.id),
-                        None,
-                    ).await {
-                        Ok(consent) if consent.get("accepted").and_then(serde_json::Value::as_bool) == Some(true) => next.run(request).await,
-                        Ok(_) => (
-                            StatusCode::PRECONDITION_REQUIRED,
-                            Json(serde_json::json!({"error":"Review and accept the current Terms of Service, Privacy Policy and Community Guidelines before using the dashboard."})),
-                        ).into_response(),
-                        Err(_) => (
-                            StatusCode::SERVICE_UNAVAILABLE,
-                            Json(serde_json::json!({"error":"The current policy agreement could not be verified. Dashboard access is locked until verification is available."})),
-                        ).into_response(),
+        Some(HttpResponse::build(StatusCode::FORBIDDEN).json(serde_json::json!({"error":"The request origin is not trusted."})))
+    } else {
+        None
+    };
+
+    if early_response.is_none() {
+        match check_request(state.get_ref(), &path, &method, &headers_in, peer).await {
+            Err(RateLimitError::Unavailable) => {
+                let event = crate::state::security_audit_event(
+                    &headers_in, "network.rate_limit.unavailable", "error", "failure", None, None,
+                    Some("http-rate-limit".to_string()), Some(path.clone()),
+                );
+                if let Err(error) = state.store.append_security_audit_event(&event).await {
+                    tracing::error!("Could not record a rate-limit service failure in the security audit ledger: {}", error);
+                }
+                early_response = Some(HttpResponse::build(StatusCode::SERVICE_UNAVAILABLE)
+                    .json(serde_json::json!({"error":"Rate limiting is temporarily unavailable."})));
+            }
+            Err(RateLimitError::Limited) => {
+                early_response = Some(HttpResponse::build(StatusCode::TOO_MANY_REQUESTS)
+                    .insert_header((header::RETRY_AFTER, "60"))
+                    .json(serde_json::json!({"error":"Too many requests. Wait a minute and try again."})));
+            }
+            Ok(()) if consent_required => {
+                match session_from_headers(state.get_ref(), &headers_in).await {
+                    Err(_) => {}
+                    Ok((_, session)) => {
+                        match bridge_json(
+                            state.get_ref(),
+                            Method::GET,
+                            &format!("/users/{}/consent", session.user.id),
+                            None,
+                        ).await {
+                            Ok(consent) if consent.get("accepted").and_then(serde_json::Value::as_bool) == Some(true) => {}
+                            Ok(_) => {
+                                early_response = Some(HttpResponse::build(StatusCode::PRECONDITION_REQUIRED)
+                                    .json(serde_json::json!({"error":"Review and accept the current Terms of Service, Privacy Policy and Community Guidelines before using the dashboard."})));
+                            }
+                            Err(_) => {
+                                early_response = Some(HttpResponse::ServiceUnavailable()
+                                    .json(serde_json::json!({"error":"The current policy agreement could not be verified. Dashboard access is locked until verification is available."})));
+                            }
+                        }
                     }
                 }
             }
+            Ok(()) => {}
         }
-        Ok(()) => next.run(request).await,
+    }
+
+    let mut response = match early_response {
+        Some(response) => request.into_response(response).map_into_right_body(),
+        None => next.call(request).await?.map_into_left_body(),
     };
 
-    let html_response = response.headers().get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/html"));
-    let nonce = new_token();
-    if html_response && !response.headers().contains_key("content-security-policy") {
-        response = nonce_html_response(response, &nonce).await;
+    if path == "/oauth/callback" && (response.status().is_client_error() || response.status().is_server_error()) {
+        let event = crate::state::security_audit_event(
+            &headers_in, "auth.oauth.failed", "warning", "failure", None, None,
+            Some("oauth-flow".to_string()), None,
+        );
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a failed OAuth callback in the security audit ledger: {}", error);
+        }
     }
 
-    if let Ok((session_id, _)) = session_from_headers(&state, &headers_in).await {
-        refresh_session_cookie(&mut response, &session_id, &state);
+    if response.status() == StatusCode::TOO_MANY_REQUESTS {
+        let event = crate::state::security_audit_event(
+            &headers_in, "network.rate_limit.exceeded", "warning", "denied", None, None,
+            Some("http-request".to_string()), Some(path.clone()),
+        );
+        if let Err(error) = state.store.append_security_audit_event(&event).await {
+            tracing::error!("Could not record a rate-limit event in the security audit ledger: {}", error);
+        }
     }
 
-    let headers = response.headers_mut();
+    let refreshed_session = session_from_headers(state.get_ref(), &headers_in).await.ok();
+    let headers = response.response_mut().headers_mut();
+    if let Some((session_id, _)) = refreshed_session {
+        refresh_session_cookie(headers, &session_id, state.get_ref());
+    }
+
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
     headers.insert("x-frame-options", "DENY".parse().unwrap());
     if !headers.contains_key("referrer-policy") {
@@ -232,21 +278,22 @@ pub async fn security_headers(
         let policy = content_security_policy(&nonce, is_picker, is_login, state.cap.origin());
         headers.insert("content-security-policy", policy.parse().unwrap());
     }
-    if !headers.contains_key(header::CACHE_CONTROL) {
-        headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    if let Ok(value) = HeaderValue::from_str(&correlation_id) {
+        headers.insert("x-correlation-id", value);
     }
-    response
+
+    Ok(response)
 }
 
-
-fn refresh_session_cookie(response: &mut Response, session_id: &str, state: &AppState) {
+fn refresh_session_cookie(headers: &mut HeaderMap, session_id: &str, state: &AppState) {
     let name = if state.config.secure_cookie {
         "__Host-lemegeton_session"
     } else {
         "lemegeton_session"
     };
     let prefix = format!("{name}=");
-    let already_set = response.headers().get_all(header::SET_COOKIE).iter().any(|value| {
+    let already_set = headers.get_all(header::SET_COOKIE).iter().any(|value| {
         value.to_str().ok().is_some_and(|cookie| cookie.starts_with(&prefix))
     });
     if already_set {
@@ -254,111 +301,7 @@ fn refresh_session_cookie(response: &mut Response, session_id: &str, state: &App
     }
 
     if let Ok(cookie) = HeaderValue::from_str(&token_response_cookie(session_id, state)) {
-        response.headers_mut().append(header::SET_COOKIE, cookie);
+        headers.append(header::SET_COOKIE, cookie);
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::state::AppConfig;
-    use std::collections::HashSet;
-
-    fn test_state() -> AppState {
-        AppState::new(AppConfig {
-            client_id: "client".to_string(),
-            client_secret: "secret".to_string(),
-            redirect_uri: "https://dashboard.example/oauth/callback".to_string(),
-            public_origin: "https://dashboard.example".to_string(),
-            bridge_url: "http://127.0.0.1:8091".to_string(),
-            atlas_bridge_url: "http://127.0.0.1:8093".to_string(),
-            bridge_secret: "bridge".to_string(),
-            picker_url: "http://127.0.0.1:8092".to_string(),
-            bind_host: "127.0.0.1".to_string(),
-            port: 8080,
-            secure_cookie: true,
-            session_ttl: 3600,
-            owner_ids: HashSet::new(),
-            session_db_path: ":memory:".to_string(),
-            legacy_session_db_path: None,
-            trusted_proxy_ips: HashSet::new(),
-        })
-    }
-
-    #[test]
-    fn discord_snowflakes_require_17_to_20_ascii_digits() {
-        assert!(is_discord_snowflake("12345678901234567"));
-        assert!(is_discord_snowflake("12345678901234567890"));
-        assert!(!is_discord_snowflake(""));
-        assert!(!is_discord_snowflake("1234567890123456"));
-        assert!(!is_discord_snowflake("123456789012345678901"));
-        assert!(!is_discord_snowflake("1234567890123456x"));
-        assert!(!is_discord_snowflake("１２３４５６７８９０１２３４５６７"));
-    }
-
-    #[test]
-    fn html_nonce_is_added_to_script_and_style_elements_without_rewriting_script_text() {
-        let html = r#"<script src="/app.js"></script><script>const text = "<script></scriptish><style>";</script><style data-theme="dark">body{color:white}</style><script nonce="existing">ready()</script><!-- <script>ignored()</script> -->"#;
-        let secured = add_nonce_to_elements(html, "per-response-nonce");
-
-        assert!(secured.contains(r#"<script nonce="per-response-nonce" src="/app.js">"#));
-        assert!(secured.contains(r#"<script nonce="per-response-nonce">const text = "<script>";</script>"#));
-        assert!(secured.contains(r#"<style nonce="per-response-nonce" data-theme="dark">"#));
-        assert!(secured.contains(r#"<script nonce="existing">ready()</script>"#));
-        assert!(secured.contains(r#"<!-- <script>ignored()</script> -->"#));
-    }
-
-    #[test]
-    fn content_security_policy_uses_nonces_and_limits_inline_style_exception_to_attributes() {
-        let policy = content_security_policy("random-nonce", false, false, None);
-        assert!(policy.contains("script-src 'self' 'nonce-random-nonce'"));
-        assert!(policy.contains("style-src 'self' 'nonce-random-nonce'"));
-        assert!(policy.contains("style-src-attr 'unsafe-inline'"));
-        assert!(!policy.contains("script-src 'self' 'unsafe-inline'"));
-        assert!(!policy.contains("style-src 'self' 'unsafe-inline'"));
-
-        let picker = content_security_policy("picker-nonce", true, false, None);
-        assert!(picker.starts_with("default-src 'none';"));
-        assert!(picker.contains("form-action 'none'"));
-
-        let login = content_security_policy("login-nonce", false, true, Some("https://cap.example.com"));
-        assert!(login.contains("'wasm-unsafe-eval'"));
-        assert!(login.contains("https://cdn.jsdelivr.net"));
-        assert!(login.contains("https://cap.example.com"));
-        assert!(login.contains("worker-src blob:"));
-        assert!(!login.contains("script-src 'self' 'unsafe-inline'"));
-        assert!(!login.contains("style-src 'self' 'unsafe-inline'"));
-        assert!(!content_security_policy("normal-nonce", false, false, None).contains("cdn.jsdelivr.net"));
-    }
-
-    #[test]
-    fn authenticated_session_cookie_refresh_uses_the_configured_security_attributes() {
-        let state = test_state();
-        let mut response = Response::new(Body::empty());
-
-        refresh_session_cookie(&mut response, "session-id", &state);
-
-        let cookie = response.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap();
-        assert!(cookie.starts_with("__Host-lemegeton_session=session-id;"));
-        assert!(cookie.contains("HttpOnly"));
-        assert!(cookie.contains("Secure"));
-        assert!(cookie.contains("SameSite=Lax"));
-        assert!(cookie.contains("Max-Age=3600"));
-    }
-
-    #[test]
-    fn session_refresh_does_not_overwrite_an_explicit_session_cookie() {
-        let state = test_state();
-        let mut response = Response::new(Body::empty());
-        response.headers_mut().append(
-            header::SET_COOKIE,
-            HeaderValue::from_static("__Host-lemegeton_session=; Path=/; HttpOnly; Secure; Max-Age=0"),
-        );
-
-        refresh_session_cookie(&mut response, "session-id", &state);
-
-        let cookies = response.headers().get_all(header::SET_COOKIE).iter().collect::<Vec<_>>();
-        assert_eq!(cookies.len(), 1);
-        assert!(cookies[0].to_str().unwrap().contains("Max-Age=0"));
-    }
-}

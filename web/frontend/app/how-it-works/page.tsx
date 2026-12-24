@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { HowItWorksPage } from "../../src/Components/Features/HowItWorks/HowItWorksPage";
-import { HowItWorksStyles } from "../../src/Components/Features/HowItWorks/HowItWorksStyles";
+import { HowItWorksPage } from "../../src/components/features/howitworks/HowItWorksPage";
+import { HowItWorksStyles } from "../../src/components/features/howitworks/HowItWorksStyles";
 
 export const metadata: Metadata = {
   title: "How Lemegeton works",

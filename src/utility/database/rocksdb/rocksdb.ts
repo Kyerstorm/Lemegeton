@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { chmod, mkdir, lstat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { withTelemetrySpan } from "../../../../helpers/runtime/telemetry.js";
 import {
   pqcActiveKeyId as activePqcKemKeyId,
   unwrapPqcSecret,
@@ -238,6 +239,7 @@ export async function putRocksObject(
   bytes: Buffer,
   metadata: Record<string, unknown>,
 ): Promise<void> {
+  return withTelemetrySpan("napi.rocksdb.put", { "db.system.name": "rocksdb" }, async () => {
   const target = safeKey(key);
   if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > maximumEncryptedObjectBytes) {
     throw new Error("PQC-encrypted RocksDB objects must contain between 1 byte and the encrypted 256 MiB limit.");
@@ -260,6 +262,7 @@ export async function putRocksObject(
   } finally {
     dataKey.fill(0);
   }
+  });
 }
 
 async function writeRocksObjectStream(
@@ -315,15 +318,19 @@ export async function putRocksObjectStream(
   metadata: Record<string, unknown>,
   maximumBytes = 256 * 1024 * 1024,
 ): Promise<{ sizeBytes: number; sha256: string }> {
-  const target = safeKey(key);
-  return writeRocksObjectStream(target, target, source, metadata, maximumBytes);
+  return withTelemetrySpan("napi.rocksdb.put_stream", { "db.system.name": "rocksdb" }, async () => {
+    const target = safeKey(key);
+    return writeRocksObjectStream(target, target, source, metadata, maximumBytes);
+  });
 }
 
 export async function getRocksObjectInfo(key: string): Promise<RocksObjectInfo | null> {
-  const record = await loadObjectRecord(safeKey(key));
-  if (!record) return null;
-  record.dataKey?.fill(0);
-  return record.info;
+  return withTelemetrySpan("napi.rocksdb.info", { "db.system.name": "rocksdb" }, async () => {
+    const record = await loadObjectRecord(safeKey(key));
+    if (!record) return null;
+    record.dataKey?.fill(0);
+    return record.info;
+  });
 }
 
 export async function* readRocksObjectStream(key: string): AsyncGenerator<Buffer> {
@@ -354,9 +361,11 @@ export async function* readRocksObjectStream(key: string): AsyncGenerator<Buffer
 }
 
 export async function getRocksObject(key: string): Promise<Buffer | null> {
-  const parts: Buffer[] = [];
-  for await (const chunk of readRocksObjectStream(key)) parts.push(chunk);
-  return parts.length ? Buffer.concat(parts) : null;
+  return withTelemetrySpan("napi.rocksdb.get", { "db.system.name": "rocksdb" }, async () => {
+    const parts: Buffer[] = [];
+    for await (const chunk of readRocksObjectStream(key)) parts.push(chunk);
+    return parts.length ? Buffer.concat(parts) : null;
+  });
 }
 
 const rocksMigrationPrefix = ".lemegeton-migration";
@@ -414,7 +423,7 @@ export async function createRocksCheckpoint(path: string): Promise<void> {
 }
 
 export async function deleteRocksObject(key: string): Promise<void> {
-  await store().deleteObject(safeKey(key));
+  await withTelemetrySpan("napi.rocksdb.delete", { "db.system.name": "rocksdb" }, () => store().deleteObject(safeKey(key)));
 }
 
 export function closeRocksDb(): void {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { KitsuClient, parseKitsuMedia } from "../../helpers/integration/kitsu.js";
+import { KitsuClient, parseKitsuMedia } from "../../helpers/integration/anime/kitsu.js";
 import { rankTitleSearchResults } from "../../helpers/media/title-matching.js";
 
 const anime = {

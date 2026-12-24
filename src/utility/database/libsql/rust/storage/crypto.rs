@@ -1,4 +1,4 @@
-use crate::pqc::PqcKeyRing;
+use crate::pqc::{PqcKeyRing, MAX_ENVELOPE_BYTES, MAX_SECRET_BYTES};
 use aws_lc_rs::{
     hkdf::{self, KeyType, Salt},
     signature::{KeyPair, PqdsaKeyPair, UnparsedPublicKey, ML_DSA_65, ML_DSA_65_SIGNING},
@@ -95,6 +95,9 @@ impl StorageCipher {
     }
 
     fn decrypt_legacy(&self, context: &str, envelope: &str) -> Result<String, String> {
+        if envelope.len() > MAX_ENVELOPE_BYTES {
+            return Err("The legacy encrypted value exceeds the supported size limit.".to_string());
+        }
         let mut parts = envelope.split('.');
         if parts.next() != Some("v1") {
             return Err("The persisted value is not a supported PQC or legacy envelope.".to_string());
@@ -104,7 +107,7 @@ impl StorageCipher {
             .ok_or_else(|| "The legacy encrypted value has an invalid nonce.".to_string())?;
         let ciphertext = parts.next().and_then(|value| URL_SAFE_NO_PAD.decode(value).ok())
             .ok_or_else(|| "The legacy encrypted value has invalid ciphertext.".to_string())?;
-        if parts.next().is_some() || nonce.len() != 12 {
+        if parts.next().is_some() || !valid_key_id(key_id) || nonce.len() != 12 || ciphertext.len() < 16 || ciphertext.len() > MAX_SECRET_BYTES + 16 {
             return Err("The legacy encrypted value has an invalid envelope.".to_string());
         }
         let key = self.keys.get(key_id)
@@ -252,6 +255,16 @@ mod tests {
         assert!(cipher.decrypt("sessions:three", &encrypted).is_err());
         assert!(cipher.needs_rotation(&legacy));
         assert!(!cipher.needs_rotation(&encrypted));
+    }
+
+    #[test]
+    fn database_backup_manifest_signatures_are_context_bound_and_tamper_evident() {
+        let cipher = StorageCipher::from_single_key("backup", [17_u8; 32]).unwrap();
+        let payload = br#"{"format":"lemegeton-database-backup","version":2}"#;
+        let signature = cipher.sign("database-backup-manifest:v2", payload).unwrap();
+        assert!(cipher.verify("database-backup-manifest:v2", payload, &signature).is_ok());
+        assert!(cipher.verify("database-backup-manifest:v2", b"modified", &signature).is_err());
+        assert!(cipher.verify("different-context", payload, &signature).is_err());
     }
 
     #[test]

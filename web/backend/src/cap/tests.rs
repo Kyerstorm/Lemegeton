@@ -1,59 +1,57 @@
 use super::{verify_token, CapConfig};
-use axum::{
-    extract::State,
-    http::StatusCode,
-    routing::post,
-    Json, Router,
-};
+use crate::http_client::HttpClient;
+use actix_web::{web, App, HttpServer};
+use http::StatusCode;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
-    net::SocketAddr,
-    sync::{Arc, atomic::{AtomicUsize, Ordering}},
-    time::Duration,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
 };
 
 async fn siteverify(
-    State(calls): State<Arc<AtomicUsize>>,
-    Json(body): Json<HashMap<String, String>>,
-) -> (StatusCode, Json<Value>) {
+    calls: web::Data<Arc<AtomicUsize>>,
+    web::Json(body): web::Json<HashMap<String, String>>,
+) -> (StatusCode, web::Json<Value>) {
     calls.fetch_add(1, Ordering::SeqCst);
     let valid = body.get("secret").map(String::as_str) == Some("sk-test-secret")
         && body.get("response").map(String::as_str) == Some("cap:valid:token");
     let status = if valid { StatusCode::OK } else { StatusCode::NOT_FOUND };
-    (status, Json(json!({ "success": valid })))
+    (status, web::Json(json!({ "success": valid })))
 }
 
-async fn mock_cap_server() -> (String, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
+async fn mock_cap_server() -> (String, Arc<AtomicUsize>, actix_web::dev::ServerHandle) {
     let calls = Arc::new(AtomicUsize::new(0));
-    let app = Router::new()
-        .route("/0123456789/siteverify", post(siteverify))
-        .with_state(calls.clone());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address: SocketAddr = listener.local_addr().unwrap();
-    let task = tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
-    });
-    (format!("http://{address}"), calls, task)
+    let calls_data = calls.clone();
+    let server = HttpServer::new(move || {
+        App::new()
+            .app_data(web::Data::new(calls_data.clone()))
+            .route("/0123456789/siteverify", web::post().to(siteverify))
+    })
+    .bind(("127.0.0.1", 0))
+    .unwrap();
+    let address = server.addrs()[0];
+    let handle = server.handle();
+    actix_web::rt::spawn(server.run());
+    (format!("http://{address}"), calls, handle)
 }
 
-#[tokio::test]
+#[actix_web::test]
 async fn cap_tokens_are_verified_with_the_server_secret_and_rejected_when_capd_says_no() {
     let (url, calls, server) = mock_cap_server().await;
     let config = CapConfig::from_values(url, "0123456789", "sk-test-secret").unwrap();
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap();
+    let client = HttpClient::new().unwrap();
 
     assert!(verify_token(&client, &config, "cap:valid:token").await.unwrap());
     assert!(!verify_token(&client, &config, "cap:forged:token").await.unwrap());
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 
-    server.abort();
+    server.stop(true).await;
 }
 
-#[tokio::test]
+#[actix_web::test]
 async fn unavailable_capd_fails_closed() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -64,11 +62,7 @@ async fn unavailable_capd_fails_closed() {
         "0123456789",
         "sk-test-secret",
     ).unwrap();
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_millis(100))
-        .timeout(Duration::from_millis(300))
-        .build()
-        .unwrap();
+    let client = HttpClient::new().unwrap();
 
     let error = verify_token(&client, &config, "cap:valid:token").await.unwrap_err();
     assert_eq!(error.status, StatusCode::SERVICE_UNAVAILABLE);

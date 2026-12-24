@@ -226,7 +226,8 @@ export async function submitWorkshopRevision(input:{
     );
     const role=section.owner_id===input.authorId?"owner":membership?.rows[0]?.status==="active"?membership.rows[0].role:null;
     if(role!=="owner"&&role!=="editor"&&role!=="contributor")throw new Error("Accept a contributor invitation before submitting a revision.");
-    if(section.assigned_to&&section.assigned_to!==input.authorId)throw new Error("This section is assigned to another contributor.");
+    const assignedTo = section.assigned_to == null ? null : String(section.assigned_to);
+    if(assignedTo && assignedTo !== input.authorId)throw new Error("This section is assigned to another contributor.");
     const blocked=await client.query<{id:string}>(
       "SELECT d.depends_on_section_id::text AS id FROM workshop_section_dependencies d JOIN workshop_sections s ON s.id=d.depends_on_section_id AND s.project_id=d.project_id AND s.guild_id=d.guild_id WHERE d.project_id=$1 AND d.guild_id=$2 AND d.section_id=$3 AND s.status<>'approved' LIMIT 1",
       [input.projectId,input.guildId,input.sectionId],

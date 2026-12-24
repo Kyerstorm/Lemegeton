@@ -28,6 +28,11 @@ interface NativeStorage {
   signPqcMessage(context: string, message: string): string;
   verifyPqcMessage(context: string, message: string, signature: string): boolean;
   getPqcSigningPublicKey(keyId: string): string;
+  appendSecurityAuditEvent(eventJson: string): Promise<string>;
+  verifySecurityAuditLedger(): Promise<string>;
+  createSecurityAuditCheckpoint(): Promise<string>;
+  activeAuditIntegrityKeyId(): string;
+  latestSecurityAuditKeyId(): Promise<string | null>;
 }
 
 const require = createRequire(resolve(process.cwd(), "package.json"));
@@ -227,4 +232,55 @@ export function verifyPqcMessage(context: string, message: string, signature: st
 
 export function getPqcSigningPublicKey(keyId: string): string {
   return native.getPqcSigningPublicKey(keyId);
+}
+
+export interface SecurityAuditEvent {
+  event_id: string;
+  occurred_at: number;
+  event_type: string;
+  severity: "info" | "warning" | "error" | "critical";
+  actor_id: string | null;
+  guild_id: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
+  outcome: "success" | "denied" | "failure" | "unknown";
+  correlation_id: string;
+  attributes: Record<string, string>;
+}
+
+export interface SecurityAuditVerification {
+  valid: boolean;
+  current_sequence: number;
+  verified_events: number;
+  latest_checkpoint_sequence: number;
+  duration_ms: number;
+  failure: { code: string; sequence: number | null; detail: string } | null;
+}
+
+export async function appendSecurityAuditEvent(event: SecurityAuditEvent): Promise<{
+  sequence: number; event_id: string; key_id: string; integrity_mac: string; idempotent: boolean;
+}> {
+  return JSON.parse(await native.appendSecurityAuditEvent(JSON.stringify(event))) as {
+    sequence: number; event_id: string; key_id: string; integrity_mac: string; idempotent: boolean;
+  };
+}
+
+export async function verifySecurityAuditLedger(): Promise<SecurityAuditVerification> {
+  return JSON.parse(await native.verifySecurityAuditLedger()) as SecurityAuditVerification;
+}
+
+export async function createSecurityAuditCheckpoint(): Promise<{
+  sequence: number; key_id: string; integrity_mac: string; checkpoint_mac: string;
+} | null> {
+  return JSON.parse(await native.createSecurityAuditCheckpoint()) as {
+    sequence: number; key_id: string; integrity_mac: string; checkpoint_mac: string;
+  } | null;
+}
+
+export function activeAuditIntegrityKeyId(): string {
+  return native.activeAuditIntegrityKeyId();
+}
+
+export async function latestSecurityAuditKeyId(): Promise<string | null> {
+  return native.latestSecurityAuditKeyId();
 }

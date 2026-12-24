@@ -63,7 +63,6 @@ COPY bot.ts ./
 COPY src ./src
 COPY --from=bla-native-header /tmp/bla_shield.h ./src/utility/database/rocksdb/bla_shield.h
 COPY helpers ./helpers
-COPY tests ./tests
 COPY web/frontend/src/Components/Features/CustomRoles ./web/frontend/src/Components/Features/CustomRoles
 COPY web/frontend/src/Components/Features/Overview ./web/frontend/src/Components/Features/Overview
 COPY web/frontend/src/Lib/api.ts ./web/frontend/src/Lib/api.ts

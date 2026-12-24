@@ -272,7 +272,7 @@ Every interactive component must define the states that apply to it:
 
 ---
 
-## 6. Comprehensive design and UI principles
+## 6. Design principles
 
 The following is the product's working principle catalogue. Principles are decision rules, not decorative slogans; apply the relevant ones and resolve conflicts in favour of user safety, accessibility, clarity and task completion.
 
@@ -402,7 +402,7 @@ The following is the product's working principle catalogue. Principles are decis
 - **Perceivable** — Present information in ways users can perceive.
 - **Operable** — Make controls usable with supported input methods.
 - **Understandable** — Keep content and behaviour comprehensible and predictable.
-- **Robust** — Use semantic structures compatible with assistive technologies.
+- Use semantic structures that work with assistive technologies.
 - **Keyboard access** — Make every essential action operable without a pointer.
 - **Visible focus** — Clearly identify the active keyboard target.
 - **Semantic structure** — Use appropriate elements, roles, labels and relationships.

@@ -198,7 +198,7 @@ impl RedisTier {
     async fn delete(&self, key: &str) -> Result<(), String> {
         use redis::AsyncCommands;
         let mut connection = self.connection().await?;
-        match tokio::time::timeout(self.connect_timeout, connection.unlink(key)).await {
+        match tokio::time::timeout(self.connect_timeout, connection.unlink::<_, usize>(key)).await {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(error)) => Err(error.to_string()),
             Err(_) => {
@@ -259,10 +259,9 @@ impl RedisTier {
     async fn increment_rate(&self, key: &str, window_ms: u64) -> Result<(u64, u64), String> {
         let mut connection = self.connection().await?;
         let script = redis::Script::new(RATE_LIMIT_SCRIPT);
-        let invocation = script.key(key).arg(window_ms);
         let result = tokio::time::timeout(
             self.connect_timeout,
-            invocation.invoke_async::<(i64, i64)>(&mut connection),
+            script.key(key).arg(window_ms).invoke_async::<(i64, i64)>(&mut connection),
         ).await;
         let result = match result {
             Ok(Ok(result)) => result,
@@ -451,31 +450,41 @@ impl CacheManager {
 
         self.l1.insert(full_key.clone(), entry).await;
 
-        if let Some(redis) = &self.redis {
-            if redis.set(&full_key, &encoded, ttl).await.is_err() {
-                self.stats.redis_errors.fetch_add(1, Ordering::Relaxed);
+        let redis_write = async {
+            if let Some(redis) = &self.redis {
+                if redis.set(&full_key, &encoded, ttl).await.is_err() {
+                    self.stats.redis_errors.fetch_add(1, Ordering::Relaxed);
+                }
             }
-        }
+        };
 
         #[cfg(feature = "disk-cache")]
-        if let Some(database) = &self.l3 {
-            match disk_put(
-                Arc::clone(database),
-                full_key,
-                encoded,
-                self.config.l3_max_entries,
-                self.config.l3_max_bytes,
-            )
-            .await
-            {
-                Ok(evictions) => {
-                    self.stats.evictions.fetch_add(evictions, Ordering::Relaxed);
+        {
+            let disk_write = async {
+                if let Some(database) = &self.l3 {
+                    match disk_put(
+                        Arc::clone(database),
+                        full_key.clone(),
+                        encoded.clone(),
+                        self.config.l3_max_entries,
+                        self.config.l3_max_bytes,
+                    )
+                    .await
+                    {
+                        Ok(evictions) => {
+                            self.stats.evictions.fetch_add(evictions, Ordering::Relaxed);
+                        }
+                        Err(_) => {
+                            self.stats.l3_errors.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
                 }
-                Err(_) => {
-                    self.stats.l3_errors.fetch_add(1, Ordering::Relaxed);
-                }
-            }
+            };
+            tokio::join!(redis_write, disk_write);
         }
+
+        #[cfg(not(feature = "disk-cache"))]
+        redis_write.await;
 
         Ok(true)
     }

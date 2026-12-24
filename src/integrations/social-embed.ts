@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type Message } from "discord.js";
-import { SteamClient, type SteamStoreGame } from "../../helpers/integration/steam.js";
+import { SteamClient, type SteamStoreGame } from "../../helpers/integration/gaming/steam.js";
 import { emoji, providerFooter } from "../../helpers/emoji.js";
 import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { isFeatureEnabled } from "../../helpers/runtime/settings.js";

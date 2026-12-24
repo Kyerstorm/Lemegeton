@@ -1,4 +1,5 @@
 import sharp, { type Metadata } from "sharp";
+import { fileTypeFromBuffer } from "file-type";
 
 export const CUSTOM_ROLE_ICON_MAX_SOURCE_BYTES = 8 * 1024 * 1024;
 let maximumSourceBytes = CUSTOM_ROLE_ICON_MAX_SOURCE_BYTES;
@@ -30,21 +31,6 @@ export interface ProcessedCustomRoleIcon {
   height: number;
 }
 
-function imageKind(bytes: Buffer): "png" | "jpeg" | null {
-  if (bytes.byteLength >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return "png";
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
-  return null;
-}
-
-function isHeif(bytes: Buffer): boolean {
-  if (bytes.length < 12 || bytes.toString("ascii", 4, 8) !== "ftyp") return false;
-  const boxEnd = Math.min(Math.max(bytes.readUInt32BE(0), 16), 256, bytes.length);
-  const brands = [bytes.toString("ascii", 8, 12)];
-  for (let offset = 16; offset + 4 <= boxEnd; offset += 4) brands.push(bytes.toString("ascii", offset, offset + 4));
-  return !brands.includes("avif") && !brands.includes("avis")
-    && brands.some(brand => ["heic","heix","hevc","hevx","heim","heis","hevm","hevs","mif1","msf1"].includes(brand));
-}
-
 function validateCrop(crop: CustomRoleIconCrop | undefined, width: number, height: number): CustomRoleIconCrop {
   if (!crop) {
     const size = Math.min(width, height);
@@ -67,9 +53,17 @@ export async function processCustomRoleIconImage(
     throw new Error("That image is too large. The original upload limit is "
       + Math.ceil(maximumSourceBytes / (1024 * 1024)) + " MB.");
   }
-  const sourceType = imageKind(input);
+  const detected = await fileTypeFromBuffer(input);
+  const sourceType = detected?.mime === "image/png"
+    ? "png"
+    : detected?.mime === "image/jpeg"
+      ? "jpeg"
+      : null;
   if (!sourceType) {
-    if (isHeif(input)) throw new Error("iPhone HEIC/HEIF images are not supported. Save it as JPEG or PNG and try again.");
+    if (detected?.ext === "heic" || detected?.ext === "heif"
+      || detected?.mime === "image/heic" || detected?.mime === "image/heif") {
+      throw new Error("iPhone HEIC/HEIF images are not supported. Save it as JPEG or PNG and try again.");
+    }
     throw new Error("Only real PNG or JPEG images can be used as role icons.");
   }
 

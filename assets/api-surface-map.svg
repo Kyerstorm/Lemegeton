@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 820" role="img" aria-labelledby="title desc" focusable="false">
   <title id="title">Lemegeton v3 API surface map</title>
-  <desc id="desc">Discord users communicate through the Discord gateway with the Node.js bot. Dashboard browsers use the Rust and Axum dashboard API, which calls a loopback-only authenticated bot bridge. The bot reaches provider APIs through integration adapters and uses libSQL and RocksDB through native storage adapters. The dashboard shares the Rust libSQL storage crate.</desc>
+  <desc id="desc">Discord users communicate through the Discord gateway with the Node.js bot. Dashboard browsers use the Rust and Actix Web dashboard API, which calls a loopback-only authenticated bot bridge. The bot reaches provider APIs through integration adapters and uses libSQL and RocksDB through native storage adapters. The dashboard shares the Rust libSQL storage crate.</desc>
   <defs>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#252a27" opacity=".05"/></pattern>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#7d867f"/></marker>
@@ -50,7 +50,7 @@
     <text x="20" y="82" class="title">Discord events</text>
     <text x="20" y="106" class="body">Interactions delivered to bot</text>
     <rect x="0" y="156" width="224" height="104" rx="8" class="soft"/>
-    <text x="20" y="186" class="tag mono">HTTPS / AXUM</text>
+    <text x="20" y="186" class="tag mono">HTTPS / ACTIX</text>
     <text x="20" y="214" class="title">Dashboard API</text>
     <text x="20" y="238" class="body">OAuth · CSRF · guild checks</text>
   </g>

@@ -3,7 +3,7 @@ import { BlaWebpackPlugin } from "bla-agents/bundler";
 import type { NextConfig } from "next";
 
 const wgslLoader = fileURLToPath(
-  new URL("./src/Components/Three/wgsl-loader.cjs", import.meta.url),
+  new URL("./src/components/three/wgsl-loader.cjs", import.meta.url),
 );
 
 const nextConfig: NextConfig = {
@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
     },
   },
   webpack(config, { dev, isServer }) {
+    config.resolve.extensionAlias = {
+      ...config.resolve.extensionAlias,
+      ".js": [".ts", ".tsx", ".js"],
+    };
     config.module.rules.push({
       test: /\.wgsl$/,
       type: "javascript/auto",

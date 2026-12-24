@@ -1,18 +1,17 @@
-use axum::{
-    body::Body,
-    extract::State,
-    http::{Request, StatusCode},
-    response::{IntoResponse, Redirect, Response},
-    routing::{any, get, post, put},
-    Router,
+use actix_web::{
+    http::StatusCode,
+    web,
+    HttpRequest,
+    HttpResponse,
 };
+use crate::{api, auth, redirect::Redirect, ui, web_types::{IntoResponse, State}};
+use crate::state::AppState;
 
-use crate::{api, auth, security::security_headers, state::AppState, ui};
-
-async fn readiness(State(state): State<AppState>) -> Response {
+async fn readiness(State(state): State<AppState>) -> HttpResponse {
     match state.store.health().await {
-        Ok(()) => (StatusCode::OK, axum::Json(serde_json::json!({"status":"ready"}))).into_response(),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, axum::Json(serde_json::json!({"status":"unavailable"}))).into_response(),
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status":"ready"})),
+        Err(_) => HttpResponse::build(StatusCode::SERVICE_UNAVAILABLE)
+            .json(serde_json::json!({"status":"unavailable"})),
     }
 }
 
@@ -33,103 +32,111 @@ fn legacy_export_target(path: &str) -> Option<&'static str> {
     }
 }
 
-async fn not_found(request: Request<Body>) -> Response {
-    if request.uri().path().starts_with("/api/") {
-        return (StatusCode::NOT_FOUND,
-            axum::Json(serde_json::json!({"error":"Route not found."}))).into_response();
+async fn not_found(request: HttpRequest) -> HttpResponse {
+    if request.path().starts_with("/api/") {
+        return HttpResponse::NotFound().json(serde_json::json!({"error":"Route not found."}));
     }
-    if let Some(target) = legacy_export_target(request.uri().path()) {
+    if let Some(target) = legacy_export_target(request.path()) {
         return Redirect::permanent(target).into_response();
     }
-    ui::not_found_html().await
+    ui::not_found_html(request).await
 }
 
-pub fn build_router(state: AppState) -> Router {
-    Router::new()
-        .route("/health/ready", get(readiness))
-        .route("/robots.txt", get(ui::robots_txt))
-        .route("/sitemap.xml", get(ui::sitemap_xml))
-        .route("/", get(auth::home))
-        .route("/login", get(auth::login_page))
-        .route("/login/", get(|| async { Redirect::permanent("/login") }))
-        .route("/how-it-works", get(ui::how_it_works_html))
-        .route("/how-it-works/", get(|| async { Redirect::permanent("/how-it-works") }))
-        .route("/How-it-works", get(|| async { Redirect::permanent("/how-it-works") }))
-        .route("/How-it-works/", get(|| async { Redirect::permanent("/how-it-works") }))
-        .route("/github", get(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton") }))
-        .route("/github/", get(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton") }))
-        .route("/issues", get(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton/issues") }))
-        .route("/issues/", get(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton/issues") }))
-        .route("/terms-of-service", get(ui::terms_of_service_html))
-        .route("/terms-of-service/", get(|| async { Redirect::permanent("/terms-of-service") }))
-        .route("/privacy-policy", get(ui::privacy_policy_html))
-        .route("/privacy-policy/", get(|| async { Redirect::permanent("/privacy-policy") }))
-        .route("/privacy", get(|| async { Redirect::permanent("/privacy-policy") }))
-        .route("/privacy/", get(|| async { Redirect::permanent("/privacy-policy") }))
-        .route("/terms", get(|| async { Redirect::permanent("/terms-of-service") }))
-        .route("/terms/", get(|| async { Redirect::permanent("/terms-of-service") }))
-        .route("/tos", get(|| async { Redirect::permanent("/terms-of-service") }))
-        .route("/tos/", get(|| async { Redirect::permanent("/terms-of-service") }))
-        .route("/community", get(|| async { Redirect::permanent("/community-guidelines") }))
-        .route("/community/", get(|| async { Redirect::permanent("/community-guidelines") }))
-        .route("/guidelines", get(|| async { Redirect::permanent("/community-guidelines") }))
-        .route("/guidelines/", get(|| async { Redirect::permanent("/community-guidelines") }))
-        .route("/copyright", get(|| async { Redirect::permanent("/copyright-complaints") }))
-        .route("/copyright/", get(|| async { Redirect::permanent("/copyright-complaints") }))
-        .route("/community-guidelines", get(ui::community_guidelines_html))
-        .route("/community-guidelines/", get(|| async { Redirect::permanent("/community-guidelines") }))
-        .route("/copyright-complaints", get(ui::copyright_complaints_html))
-        .route("/copyright-complaints/", get(|| async { Redirect::permanent("/copyright-complaints") }))
-        .route("/dmca", get(ui::dmca_html))
-        .route("/dmca/", get(|| async { Redirect::permanent("/dmca") }))
-        .route("/thank-you", get(|| async { Redirect::temporary("/#thank-you") }))
-        .route("/thank-you/", get(|| async { Redirect::temporary("/#thank-you") }))
-        .route("/status", get(ui::status_html))
-        .route("/status/", get(|| async { Redirect::permanent("/status") }))
-        .route("/garden", get(|| async { Redirect::permanent("/") }))
-        .route("/garden/", get(|| async { Redirect::permanent("/") }))
-        .route("/{user_id}/{guild_id}", get(auth::guild_page))
-        .route("/{user_id}/{guild_id}/", get(auth::guild_page))
-        .route("/oauth/start", post(auth::oauth_start).layer(axum::extract::DefaultBodyLimit::max(16 * 1024)))
-        .route("/oauth/callback", get(auth::oauth_callback))
-        .route("/api/bootstrap", get(auth::bootstrap))
-        .route("/api/security/cap", get(api::cap_config))
-        .route("/api/consent", get(api::policy_consent).post(api::accept_policy_consent))
-        .route("/api/cookies", get(api::cookie_consent).post(api::save_cookie_preferences))
-        .route("/api/logout", post(auth::logout))
-        .route("/api/system", get(api::system))
-        .route("/api/status", get(api::public_status))
-        .route("/api/integrations", get(api::integrations))
-        .route("/api/logs", get(api::logs))
-        .route("/api/guilds/{guild_id}/issues", post(api::report_issue))
-        .route("/api/guilds/{guild_id}/overview", get(api::overview))
-        .route("/api/guilds/{guild_id}/settings", get(api::server_settings).put(api::save_server_settings))
-        .route("/api/guilds/{guild_id}/archive-settings", get(api::archive_settings).put(api::save_archive_settings))
-        .route("/api/guilds/{guild_id}/commands", get(api::commands).put(api::save_commands))
-        .route("/api/guilds/{guild_id}/command-access", get(api::command_access))
-        .route("/api/guilds/{guild_id}/command-access/{command}", put(api::set_command_access))
-        .route("/api/guilds/{guild_id}/commands/{*fullname}", put(api::set_command))
-        .route("/api/guilds/{guild_id}/sync", post(api::sync_guild))
-        .route("/api/guilds/{guild_id}/reset", post(api::reset_guild))
-        .route("/api/guilds/{guild_id}/audit", get(api::audit))
-        .route("/api/guilds/{guild_id}/database", get(api::database))
-        .route("/api/guilds/{guild_id}/search", get(api::database_search))
-        .route("/api/guilds/{guild_id}/atlas", get(api::atlas))
-        .route("/_next/{*path}", get(ui::next_asset))
-        .route("/brand/{*path}", get(ui::brand_asset))
-        .route("/fonts/{*path}", get(ui::font_asset))
-        .route("/icon.svg", get(ui::app_icon))
-        .route("/apple-touch-icon.png", get(ui::apple_touch_icon))
-        .route("/custom-roles/", get(|| async { Redirect::permanent("/custom-roles") }))
-        .route("/custom-roles.html", get(|| async { Redirect::permanent("/custom-roles") }))
-        .route("/custom-roles/index.html", get(|| async { Redirect::permanent("/custom-roles") }))
-        .route("/custom-roles", any(api::custom_roles_proxy))
-        .route("/custom-roles/api/{*path}", any(api::custom_roles_proxy))
-        .fallback(not_found)
-        .route_layer(axum::middleware::from_fn_with_state(state.clone(), security_headers))
-        .with_state(state)
+pub fn configure(config: &mut web::ServiceConfig) {
+    config
+        .route("/health/ready", web::get().to(readiness))
+        .route("/robots.txt", web::get().to(ui::robots_txt))
+        .route("/sitemap.xml", web::get().to(ui::sitemap_xml))
+        .route("/", web::get().to(auth::home))
+        .route("/login", web::get().to(auth::login_page))
+        .route("/login/", web::get().to(|| async { Redirect::permanent("/login").into_response() }))
+        .route("/how-it-works", web::get().to(ui::how_it_works_html))
+        .route("/how-it-works/", web::get().to(|| async { Redirect::permanent("/how-it-works").into_response() }))
+        .route("/How-it-works", web::get().to(|| async { Redirect::permanent("/how-it-works").into_response() }))
+        .route("/How-it-works/", web::get().to(|| async { Redirect::permanent("/how-it-works").into_response() }))
+        .route("/github", web::get().to(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton").into_response() }))
+        .route("/github/", web::get().to(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton").into_response() }))
+        .route("/issues", web::get().to(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton/issues").into_response() }))
+        .route("/issues/", web::get().to(|| async { Redirect::permanent("https://github.com/Kyerstorm/Lemegeton/issues").into_response() }))
+        .route("/terms-of-service", web::get().to(ui::terms_of_service_html))
+        .route("/terms-of-service/", web::get().to(|| async { Redirect::permanent("/terms-of-service").into_response() }))
+        .route("/privacy-policy", web::get().to(ui::privacy_policy_html))
+        .route("/privacy-policy/", web::get().to(|| async { Redirect::permanent("/privacy-policy").into_response() }))
+        .route("/privacy", web::get().to(|| async { Redirect::permanent("/privacy-policy").into_response() }))
+        .route("/privacy/", web::get().to(|| async { Redirect::permanent("/privacy-policy").into_response() }))
+        .route("/terms", web::get().to(|| async { Redirect::permanent("/terms-of-service").into_response() }))
+        .route("/terms/", web::get().to(|| async { Redirect::permanent("/terms-of-service").into_response() }))
+        .route("/tos", web::get().to(|| async { Redirect::permanent("/terms-of-service").into_response() }))
+        .route("/tos/", web::get().to(|| async { Redirect::permanent("/terms-of-service").into_response() }))
+        .route("/community", web::get().to(|| async { Redirect::permanent("/community-guidelines").into_response() }))
+        .route("/community/", web::get().to(|| async { Redirect::permanent("/community-guidelines").into_response() }))
+        .route("/guidelines", web::get().to(|| async { Redirect::permanent("/community-guidelines").into_response() }))
+        .route("/guidelines/", web::get().to(|| async { Redirect::permanent("/community-guidelines").into_response() }))
+        .route("/copyright", web::get().to(|| async { Redirect::permanent("/copyright-complaints").into_response() }))
+        .route("/copyright/", web::get().to(|| async { Redirect::permanent("/copyright-complaints").into_response() }))
+        .route("/community-guidelines", web::get().to(ui::community_guidelines_html))
+        .route("/community-guidelines/", web::get().to(|| async { Redirect::permanent("/community-guidelines").into_response() }))
+        .route("/copyright-complaints", web::get().to(ui::copyright_complaints_html))
+        .route("/copyright-complaints/", web::get().to(|| async { Redirect::permanent("/copyright-complaints").into_response() }))
+        .route("/dmca", web::get().to(ui::dmca_html))
+        .route("/dmca/", web::get().to(|| async { Redirect::permanent("/dmca").into_response() }))
+        .route("/thank-you", web::get().to(|| async { Redirect::temporary("/#thank-you").into_response() }))
+        .route("/thank-you/", web::get().to(|| async { Redirect::temporary("/#thank-you").into_response() }))
+        .route("/status", web::get().to(ui::status_html))
+        .route("/status/", web::get().to(|| async { Redirect::permanent("/status").into_response() }))
+        .route("/garden", web::get().to(|| async { Redirect::permanent("/").into_response() }))
+        .route("/garden/", web::get().to(|| async { Redirect::permanent("/").into_response() }))
+        .route("/oauth/start", web::post().to(auth::oauth_start))
+        .route("/oauth/callback", web::get().to(auth::oauth_callback))
+        .route("/api/bootstrap", web::get().to(auth::bootstrap))
+        .route("/api/security/cap", web::get().to(api::cap_config))
+        .service(web::resource("/api/consent")
+            .route(web::get().to(api::policy_consent))
+            .route(web::post().to(api::accept_policy_consent)))
+        .service(web::resource("/api/cookies")
+            .route(web::get().to(api::cookie_consent))
+            .route(web::post().to(api::save_cookie_preferences)))
+        .route("/api/logout", web::post().to(auth::logout))
+        .route("/api/system", web::get().to(api::system))
+        .route("/api/status", web::get().to(api::public_status))
+        .route("/api/integrations", web::get().to(api::integrations))
+        .route("/api/logs", web::get().to(api::logs))
+        .route("/api/audit/integrity", web::get().to(api::audit_integrity))
+        .route("/api/audit/checkpoint", web::post().to(api::create_audit_checkpoint))
+        .route("/api/guilds/{guild_id}/issues", web::post().to(api::report_issue))
+        .route("/api/guilds/{guild_id}/overview", web::get().to(api::overview))
+        .service(web::resource("/api/guilds/{guild_id}/settings")
+            .route(web::get().to(api::server_settings))
+            .route(web::put().to(api::save_server_settings)))
+        .service(web::resource("/api/guilds/{guild_id}/archive-settings")
+            .route(web::get().to(api::archive_settings))
+            .route(web::put().to(api::save_archive_settings)))
+        .service(web::resource("/api/guilds/{guild_id}/commands")
+            .route(web::get().to(api::commands))
+            .route(web::put().to(api::save_commands)))
+        .route("/api/guilds/{guild_id}/command-access", web::get().to(api::command_access))
+        .route("/api/guilds/{guild_id}/command-access/{command}", web::put().to(api::set_command_access))
+        .route("/api/guilds/{guild_id}/commands/{fullname:.*}", web::put().to(api::set_command))
+        .route("/api/guilds/{guild_id}/sync", web::post().to(api::sync_guild))
+        .route("/api/guilds/{guild_id}/reset", web::post().to(api::reset_guild))
+        .route("/api/guilds/{guild_id}/audit", web::get().to(api::audit))
+        .route("/api/guilds/{guild_id}/database", web::get().to(api::database))
+        .route("/api/guilds/{guild_id}/search", web::get().to(api::database_search))
+        .route("/api/guilds/{guild_id}/atlas", web::get().to(api::atlas))
+        .route("/_next/{path:.*}", web::get().to(ui::next_asset))
+        .route("/brand/{path:.*}", web::get().to(ui::brand_asset))
+        .route("/fonts/{path:.*}", web::get().to(ui::font_asset))
+        .route("/icon.svg", web::get().to(ui::app_icon))
+        .route("/apple-touch-icon.png", web::get().to(ui::apple_touch_icon))
+        .route("/custom-roles/", web::get().to(|| async { Redirect::permanent("/custom-roles").into_response() }))
+        .route("/custom-roles.html", web::get().to(|| async { Redirect::permanent("/custom-roles").into_response() }))
+        .route("/custom-roles/index.html", web::get().to(|| async { Redirect::permanent("/custom-roles").into_response() }))
+        .route("/custom-roles", web::route().to(api::custom_roles_proxy))
+        .route("/custom-roles/api/{path:.*}", web::route().to(api::custom_roles_proxy))
+        .route("/{user_id}/{guild_id}", web::get().to(auth::guild_page))
+        .route("/{user_id}/{guild_id}/", web::get().to(auth::guild_page))
+        .default_service(web::route().to(not_found));
 }
-
 
 #[cfg(test)]
 mod tests {

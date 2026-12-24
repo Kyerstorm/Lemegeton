@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ACTION_FEEDBACK_EVENT, api, errorMessage, reportRuntimeIssue, requestErrorStatus, type ActionFeedbackDetail } from "./Lib/api";
+import { ACTION_FEEDBACK_EVENT, api, errorMessage, reportRuntimeIssue, requestErrorStatus, type ActionFeedbackDetail } from "./lib/api";
+import { clearRememberedGuild, getRememberedGuild, setRememberedGuild } from "./lib/cookies";
 import type {
   AtlasGraphEdge,
   AtlasGraphNode,
@@ -28,35 +29,35 @@ import type {
   SystemStatus,
   Toast,
   User,
-} from "./Types/dashboard";
-import { DashboardOverlays } from "./Components/Layout/DashboardOverlays";
-import { ExtensionsPage } from "./Components/Features/Extensions/ExtensionsPage";
-import { AuditHistory } from "./Components/Features/Activity/AuditHistory";
-import { DiagnosticsPage } from "./Components/Features/Diagnostics/DiagnosticsPage";
-import { RuntimeLogs } from "./Components/Features/Logs/RuntimeLogs";
-import { IntegrationsPage } from "./Components/Features/Integrations/IntegrationsPage";
-import { DatabaseStatus } from "./Components/Features/Persistence/DatabaseStatus";
-import { DashboardShell } from "./Components/Layout/DashboardShell";
-import { Sidebar } from "./Components/Layout/Sidebar";
-import { Topbar } from "./Components/Layout/Topbar";
-import { MobileNavigation } from "./Components/Layout/MobileNavigation";
-import { LoginScreen } from "./Components/Features/Authentication/LoginScreen";
-import { SessionProvider } from "./Components/Features/Authentication/useSession";
-import { SessionGuard } from "./Components/Features/Authentication/SessionGuard";
-import { ConsentProvider } from "./Components/Features/Consent/useConsent";
-import { ConsentGate } from "./Components/Features/Consent/ConsentGate";
-import { UnsavedChangesDialog } from "./Components/Forms/UnsavedChangesDialog";
-import { ReceiptThankYou } from "./Components/Feedback/ReceiptThankYou";
-import { PAGES, type Page } from "./Components/Layout/navigation";
-import { number } from "./Components/Features/Overview/format";
-import { Icon, type IconName } from "./Components/Icons";
-import { DashboardSkeleton } from "./Components/Feedback/LoadingState";
-import { OverviewPage } from "./Components/Features/Overview/OverviewPage";
-import { KnowledgeAtlasPage } from "./Components/Features/KnowledgeAtlas/KnowledgeAtlasPage";
-import { CommandsPage } from "./Components/Features/Commands/CommandsPage";
-import { ArchiveSettingsPage } from "./Components/Features/Archive/ArchiveSettingsPage";
-import { ServerSettingsPage } from "./Components/Features/Settings/ServerSettingsPage";
-import { useCommandSettings } from "./Components/Features/Commands/useCommandSettings";
+} from "./types/dashboard";
+import { DashboardOverlays } from "./components/layout/DashboardOverlays";
+import { ExtensionsPage } from "./components/features/extensions/ExtensionsPage";
+import { AuditHistory } from "./components/features/activity/AuditHistory";
+import { DiagnosticsPage } from "./components/features/diagnostics/DiagnosticsPage";
+import { RuntimeLogs } from "./components/features/logs/RuntimeLogs";
+import { IntegrationsPage } from "./components/features/integrations/IntegrationsPage";
+import { DatabaseStatus } from "./components/features/persistence/DatabaseStatus";
+import { DashboardShell } from "./components/layout/DashboardShell";
+import { Sidebar } from "./components/layout/Sidebar";
+import { Topbar } from "./components/layout/Topbar";
+import { MobileNavigation } from "./components/layout/MobileNavigation";
+import { LoginScreen } from "./components/features/authentication/LoginScreen";
+import { SessionProvider } from "./components/features/authentication/useSession";
+import { SessionGuard } from "./components/features/authentication/SessionGuard";
+import { ConsentProvider } from "./components/features/consent/useConsent";
+import { ConsentGate } from "./components/features/consent/ConsentGate";
+import { UnsavedChangesDialog } from "./components/forms/UnsavedChangesDialog";
+import { ReceiptThankYou } from "./components/feedback/ReceiptThankYou";
+import { PAGES, type Page } from "./components/layout/navigation";
+import { number } from "./lib/format";
+import { Icon, type IconName } from "./components/icons";
+import { DashboardSkeleton } from "./components/feedback/LoadingState";
+import { OverviewPage } from "./components/features/overview/OverviewPage";
+import { KnowledgeAtlasPage } from "./components/features/knowledgeatlas/KnowledgeAtlasPage";
+import { CommandsPage } from "./components/features/commands/CommandsPage";
+import { ArchiveSettingsPage } from "./components/features/archive/ArchiveSettingsPage";
+import { ServerSettingsPage } from "./components/features/settings/ServerSettingsPage";
+import { useCommandSettings } from "./components/features/commands/useCommandSettings";
 
 
 
@@ -293,10 +294,8 @@ export default function App() {
 
   useEffect(() => {
     if (preferencesAllowed === null || !cookiePreferencesSaved) return;
-    try {
-      if (!preferencesAllowed) window.localStorage.removeItem("lemegeton:selected-guild");
-      else if (guildId) window.localStorage.setItem("lemegeton:selected-guild", String(guildId));
-    } catch {   }
+    if (!preferencesAllowed) clearRememberedGuild();
+    else if (guildId) setRememberedGuild(String(guildId));
   }, [preferencesAllowed, cookiePreferencesSaved, guildId]);
 
   const currentGuild = useMemo(() => guilds.find((item) => String(item.id) === String(guildId)), [guilds, guildId]);
@@ -593,10 +592,7 @@ export default function App() {
       if (!active) return;
       setCookiePreferencesSaved(preferenceSaved);
       let rememberedGuild = "";
-      if (rememberServer) {
-        try { rememberedGuild = window.localStorage.getItem("lemegeton:selected-guild") || ""; }
-        catch {   }
-      }
+      if (rememberServer) rememberedGuild = getRememberedGuild() || "";
       const canSelect = (candidate: unknown) => candidate != null && availableGuilds.some((guild) => String(guild.id) === String(candidate) && guild.bot_installed);
       if (routeUserId && data.user.id !== routeUserId) {
         window.location.assign("/login");

@@ -1,29 +1,36 @@
 use super::*;
-use axum::{response::IntoResponse, Json};
+use actix_web::{web, App, HttpResponse, HttpServer};
+use crate::web_types::Headers;
 use serde_json::json;
-use std::collections::HashSet;
-    use axum::http::HeaderValue;
-    async fn mock_dashboard_bridge(headers: HeaderMap) -> impl IntoResponse {
+use std::{
+    collections::HashSet,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+};
+
+    async fn mock_dashboard_bridge(headers: Headers) -> HttpResponse {
         let authorized = headers.get(header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
             == Some("Bearer acceptance-bridge-secret-0123456789");
         if authorized {
-            (StatusCode::OK, Json(json!({"guilds":[{"id":"12345678901234567","name":"Acceptance guild"}]}))).into_response()
+            HttpResponse::Ok().json(json!({"guilds":[{"id":"12345678901234567","name":"Acceptance guild"}]}))
         } else {
-            (StatusCode::UNAUTHORIZED, Json(json!({"error":"Unauthorized"}))).into_response()
+            HttpResponse::Unauthorized().json(json!({"error":"Unauthorized"}))
         }
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn rust_dashboard_bridge_authenticates_to_the_node_bridge_with_the_shared_secret() {
-        use axum::{routing::get, Router};
-
-        let app = Router::new().route("/guilds", get(mock_dashboard_bridge));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
-        });
+        let server = HttpServer::new(|| {
+            App::new().route("/guilds", web::get().to(mock_dashboard_bridge))
+        })
+        .bind(("127.0.0.1", 0))
+        .unwrap();
+        let address = server.addrs()[0];
+        let handle = server.handle();
+        actix_web::rt::spawn(server.run());
 
         let mut config = test_state().config.as_ref().clone();
         config.bridge_url = format!("http://{address}");
@@ -38,7 +45,59 @@ use std::collections::HashSet;
             .await.unwrap_err();
         assert_eq!(unauthorized.status, StatusCode::SERVICE_UNAVAILABLE);
 
-        server.abort();
+        handle.stop(true).await;
+    }
+
+
+    #[actix_web::test]
+    async fn dashboard_http_client_does_not_follow_internal_bridge_redirects() {
+        let target_hits = Arc::new(AtomicUsize::new(0));
+        let target_counter = target_hits.clone();
+        let target_server = HttpServer::new(move || {
+            let hits = target_counter.clone();
+            App::new().route("/collect", web::get().to(move || {
+                let hits = hits.clone();
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    HttpResponse::Ok().json(json!({"received": true}))
+                }
+            }))
+        })
+        .bind(("127.0.0.1", 0))
+        .unwrap();
+        let target_address = target_server.addrs()[0];
+        let target_handle = target_server.handle();
+        actix_web::rt::spawn(target_server.run());
+
+        let redirect_target = format!("http://{target_address}/collect");
+        let redirect_server = HttpServer::new(move || {
+            let location = redirect_target.clone();
+            App::new().route("/guilds", web::get().to(move || {
+                let location = location.clone();
+                async move {
+                    HttpResponse::Found()
+                        .insert_header((header::LOCATION, location))
+                        .json(json!({"error": "redirect response"}))
+                }
+            }))
+        })
+        .bind(("127.0.0.1", 0))
+        .unwrap();
+        let redirect_address = redirect_server.addrs()[0];
+        let redirect_handle = redirect_server.handle();
+        actix_web::rt::spawn(redirect_server.run());
+
+        let mut config = test_state().config.as_ref().clone();
+        config.bridge_url = format!("http://{redirect_address}");
+        config.bridge_secret = "acceptance-bridge-secret-0123456789".to_string();
+        let state = AppState::new(config);
+        let result = bridge_json(&state, Method::GET, "/guilds", None).await;
+
+        assert!(result.is_err());
+        assert_eq!(target_hits.load(Ordering::SeqCst), 0);
+
+        redirect_handle.stop(true).await;
+        target_handle.stop(true).await;
     }
 
 
@@ -111,7 +170,7 @@ use std::collections::HashSet;
         assert!(config.validate_public_configuration().is_err());
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn oauth_start_rate_limit_blocks_excessive_attempts() {
         let state = test_state();
         for _ in 0..60 {
@@ -136,7 +195,22 @@ use std::collections::HashSet;
         assert_eq!(cookie_value(&headers, "session").as_deref(), None);
     }
 
-    #[tokio::test]
+    #[test]
+    fn cookie_parser_handles_multiple_headers_and_rejects_duplicate_names() {
+        let mut headers = HeaderMap::new();
+        headers.append(
+            header::COOKIE,
+            HeaderValue::from_static("theme=dark; lemegeton_session=first"),
+        );
+        headers.append(header::COOKIE, HeaderValue::from_static("other=value"));
+
+        assert_eq!(cookie_value(&headers, "lemegeton_session").as_deref(), Some("first"));
+
+        headers.append(header::COOKIE, HeaderValue::from_static("lemegeton_session=second"));
+        assert_eq!(cookie_value(&headers, "lemegeton_session"), None);
+    }
+
+    #[actix_web::test]
     async fn production_session_cookie_requires_the_host_prefixed_name() {
         let state = test_state();
         state.store.insert_session("test-session", &test_session("csrf-secret", now_secs() + 600), now_secs(), 100).await.unwrap();
@@ -153,7 +227,7 @@ use std::collections::HashSet;
         ));
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn localhost_session_cookie_keeps_the_unprefixed_name() {
         let mut config = test_state().config.as_ref().clone();
         config.secure_cookie = false;
@@ -165,7 +239,7 @@ use std::collections::HashSet;
         assert!(session_from_headers(&state, &legacy).await.is_ok());
     }
 
-    #[tokio::test]
+    #[actix_web::test]
     async fn writes_require_matching_origin_and_csrf_token() {
         let state = test_state();
         state.store.insert_session("test-session", &test_session("csrf-secret", now_secs() + 600), now_secs(), 100).await.unwrap();
@@ -174,14 +248,14 @@ use std::collections::HashSet;
         assert!(matches!(write_session(&state, &session_headers(Some("csrf-secret"), Some("https://attacker.example"))).await, Err(e) if e.status == StatusCode::FORBIDDEN));
         assert!(write_session(&state, &session_headers(Some("csrf-secret"), Some("https://dashboard.example"))).await.is_ok());
     }
-    #[tokio::test]
+    #[actix_web::test]
     async fn expired_sessions_are_removed_and_rejected() {
         let state = test_state();
         state.store.insert_session("test-session", &test_session("csrf-secret", now_secs().saturating_sub(1)), now_secs().saturating_sub(2), 100).await.unwrap();
         assert!(matches!(session_from_headers(&state, &session_headers(None, None)).await, Err(e) if e.status == StatusCode::UNAUTHORIZED));
         assert!(state.store.get_session("test-session", now_secs(), 3600).await.unwrap().is_none());
     }
-    #[tokio::test]
+    #[actix_web::test]
     async fn write_rate_limit_rejects_the_31st_change_in_a_minute() {
         let state = test_state();
         state.store.insert_session("test-session", &test_session("csrf-secret", now_secs() + 600), now_secs(), 100).await.unwrap();

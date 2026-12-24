@@ -4,7 +4,7 @@ import {
   filterMediaNightCandidates,
   sampleMediaNightCandidates,
 } from "../../helpers/community/community-rankings.js";
-import type { AniListMediaNightCandidate } from "../../helpers/integration/anilist.js";
+import type { AniListMediaNightCandidate } from "../../helpers/integration/anime/anilist.js";
 
 const candidates: AniListMediaNightCandidate[] = [
   {

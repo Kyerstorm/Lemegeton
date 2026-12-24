@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RoleStudio } from "../../src/Components/Features/CustomRoles/RoleStudio";
+import { RoleStudio } from "../../src/components/features/customroles/RoleStudio";
 
 describe("RoleStudio", () => {
   beforeEach(() => {

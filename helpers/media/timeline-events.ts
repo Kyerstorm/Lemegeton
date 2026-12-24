@@ -1,4 +1,4 @@
-import type { WikidataRelation } from "../integration/wikidata.js";
+import type { WikidataRelation } from "../integration/metadata/wikidata.js";
 
 export type TimelineDatePrecision = "day" | "month" | "year" | "unknown";
 

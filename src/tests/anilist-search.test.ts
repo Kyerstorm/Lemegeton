@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AniListClient } from "../../helpers/integration/anilist.js";
+import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 
 function makeClient(queries: Array<{ query: string; variables: Record<string, unknown> }>): AniListClient {
   return new AniListClient("https://anilist.example/graphql", 1_000, async (_input, init) => {

@@ -1,4 +1,5 @@
 import type { Guild, GuildMember, Role } from "discord.js";
+import { z } from "zod";
 import type { CustomRoleRecord, CustomRoleSettings } from "./custom-roles.js";
 
 export const DEFAULT_PROTECTED_WORDS = [
@@ -9,6 +10,14 @@ export const DEFAULT_PROTECTED_WORDS = [
 const HEX_COLOR = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 export const HOLOGRAPHIC_COLORS = [11127295, 16759788, 16761760] as const;
 const STANDARD_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)$/u;
+const customRoleEmojiSchema = z.string().trim().max(32)
+  .refine(value => Boolean(value) && !value.startsWith("<") && STANDARD_EMOJI.test(value));
+const customRoleColorSchema = z.string().trim().regex(HEX_COLOR).transform(input => {
+  const digits = HEX_COLOR.exec(input)?.[1] ?? "";
+  const expanded = digits.length === 3 ? [...digits].map(value => value + value).join("") : digits;
+  const value = Number.parseInt(expanded, 16);
+  return value === 0 ? 0x010101 : value;
+});
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", "$": "s", "!": "i", "|": "l" };
 
 
@@ -62,17 +71,13 @@ function containsProtectedWord(name: string, word: string): boolean {
 }
 
 export function validateCustomRoleEmoji(input: string): string | null {
-  const emoji = input.trim();
-  return emoji && emoji.length <= 32 && !emoji.startsWith("<") && STANDARD_EMOJI.test(emoji) ? emoji : null;
+  const parsed = customRoleEmojiSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
 }
 
 export function parseCustomRoleColor(input: string): number | null {
-  const match = HEX_COLOR.exec(input.trim());
-  if (!match) return null;
-  const digits = match[1] ?? "";
-  const expanded = digits.length === 3 ? [...digits].map(value => value + value).join("") : digits;
-  const value = Number.parseInt(expanded, 16);
-  return value === 0 ? 0x010101 : value;
+  const parsed = customRoleColorSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
 }
 
 export function validateCustomRoleName(

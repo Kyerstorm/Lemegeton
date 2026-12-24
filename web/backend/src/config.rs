@@ -44,7 +44,7 @@ impl AppConfig {
     pub fn oauth_ready(&self) -> bool { !self.client_id.is_empty() && !self.client_secret.is_empty() && !self.redirect_uri.is_empty() }
 
     pub fn validate_public_configuration(&self) -> Result<(), String> {
-        let public = reqwest::Url::parse(&self.public_origin)
+        let public = url::Url::parse(&self.public_origin)
             .map_err(|_| "DASHBOARD_PUBLIC_URL must be a valid origin URL.".to_string())?;
         if !public.username().is_empty() || public.password().is_some()
             || public.path() != "/" || public.query().is_some() || public.fragment().is_some() {
@@ -60,7 +60,7 @@ impl AppConfig {
             return Err("DASHBOARD_COOKIE_SECURE must be true when DASHBOARD_PUBLIC_URL uses HTTPS.".to_string());
         }
 
-        let redirect = reqwest::Url::parse(&self.redirect_uri)
+        let redirect = url::Url::parse(&self.redirect_uri)
             .map_err(|_| "DASHBOARD_REDIRECT_URI must be a valid URL.".to_string())?;
         if !redirect.username().is_empty() || redirect.password().is_some()
             || redirect.query().is_some() || redirect.fragment().is_some()

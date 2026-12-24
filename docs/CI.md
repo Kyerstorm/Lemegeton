@@ -6,7 +6,7 @@ This guide describes the single GitHub Actions workflow used by the v3 implement
 
 The unified workflow is triggered by pushes to `lemegeton-v3`, pull requests targeting `multi_guild` (the base of Draft PR #17), and manual dispatch. CI does not push commits, generate stats, or deploy to `multi_guild`.
 
-The workflow file is intentionally maintained only on `lemegeton-v3`. GitHub requires a `workflow_dispatch` definition to exist on the repository's default branch before it can be manually dispatched. The current default branch is `multi_guild`; this change does not modify it or make the manual-dispatch UI available yet. Do not copy the workflow to `multi_guild` or change the default branch without explicit approval.
+The workflow file is intentionally maintained only on `lemegeton-v3`. The release SBOM attestation job is skipped for pull-request events, so an untrusted PR build never receives the OIDC and attestation permissions. GitHub requires a `workflow_dispatch` definition to exist on the repository's default branch before it can be manually dispatched. The current default branch is `multi_guild`; this change does not modify it or make the manual-dispatch UI available yet. Do not copy the workflow to `multi_guild` or change the default branch without explicit approval.
 
 ## One workflow, one continuous run
 
@@ -21,13 +21,13 @@ The first `ci_start` job opens a dedicated GitHub Check Run named `Lemegeton CI`
 | Stage | Checks |
 |---|---|
 | Bot | Root TypeScript type-check; native Rust and RocksDB addon build; emitted Node test suite |
-| Dashboard frontend | Next.js type-check; unit/component tests; Webpack static production export; BLA 3.10.8 `bankrupt` protection of browser bundles with verified honey source maps; Chromium browser E2E; required routes and assets |
+| Dashboard frontend | Next.js type-check; unit/component tests; Webpack static production export; protected browser bundles with verified source maps; Chromium browser E2E; required routes and assets |
 | Dashboard backend | Rust formatting check; Clippy with warnings denied; storage and workspace tests; optimized Rust build |
 | Container | Startup script and ShellCheck; root and Cap Compose validation; production Docker build; non-root runtime contract; hardened route/header smoke tests; Trivy image scan; Nuclei and OWASP ZAP DAST against a disposable local dashboard; validated CycloneDX image SBOM artifact |
 | Repository hygiene | JSON parsing; `.env.example` validation; maintenance-script and shell syntax; whitespace check |
 | Scraper security | URL, DNS, IPv6 and redirect SSRF regression tests |
 | Reverse-engineering resilience | Synthetic prompt-injection, fabricated-claim, path/symlink and bounded-resource tests |
-| BLA defense | BLA 3.10.8 packaging lint, source workorder generation and weave verification; production image hardening for compiled bot, dashboard, worker and native outputs |
+| Artifact protection | Source checks and build-output hardening for the compiled bot, dashboard, worker and native outputs |
 | CodeQL | Security-extended and security-and-quality analysis for JavaScript/TypeScript, C++, Python, Rust and GitHub Actions; compiles the RocksDB addon and Rust workspace for extraction |
 | Dependency audit | Root npm, frontend npm, Rust Cargo and isolated Botasaurus Python dependency audits; script-disabled npm installs verify registry signatures and available provenance attestations |
 | Secret detection | Gitleaks scan of current files and full Git history; PR comments disabled |
@@ -37,21 +37,19 @@ The first `ci_start` job opens a dedicated GitHub Check Run named `Lemegeton CI`
 | Python worker | Bandit static analysis plus pip-audit against the isolated worker requirements |
 | DAST | Nuclei misconfiguration/exposure/CVE templates and OWASP ZAP full active scan against a fresh local dashboard container only; no production endpoints or persistent user data |
 
-The dashboard remains Next.js 16. Its development build continues to use Turbopack, while the production export uses Next.js' bundled Webpack so `BlaWebpackPlugin` can protect every emitted browser JavaScript chunk at `bankrupt` intensity. The plugin fails the build if a chunk cannot be transformed and emits BLA honey source maps; `npm run verify:bla` checks that every exported browser bundle references a valid BLA map and rejects ordinary source maps. The existing WGSL loader is registered for both build systems. The frontend is not converted to Vite and no second bundler is introduced.
+The dashboard remains on Next.js 16. Development uses Turbopack; the production export uses Next.js' bundled Webpack with the configured browser-bundle protection plugin. The build fails if a chunk cannot be processed. The export verifier checks that each bundle points to a valid protected source map and rejects ordinary source maps. The WGSL loader is registered with both bundlers. There is no Vite migration or second bundler.
 
-The production Docker build uses BLA 3.10.8 at the remaining shipped build-output boundaries: Rust dashboard executable, Firecrawl worker, compiled Discord bot JavaScript and native Node addons. These targets use the `bankrupt` intensity; the bot JavaScript also enables self-seal, while generated Rust and C headers are compiled into the native components. The dashboard's browser bundles are not hardened a second time by the CLI because the Webpack plugin has already protected them. The container job builds and smoke-tests the resulting image. BLA source lint and weave planning remain analysis/reporting checks; they do not rewrite the repository's TypeScript or Rust source.
+The production Docker build hardens the remaining shipped outputs: the Rust dashboard executable, Firecrawl worker, compiled Discord bot JavaScript and native Node addons. These targets use the highest configured protection level. The bot JavaScript also enables self-seal, and the generated Rust and C headers are compiled into the native components. The command-line step does not process the dashboard bundles a second time because the Webpack plugin has already protected them. The container job builds and smoke-tests the image. Source checks are review-only; they do not rewrite TypeScript or Rust files.
 
 Protected build outputs remain inside the production build/image rather than being committed as generated binaries or bundles. This keeps platform-specific executables, reproducible static exports and generated code out of source history while the configuration and verification code that produce them remain version-controlled.
 
 GitHub Actions are pinned to full commit SHAs. Downloaded scanner binaries are pinned to release versions and checked against SHA-256 digests. Repository permissions are read-only by default; CodeQL receives only the `security-events: write` permission needed to publish findings, and security tools receive only their required read permissions.
 
-The dependency audit generates temporary npm and Cargo lock graphs because the v3 repository currently has no committed root/frontend `package-lock.json` or workspace `Cargo.lock`. For npm, CI installs the generated lock graph with lifecycle scripts disabled, verifies registry signatures and available provenance attestations with `npm audit signatures`, then checks advisories from low severity upward. Cargo audits fail on reported advisories. This verifies package-registry integrity within each run, but it does not provide reproducible dependency resolution between runs. Committing reviewed lockfiles remains a separate supply-chain improvement.
+There is still one important reproducibility gap: the repository does not yet contain committed root and frontend `package-lock.json` files or a workspace `Cargo.lock`. The audit jobs create temporary lock graphs on each run, install those exact graphs with npm lifecycle scripts disabled, check registry signatures and available provenance with `npm audit signatures`, and run dependency advisory checks. That makes a single run internally consistent. It does **not** guarantee that the next run will resolve the same transitive versions. CI must not be described as lockfile-enforced until reviewed lockfiles are committed and the build uses them with `npm ci` and `cargo --locked`.
 
-Trivy also publishes validated CycloneDX SBOMs for the source dependency tree and the final production image as seven-day workflow artifacts. These inventories make the shipped package set inspectable independently of the vulnerability scan.
+Trivy publishes validated CycloneDX inventories for the source dependency tree and final production image. The image SBOM is uploaded with a SHA-256 checksum file. A separate job rechecks that checksum and, on trusted branch pushes, asks GitHub to publish a build-provenance attestation for the SBOM. The checksum helps detect a damaged or changed file; it does not establish who built it. The attestation connects the SBOM digest to the GitHub workflow identity, but it does not prove that the image is reproducible, that the image itself has been attested, or that its dependencies are safe.
 
 The DAST checks never target a production URL. Nuclei runs from a checksum-verified v3.11.1 release binary and is restricted to misconfiguration, exposure and CVE templates while excluding intrusive, fuzzing, denial-of-service and brute-force tags. OWASP ZAP runs its active scan only against the newly started local dashboard test container, which uses disposable local storage and no production credentials; its raw report and scanner logs stay on the ephemeral runner, while the public job summary exposes only finding counts.
-
-Shannon by Keygraph was evaluated as a direct AI-pentesting alternative. Its [official GitHub Action](https://github.com/KeygraphHQ/shannon-action) explicitly requires a private repository because assessment reports and logs can contain sensitive findings. This repository is public, so the Action is intentionally not configured. Shannon remains an option for a separately authorized private staging environment; it must never be pointed at production.
 
 ## Manual live acceptance
 

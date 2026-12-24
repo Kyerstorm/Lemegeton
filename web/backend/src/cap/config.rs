@@ -1,6 +1,6 @@
 use std::{env, net::IpAddr};
 
-use reqwest::Url;
+use url::Url;
 
 #[derive(Clone, Default)]
 pub(crate) struct CapConfig {

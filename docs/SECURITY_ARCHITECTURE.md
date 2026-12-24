@@ -33,13 +33,13 @@ Discord users and guild administrators, dashboard browsers, public source sites,
 
 ### Z1 — Public delivery
 
-The dashboard is served as a static Next.js export through the Rust/Axum service or a configured reverse proxy. The public delivery layer may serve login, policy and other public pages. It must not publish the bridge, database, object-store filesystem, worker administration API or raw operational logs.
+The dashboard is served as a static Next.js export through the Actix Web service or a configured reverse proxy. The public delivery layer may serve login, policy and other public pages. It must not publish the bridge, database, object-store filesystem, worker administration API or raw operational logs.
 
 **Deployment rule:** HTTPS must terminate at a trusted proxy or the service. In production, the public origin, callback URI and secure-cookie configuration must agree. Only the intended public port may be reachable from the Internet. The Compose example binds the dashboard to host loopback and uses an internal worker service; operators must preserve this boundary when adapting the file.
 
 ### Z2 — Authentication and policy enforcement
 
-The Rust/Axum backend is the browser-facing security boundary:
+The Actix Web backend is the browser-facing security boundary:
 
 <p align="center">
   <img src="../assets/dashboard-oauth-security.svg" alt="Five-stage Discord OAuth sequence showing browser initiation, a server-stored PKCE verifier, Discord S256 authorization, verified token exchange, and a server-side session." width="100%">
@@ -47,7 +47,8 @@ The Rust/Axum backend is the browser-facing security boundary:
 
 - receives the OAuth start and callback;
 - derives PKCE S256 and stores the verifier with the single-use state and browser-bound nonce;
-- stores dashboard sessions server-side;
+- stores dashboard sessions server-side with a sliding idle timeout capped by a 30-day absolute lifetime;
+- rejects and removes sessions after either expiry boundary, even when active requests continually renew the idle timeout;
 - checks session validity and refreshes Discord tokens server-side;
 - validates Origin and CSRF for state-changing requests;
 - applies request rate limits;
@@ -56,7 +57,7 @@ The Rust/Axum backend is the browser-facing security boundary:
 - applies security headers and consent policy;
 - calls only the configured private bridge.
 
-The TypeScript dashboard bridge is a second enforcement boundary. It authenticates the Rust service using a high-entropy bearer secret, resolves the guild from the live Discord client and rechecks the member's current guild authority before changing settings. The frontend's visibility rules are not an authorisation control.
+The TypeScript dashboard bridge is a second enforcement boundary. It authenticates the Rust service using a high-entropy bearer secret, resolves the guild from the live Discord client and rechecks the member's current guild authority before changing settings. Rust additionally verifies current Discord guild membership and the bot installation before forwarding server-setup requests; the original inviter remains an explicit setup exception, checked against the recorded inviter identity by the bridge. The frontend's visibility rules are not an authorisation control.
 
 ### Z3 — Discord application authority
 
@@ -96,7 +97,7 @@ The v3 data plane separates structured records from binary objects:
 | Shared libSQL | Guild settings, profiles, archive/community records, sessions and metadata | Parameterised queries, transaction boundaries, guild predicates, private file/volume access |
 | RocksDB | Private media bytes and object chunks | Private local path, controlled key access, size/chunk/digest validation |
 | Backup directory | Consistent libSQL snapshot plus RocksDB checkpoint | Operator-only access, encryption, integrity manifest, retention and restore verification |
-| Logs and audit | Operational events, diagnostics, guild changes | Restricted access, redaction, bounded retention and guild scope |
+| Security audit ledger | Versioned security events, actor/resource context, sequence and HMAC chain | Dedicated HMAC key ring, immutable events/checkpoints, retained-key verification and moderator-only diagnostics |
 
 The Rust dashboard service and TypeScript bot are intended to share the v3 storage architecture. A legacy session database path is an import source only; it must not become a second independently writable active database.
 
@@ -104,7 +105,15 @@ The Rust dashboard service and TypeScript bot are intended to share the v3 stora
 
 GitHub Actions, package registries, build scripts, Docker base images and artifact storage form a separate high-value trust zone. A malicious change here can bypass runtime checks.
 
-The inspected v3 workflow pins its visible GitHub Actions by full commit SHA, uses restricted workflow-level permissions and includes package audit, Bandit/pip-audit, Trivy, TypeScript, Rust and browser verification jobs. The Docker runtime uses UID 10001; the Compose services use read-only roots, dropped Linux capabilities and no-new-privileges. These are useful source-visible controls, not proof of protected branch settings or a secure host.
+The workflow pins third-party GitHub Actions to full commit SHAs and starts with read-only permissions. It runs TypeScript, Rust, browser, dependency, secret, filesystem, workflow and container checks. The production container runs as UID 10001; the Compose services use read-only roots, drop Linux capabilities and enable no-new-privileges.
+
+The image build also produces a CycloneDX SBOM and a SHA-256 sidecar. On trusted branch pushes, a separate job verifies the sidecar and publishes GitHub build provenance for that SBOM. This gives reviewers a verifiable link between the inventory file and the workflow that produced it. It does not attest the image binary itself or prove that rebuilding the same commit produces identical bytes. The repository still generates temporary npm and Cargo lock graphs during CI; dependency resolution is not yet repeatable across separate runs.
+
+<p align="center">
+  <img src="../assets/security-release-integrity.svg" alt="Security flow from Discord and browser identity checks through the private bot bridge, bounded public-source workers, encrypted stores, the tamper-evident audit ledger, and the signed SBOM build-provenance path." width="100%">
+</p>
+
+The diagram follows one request from the edge to private storage, then shows the separate route used to build and identify release inventory.
 
 ## 3. Identity and authorisation flow
 
@@ -170,7 +179,7 @@ Every server-side URL fetch creates an SSRF boundary:
 9. validate the returned content type and payload;
 10. retain provenance and a safe canonical source URL.
 
-DNS validation without binding the connection to the validated answer is vulnerable to rebinding. Application checks must be backed by worker/network egress policy. The Custom Roles image fetcher performs DNS answer checks; the Firecrawl bridge rejects private/reserved literal addresses and the isolated worker is configured for public-only network policy. These controls should be exercised end-to-end with adversarial DNS and redirect tests.
+DNS validation without binding the connection to the validated answer is vulnerable to rebinding. Application checks must be backed by worker/network egress policy. The Custom Roles image fetcher performs DNS answer checks; the Firecrawl bridge rejects private/reserved literal addresses and the isolated worker is configured for public-only network policy. The shared provider API transport requires HTTPS on the standard port, resolves provider hostnames, rejects private/reserved or mixed DNS answers, pins production connections to the validated IPv4/IPv6 addresses, caps response streams at 16 MiB before consumers can buffer them, and disables automatic redirects so credentials are not silently replayed to a redirect destination. The public-page scraper validates each redirect destination before issuing another request. Custom fetch adapters are trusted integrations and bypass the production transport's socket pinning; they must never be supplied with user-controlled destinations. These controls should be exercised end-to-end with adversarial DNS and redirect tests.
 
 ### 4.3 Scraping worker
 
@@ -192,11 +201,11 @@ The first-run guild retention decision is an explicit policy gate. Unset/invalid
 
 ### 5.4 Encrypted backups and recovery
 
-Backups contain a consistent libSQL snapshot, a RocksDB checkpoint and a versioned manifest describing component sizes and the RocksDB file count. The complete archive is streamed through ChaCha20-Poly1305 authenticated encryption. Its header records a format marker, key ID and random nonce; the authentication tag covers the header and encrypted stream. A SHA-256 digest and byte size for the encrypted bundle are stored in the shared database.
+Backups contain a consistent libSQL snapshot, a RocksDB checkpoint and a versioned manifest describing component sizes and the RocksDB file count. New version-2 manifests are signed with ML-DSA-65 over canonical metadata, and the signature is verified before any archive member is extracted. Historical version-1 manifests remain readable inside their authenticated encrypted bundles. Archive validation rejects duplicate members, unsafe paths, symlinks, hard links and unexpected entry types. The complete archive is streamed through ChaCha20-Poly1305 authenticated encryption. Its header records a format marker, key ID and random nonce; the authentication tag covers the header and encrypted stream. A SHA-256 digest and byte size for the encrypted bundle are stored in the shared database.
 
 The configured HTTPS off-site endpoint receives only the encrypted artifact. Its PUT contract includes a bearer token, encrypted content type and SHA-256 header; the endpoint must validate the digest before acknowledging the upload. Redirects are rejected. Retention deletes a remote object before deleting its local counterpart and retains at least three verified local recovery points. A pending or failed remote upload is not eligible for pruning.
 
-Rehearsal decrypts into a temporary directory, validates the manifest against the extracted components, opens the extracted libSQL database for integrity inspection and opens the RocksDB checkpoint through a separate native handle. It never replaces a live store. This is a component restore rehearsal, not proof of a production cutover or end-to-end Discord operation.
+Rehearsal authenticates and validates the manifest before extraction, then decrypts into a temporary directory, validates the manifest against the extracted components, opens the extracted libSQL database for integrity inspection and opens the RocksDB checkpoint through a separate native handle. It never replaces a live store. This is a component restore rehearsal, not proof of a production cutover or end-to-end Discord operation.
 
 ### 5.5 Post-quantum persisted encryption and key lifecycle
 
@@ -221,6 +230,20 @@ Do not assume all application columns or the live database file are transparentl
 Dashboard-originated guild feature and Archive-setting mutations emit outbox rows through database triggers inside the same libSQL transaction as the change. The bot worker uses expiring claim leases, bounded retries, idempotent handlers and a dead-letter state. Every event retains its guild ID; unsupported events fail closed and remain observable.
 
 FTS5 indexes store an explicit guild scope. Search results are constrained to the authenticated guild plus documents deliberately marked global; the Rust API and private bot bridge both validate guild membership/authority, and the bridge additionally checks the first-run retention gate. FTS snippets are returned as text and rendered by React without HTML interpretation.
+
+### 5.7 Tamper-evident security audit ledger
+
+Security events are distinct from diagnostic logs and guild activity history. The shared Rust/libSQL storage crate owns the single append-only ledger used by the TypeScript bot and Rust dashboard. Each version-1 event has a stable event ID, millisecond timestamp, taxonomy type, severity, actor/resource context, outcome, correlation ID and bounded attributes. The event schema rejects unknown event types, control characters, oversized values and credential-like attributes; token, cookie, password, authorization-code, private-key and session-credential fields are not permitted.
+
+The event payload is serialized from a fixed Rust structure with sorted attribute keys. Every event MAC uses HMAC-SHA-256 over a versioned structure containing the key ID, sequence, previous MAC and canonical event payload. The sequence and MAC are inserted in a single immediate libSQL transaction. Event IDs are unique and retries with the same ID/content are idempotent; reusing an ID for different contents fails. Update and delete triggers protect both event and checkpoint tables. These application/database constraints are not a defence against an attacker able to replace the entire database and its schema.
+
+The audit integrity key ring is dedicated to this purpose. Configure `DASHBOARD_AUDIT_INTEGRITY_KEYS` and `DASHBOARD_AUDIT_INTEGRITY_ACTIVE_KEY_ID` in both the bot and dashboard environments. Generate independent random 256-bit values; do not reuse database encryption, ML-KEM, ML-DSA, backup, OAuth, bridge or other secrets. During rotation, add the new key while retaining every historical key ID, switch the active ID, and restart both processes. Events retain the key ID that signed them, so historical verification continues to work while the old key remains available. A missing historical key makes verification fail closed.
+
+The ledger automatically creates a checkpoint every 100 records; operators may create one through the moderator-only dashboard diagnostics endpoint. Both processes verify the chain at startup and on a 15-minute schedule. A moderator-only API exposes verification status, current sequence, latest checkpoint, duration and bounded failure details. Startup refuses to serve if the ledger cannot be verified. Restoration verification is repeated when a restored database is opened by the services.
+
+Verification detects invalid HMACs, changed payloads, broken links, sequence gaps/reordering, missing checkpoint targets, invalid checkpoint MACs, and a tail shorter than a persisted checkpoint. A checkpoint stored only in the same local database is not an independent trust anchor. Truncation after the most recent checkpoint may therefore be undetectable until a later checkpoint, and a local ledger cannot guarantee protection when an attacker controls both its records and the integrity key. Stronger truncation guarantees require an independently controlled, off-host checkpoint destination and operational alerting.
+
+Correlation IDs are generated by the Rust HTTP middleware, returned in `X-Correlation-ID`, and used by dashboard audit events. Discord interactions use the Discord interaction ID; outbox failures use the durable outbox event ID. Event attributes contain only bounded operational identifiers and outcomes, never raw request bodies or secrets.
 
 ## 6. Browser security policy
 

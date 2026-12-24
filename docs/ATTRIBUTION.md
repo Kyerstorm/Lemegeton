@@ -25,6 +25,12 @@ This page credits the external design, interface, interaction, motion, and docum
 
 - [diagram-design by Cathryn Lavery](https://github.com/cathrynlavery/diagram-design) — editorial architecture diagrams, workflow and data-flow composition, typography, spacing, hierarchy, and SVG craft.
 
+## Additional research and accessibility references
+
+- [shadcn Design](https://shadcn.io/design), [DesignMD](https://designmd.app), [oh-my-design](https://oh-my-design.kr), [DesignMD Pro](https://designmdpro.app), [Web Design Hot](https://webdesignhot.com/design.md), [designmd.co](https://designmd.co), [OpenDesignMD](https://opendesignmd.com), [Inspo MCP](https://inspomcp.dev) and [FreeDesignMD](https://freedesignmd.com) — design-system examples, catalogues and implementation research.
+- [W3C WCAG 2.2](https://www.w3.org/TR/WCAG22/) — accessibility requirements and success criteria.
+- [Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/) — usability heuristics and evaluation methods.
+
 ## Third-party rights
 
 All names, marks, code, assets, and other materials remain the property of their respective owners. This acknowledgement does not change any source project's licence or terms, grant permission to reuse third-party material, or imply endorsement, sponsorship, or affiliation. Any direct reuse must follow the original source's applicable licence and attribution requirements.

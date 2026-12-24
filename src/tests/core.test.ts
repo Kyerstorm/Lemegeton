@@ -4,17 +4,17 @@ import {loadConfig} from "../../helpers/runtime/config.js";
 import {isModeratorCommandGuild} from "../../helpers/commands/moderation.js";
 import {isBotModerator} from "../../helpers/commands/moderation.js";
 import {isValidHttpsUrl,normalizeTags} from "../../helpers/security/security.js";
-import {validateSteamId} from "../../helpers/integration/steam.js";
+import {validateSteamId} from "../../helpers/integration/gaming/steam.js";
 import {nextLocalOccurrence} from "../../helpers/community/community.js";
-import {classifyArchiveUpload} from "../../helpers/media/media-storage.js";
+import {classifyArchiveUpload} from "../../helpers/storage/media-storage.js";
 import {ARCHIVE_TAG_CATALOG,searchArchiveTags} from "../../helpers/archive/archive.js";
-import {AniListClient} from "../../helpers/integration/anilist.js";
-import {findDepartedGuildProfileIds,getAniListProfileAchievements} from "../../helpers/runtime/profile.js";
+import {AniListClient} from "../../helpers/integration/anime/anilist.js";
+import {findDepartedGuildProfileIds,getAniListProfileAchievements} from "../../helpers/profiles/profile.js";
 import {allowPickerCall,clearPickerLinks,createPickerLink,lookupPickerLink} from "../../helpers/custom-roles/custom-role-picker-tokens.js";
 import {isPublicImageAddress} from "../../helpers/custom-roles/custom-role-picker-server.js";
 import sharp from "sharp";
 import {processCustomRoleIconImage,extractCustomRoleAvatarPalette} from "../../helpers/custom-roles/custom-role-images.js";
-import {normalizeAtlasTitle,normalizeAtlasCategory,safeAtlasUrl} from "../../helpers/integration/atlas.js";
+import {normalizeAtlasTitle,normalizeAtlasCategory,safeAtlasUrl} from "../../helpers/media/atlas.js";
 import {FEATURE_NAMES,isFeatureName,type FeatureSettings} from "../../helpers/runtime/settings.js";
 import {collectRuntimeHealth,dashboardCommandRows,dashboardGlobalCommandPayload,dashboardSecretMatches,isDashboardGuildId} from "../../helpers/dashboard/bridge.js";
 import {ApplicationIntegrationType,InteractionContextType} from "discord.js";
@@ -25,7 +25,7 @@ import {canConfigureGuildLeaveAction,isGuildLeaveAction} from "../../helpers/run
 import {missingChannelPermissions} from "../../helpers/runtime/server-diagnostics.js";
 import {parseUtcDateTime} from "../standalone/timestamp.js";
 import {extractAniListUsername} from "../standalone/convertlinks.js";
-import type {AniListRecentlyFinishedMedia} from "../../helpers/integration/anilist.js";
+import type {AniListRecentlyFinishedMedia} from "../../helpers/integration/anime/anilist.js";
 
 test("bot configuration requires valid Discord credentials and validates the AniList endpoint",()=>{
  assert.throws(()=>loadConfig({}),/DISCORD_TOKEN/);

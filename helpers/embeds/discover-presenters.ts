@@ -4,16 +4,16 @@ import {
   ButtonStyle,
   EmbedBuilder,
 } from "discord.js";
-import type { AniListMedia } from "../integration/anilist.js";
-import type { GoogleBook } from "../integration/google-books.js";
-import type { OpenLibraryWork } from "../integration/open-library.js";
-import type { MangaDexMedia } from "../integration/mangadex.js";
-import type { KitsuMedia } from "../integration/kitsu.js";
-import type { RoyalRoadClient } from "../integration/royal-road.js";
-import type { WebNovelMedia } from "../integration/webnovel-discovery.js";
-import type { TmdbMedia } from "../integration/tmdb.js";
-import type { IgdbGame } from "../integration/igdb.js";
-import type { SteamStoreGame } from "../integration/steam.js";
+import type { AniListMedia } from "../integration/anime/anilist.js";
+import type { GoogleBook } from "../integration/books/google-books.js";
+import type { OpenLibraryWork } from "../integration/books/open-library.js";
+import type { MangaDexMedia } from "../integration/manga/mangadex.js";
+import type { KitsuMedia } from "../integration/anime/kitsu.js";
+import type { RoyalRoadClient } from "../integration/webnovels/royal-road.js";
+import type { WebNovelMedia } from "../integration/webnovels/webnovel-discovery.js";
+import type { TmdbMedia } from "../integration/metadata/tmdb.js";
+import type { IgdbGame } from "../integration/gaming/igdb.js";
+import type { SteamStoreGame } from "../integration/gaming/steam.js";
 import { EMBED_COLOURS } from "./core.js";
 import { providerFooter } from "../emoji.js";
 import { cleanText, safeDisplay } from "../security/security.js";

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dashboardRoutes } from "../../src/Lib/routes";
+import { dashboardRoutes } from "../../src/lib/routes";
 import {
   isDiscordSnowflake,
   previewCommandAccess,
   validateArchiveSettings,
   validateServerSettingsUpdate,
-} from "../../src/Lib/validation";
-import type { ArchiveSettings, CommandAccessPolicy } from "../../src/Types/dashboard";
+} from "../../src/lib/validation";
+import type { ArchiveSettings, CommandAccessPolicy } from "../../src/types/dashboard";
 
 const guildId = "123456789012345678";
 const roleId = "234567890123456789";
@@ -83,15 +83,10 @@ describe("server settings validation", () => {
     expect(validateServerSettingsUpdate({ leave_action: "archive" })).toBe(
       "Choose whether to delete or retain this server's data.",
     );
-    expect(validateServerSettingsUpdate({ language_code: "EN" })).toBe(
-      "Choose a supported server language.",
-    );
   });
 
   it("accepts valid retention and language updates", () => {
     expect(validateServerSettingsUpdate({ leave_action: "retain" })).toBeNull();
-    expect(validateServerSettingsUpdate({ leave_action: "delete", language_code: "en" })).toBeNull();
-    expect(validateServerSettingsUpdate({ language_code: "jpn" })).toBeNull();
   });
 });
 

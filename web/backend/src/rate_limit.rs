@@ -1,4 +1,4 @@
-use axum::http::{HeaderMap, Method};
+use http::{HeaderMap, Method};
 use std::{collections::HashSet, net::IpAddr};
 
 use crate::state::{now_secs, session_from_headers, AppState};

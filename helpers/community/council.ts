@@ -3,16 +3,25 @@ import { query, queryOne, transaction, type DatabaseConnection } from "../../src
 import { cleanText, requireCleanText } from "../security/security.js";
 import { logger } from "../runtime/logger.js";
 import {
-  calculateRankedCouncilTally,
-  type CouncilBallot,
-  type CouncilTallyEntry,
-  type CouncilTallyRound,
-} from "./council-tally.js";
+  assertCouncilBallotSelection,
+  assertCouncilCanCancel,
+  assertCouncilCanReopen,
+  calculateCouncilTally,
+  calculateCouncilVotingOutcome,
+  createCouncilProposalDraft,
+  decideCouncilAmendmentReview,
+  emptyCouncilTally,
+  getCouncilNextPhaseStatus,
+  parseCouncilEvidenceLinks,
+  prepareCouncilAmendmentMerge,
+  validateCouncilVotingClosure,
+  validateCouncilVotingDuration,
+  type CouncilStatus,
+  type CouncilVotingMethod,
+} from "./council-domain.js";
+import type { CouncilBallot, CouncilTallyEntry, CouncilTallyRound } from "./council-tally.js";
+export type { CouncilStatus, CouncilVotingMethod } from "./council-domain.js";
 export type { CouncilBallot, CouncilTallyEntry, CouncilTallyRound } from "./council-tally.js";
-
-
-export type CouncilStatus = "review" | "deliberation" | "frozen" | "voting" | "passed" | "failed" | "cancelled";
-export type CouncilVotingMethod = "single" | "multiple" | "ranked";
 
 
 
@@ -90,19 +99,6 @@ let councilWorkerTimer: ReturnType<typeof setInterval> | undefined;
 let councilWorkerPromise: Promise<void> | undefined;
 
 
-function parseOptions(value: readonly string[]): Array<{ key: string; label: string }> {
-  const unique = new Map<string,string>();
-  for (const raw of value) {
-    const label = cleanText(raw, 80);
-    if (!label) continue;
-    const key = createHash("sha256").update(label.toLocaleLowerCase("en-US")).digest("hex").slice(0,12);
-    unique.set(key,label);
-  }
-  const options = [...unique].map(([key,label])=>({key,label}));
-  if (options.length < 2 || options.length > 10) throw new Error("A proposal needs between 2 and 10 distinct ballot options.");
-  return options;
-}
-
 function councilEncryptionKey(): Buffer {
   const secret = process.env.COUNCIL_BALLOT_ENCRYPTION_KEY?.trim();
   if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
@@ -151,27 +147,6 @@ function validateRoleId(roleId: string | null): void {
 
 function requireConfiguredRole(roleId: string | null, memberRoleIds: readonly string[] | undefined, message: string): void {
   if (roleId && !memberRoleIds?.includes(roleId)) throw new Error(message);
-}
-
-function parseEvidenceLinks(values: readonly string[] = []): string[] {
-  if (values.length > 5) throw new Error("A proposal can include up to five evidence links.");
-  const unique = new Set<string>();
-  for (const raw of values) {
-    const value = raw.trim();
-    if (!value) continue;
-    if (value.length > 500) throw new Error("Evidence links must be 500 characters or fewer.");
-    let url: URL;
-    try {
-      url = new URL(value);
-    } catch {
-      throw new Error("Evidence links must be complete HTTPS URLs.");
-    }
-    if (url.protocol !== "https:" || url.username || url.password) {
-      throw new Error("Evidence links must use HTTPS and cannot contain embedded credentials.");
-    }
-    unique.add(url.toString());
-  }
-  return [...unique];
 }
 
 async function auditCouncilAction(
@@ -270,25 +245,9 @@ export async function createCouncilProposal(input: {
   evidence?: readonly string[];
   memberRoleIds?: readonly string[];
 }): Promise<string> {
-  const title = requireCleanText(input.title, 180, "Proposal title");
-  const description = requireCleanText(input.description, 2_000, "Proposal description");
-  const options = parseOptions(input.options);
-  const evidence = parseEvidenceLinks(input.evidence);
-  const method = input.votingMethod ?? "single";
-  if (!["single", "multiple", "ranked"].includes(method)) {
-    throw new Error("Choose single-choice, multiple-choice or ranked-choice voting.");
-  }
-  const quorum = input.quorum ?? 0;
-  if (!Number.isInteger(quorum) || quorum < 0 || quorum > 10_000) {
-    throw new Error("Quorum must be a whole number between 0 and 10000.");
-  }
-  const maxChoices = input.maxChoices ?? (
-    method === "single" ? 1 : method === "ranked" ? options.length : Math.min(3, options.length)
-  );
-  if (!Number.isInteger(maxChoices) || maxChoices < 1 || maxChoices > options.length
-    || (method === "single" && maxChoices !== 1)) {
-    throw new Error("The maximum choices must match the selected voting method.");
-  }
+  const draft = createCouncilProposalDraft(input);
+  const { title, description, options, method, quorum, maxChoices } = draft;
+  const evidence = parseCouncilEvidenceLinks(input.evidence);
   const secretBallot = input.secretBallot === true;
   if (secretBallot) councilEncryptionKey();
 
@@ -462,33 +421,9 @@ export async function getCouncilProposal(guildId: string, proposalId: string): P
     ...row,
     amendment_ids: mergeItems.filter(item => item.merge_id === row.id).map(item => item.amendment_id),
   }));
-  const tally = new Map(
-    ballots.map(option => [option.option_key, {
-      option_key: option.option_key,
-      option_label: option.option_label,
-      votes: 0,
-    }]),
-  );
-  const rounds: CouncilTallyRound[] = [];
-  if (finalized && proposal.voting_method === "ranked") {
-    const result = calculateRankedCouncilTally(ballots, votes);
-    rounds.push(...result.rounds);
-    for (const entry of result.tally) tally.set(entry.option_key, entry);
-  } else if (finalized) {
-    for (const vote of votes) {
-      try {
-        const parsed: unknown = JSON.parse(vote.ballot_value);
-        if (!Array.isArray(parsed)) continue;
-        for (const key of parsed) {
-          if (typeof key !== "string") continue;
-          const current = tally.get(key);
-          if (current) current.votes++;
-        }
-      } catch {
-        continue;
-      }
-    }
-  }
+  const result = finalized
+    ? calculateCouncilTally(proposal.voting_method, ballots, votes)
+    : emptyCouncilTally(ballots);
 
   return {
     proposal,
@@ -498,8 +433,8 @@ export async function getCouncilProposal(guildId: string, proposalId: string): P
     discussion,
     audit,
     merges,
-    tally: [...tally.values()],
-    rounds,
+    tally: result.tally,
+    rounds: result.rounds,
   };
 }
 
@@ -618,7 +553,7 @@ export async function addCouncilEvidence(input: {
   sources: readonly string[];
   canModerate?: boolean;
 }): Promise<number> {
-  const sources = parseEvidenceLinks(input.sources);
+  const sources = parseCouncilEvidenceLinks(input.sources);
   if (!sources.length) throw new Error("Provide at least one HTTPS evidence link or attachment.");
   return transaction(async client => {
     const proposalResult = await client.query(
@@ -744,8 +679,6 @@ export async function reviewCouncilAmendment(input: {
   guildId: string; proposalId: string; amendmentId: string; reviewerId: string;
   accept: boolean; note?: string; canModerate?: boolean;
 }): Promise<void> {
-  const reason = requireCleanText(input.note ?? "", 500, "Review reason");
-  if (reason.length < 8) throw new Error("The review reason must contain at least eight characters.");
   await transaction(async client => {
     const result = await client.query(
       `SELECT p.owner_id::text,p.description,p.status,a.amendment,a.status AS amendment_status
@@ -756,32 +689,35 @@ export async function reviewCouncilAmendment(input: {
     const row = result.rows[0] as {
       owner_id: string; description: string; status: string; amendment: string; amendment_status: string;
     } | undefined;
-    if (!row || row.amendment_status !== "pending") throw new Error("That pending amendment was not found.");
-    if (row.status !== "deliberation") throw new Error("Amendments can only be reviewed during deliberation.");
-    if (row.owner_id !== input.reviewerId && !input.canModerate) {
-      throw new Error("Only the proposal owner or a server moderator can review amendments.");
-    }
-    if (input.accept) {
-      const updatedDescription = row.description + "\n\nAccepted amendment: " + row.amendment;
-      if (updatedDescription.length > 2_000) {
-        throw new Error("The accepted amendment would exceed the 2,000-character proposal limit. Merge the amendments into a shorter text instead.");
-      }
+    if (!row) throw new Error("That pending amendment was not found.");
+    const decision = decideCouncilAmendmentReview({
+      proposalStatus: row.status,
+      amendmentStatus: row.amendment_status,
+      proposalOwnerId: row.owner_id,
+      reviewerId: input.reviewerId,
+      canModerate: input.canModerate,
+      accept: input.accept,
+      description: row.description,
+      amendment: row.amendment,
+      note: input.note,
+    });
+    if (decision.description !== null) {
       await client.query(
         "UPDATE council_proposals SET description=$1 WHERE id=$2 AND guild_id=$3",
-        [cleanText(updatedDescription, 2_000), input.proposalId, input.guildId],
+        [decision.description, input.proposalId, input.guildId],
       );
     }
     await client.query(
       `UPDATE council_amendments SET status=$1,reviewed_by=$2,review_note=$3
        WHERE id=$4 AND proposal_id=$5 AND guild_id=$6`,
-      [input.accept ? "accepted" : "rejected", input.reviewerId, reason, input.amendmentId, input.proposalId, input.guildId],
+      [decision.status, input.reviewerId, decision.reason, input.amendmentId, input.proposalId, input.guildId],
     );
     await auditCouncilAction(client, {
       guildId: input.guildId,
       proposalId: input.proposalId,
       actorId: input.reviewerId,
-      action: input.accept ? "amendment.accepted" : "amendment.rejected",
-      reason,
+      action: decision.status === "accepted" ? "amendment.accepted" : "amendment.rejected",
+      reason: decision.reason,
       metadata: { amendmentId: input.amendmentId },
     });
   });
@@ -791,14 +727,8 @@ export async function mergeCouncilAmendments(input: {
   guildId: string; proposalId: string; reviewerId: string; amendmentIds: readonly string[];
   mergedText: string; reason: string; canModerate?: boolean;
 }): Promise<string> {
-  const mergedText = requireCleanText(input.mergedText, 2_000, "Merged proposal text");
-  const reason = requireCleanText(input.reason, 500, "Merge reason");
-  if (reason.length < 8) throw new Error("The merge reason must contain at least eight characters.");
-  const ids = [...new Set(input.amendmentIds.map(value => value.trim()).filter(Boolean))];
-  if (ids.length < 2 || ids.length > 10) {
-    throw new Error("Choose between two and ten distinct pending amendments to merge.");
-  }
-  if (ids.some(id => !/^\d+$/.test(id))) throw new Error("One or more amendment IDs are invalid.");
+  const merge = prepareCouncilAmendmentMerge(input);
+  const { mergedText, reason, amendmentIds: ids } = merge;
 
   return transaction(async client => {
     const proposalResult = await client.query(
@@ -875,9 +805,7 @@ export async function advanceCouncilProposal(input: {
       const reason = requireCleanText(input.reason ?? "", 500, "Cancellation reason");
       if (reason.length < 8) throw new Error("The cancellation reason must contain at least eight characters.");
       if (!input.canModerate) throw new Error("Only a server moderator can cancel a Council proposal.");
-      if (!["review", "deliberation", "frozen", "voting"].includes(proposal.status)) {
-        throw new Error("This proposal cannot be cancelled.");
-      }
+      assertCouncilCanCancel(proposal.status as CouncilStatus);
       await client.query(
         "UPDATE council_proposals SET status='cancelled',closed_at=CURRENT_TIMESTAMP WHERE id=$1 AND guild_id=$2",
         [input.proposalId, input.guildId],
@@ -890,27 +818,10 @@ export async function advanceCouncilProposal(input: {
     }
 
     if (proposal.owner_id !== input.ownerId) throw new Error("Only the proposal owner can change its phase.");
-    const expectedAction = proposal.status === "review"
-      ? "deliberation"
-      : proposal.status === "deliberation"
-        ? "freeze"
-        : proposal.status === "frozen"
-          ? "start-voting"
-          : null;
-    if (expectedAction !== input.action) {
-      throw new Error("The proposal cannot move to that phase from its current status.");
-    }
-    const nextStatus: CouncilStatus = input.action === "deliberation"
-      ? "deliberation"
-      : input.action === "freeze"
-        ? "frozen"
-        : "voting";
+    const nextStatus = getCouncilNextPhaseStatus(proposal.status as CouncilStatus, input.action);
 
     if (input.action === "start-voting") {
-      const duration = input.durationMinutes ?? 1_440;
-      if (!Number.isInteger(duration) || duration < 1 || duration > 10_080) {
-        throw new Error("Voting duration must be between 1 minute and 7 days.");
-      }
+      const duration = validateCouncilVotingDuration(input.durationMinutes ?? 1_440);
       await client.query(
         `UPDATE council_proposals
          SET status='voting',starts_at=CURRENT_TIMESTAMP,
@@ -970,20 +881,13 @@ export async function submitCouncilVote(input: {
       "You need the configured server role to vote on this proposal.",
     );
 
-    const choices = [...input.choices];
-    if (!choices.length || choices.length > proposal.max_choices
-      || new Set(choices).size !== choices.length
-      || (proposal.voting_method === "single" && choices.length !== 1)) {
-      throw new Error("Choose a valid number of distinct ballot options.");
-    }
     const known = await client.query(
       "SELECT option_key FROM council_ballots WHERE proposal_id=$1 AND guild_id=$2",
       [input.proposalId, input.guildId],
     );
     const keys = new Set(known.rows.map(row => (row as { option_key: string }).option_key));
-    if (choices.some(choice => !keys.has(choice))) {
-      throw new Error("One or more selected ballot options are invalid.");
-    }
+    assertCouncilBallotSelection(proposal.voting_method, proposal.max_choices, input.choices, keys);
+    const choices = [...input.choices];
 
     const receipt = randomBytes(16).toString("hex");
     if (proposal.secret_ballot === 1) {
@@ -1068,15 +972,16 @@ export async function closeCouncilVoting(input: {
       owner_id: string; status: string; quorum: number; ends_at: string | null;
       secret_ballot: number; voting_method: CouncilVotingMethod;
     } | undefined;
-    if (!proposal || proposal.status !== "voting") throw new Error("This proposal is not in its voting phase.");
-    if (proposal.owner_id !== input.actorId && !input.canModerate && !input.automatic) {
-      throw new Error("Only the owner or a moderator can close voting.");
-    }
-    const expired = !proposal.ends_at || new Date(proposal.ends_at).getTime() <= Date.now();
-    const reason = input.automatic ? "Voting deadline reached." : (input.reason ?? "").trim();
-    if (!expired && reason.length < 8) {
-      throw new Error("Closing voting before its deadline requires a reason of at least eight characters.");
-    }
+    if (!proposal) throw new Error("That proposal was not found in this server.");
+    const reason = validateCouncilVotingClosure({
+      status: proposal.status,
+      ownerId: proposal.owner_id,
+      actorId: input.actorId,
+      canModerate: input.canModerate,
+      automatic: input.automatic,
+      endsAt: proposal.ends_at,
+      reason: input.reason,
+    });
 
     const ballots = await client.query<CouncilBallot>(
       "SELECT option_key,option_label,position FROM council_ballots WHERE proposal_id=$1 AND guild_id=$2 ORDER BY position",
@@ -1099,35 +1004,13 @@ export async function closeCouncilVoting(input: {
         [input.proposalId, input.guildId],
       )).rows as Array<{ ballot_value: string }>;
 
-    const ranked = proposal.voting_method === "ranked"
-      ? calculateRankedCouncilTally(ballotOptions, voteRows)
-      : null;
-    const tally = new Map(
-      ballotOptions.map(option => [option.option_key, {
-        option_key: option.option_key, option_label: option.option_label, votes: 0,
-      }]),
+    const outcome = calculateCouncilVotingOutcome(
+      proposal.voting_method,
+      ballotOptions,
+      voteRows,
+      proposal.quorum,
     );
-    if (ranked) {
-      for (const entry of ranked.tally) tally.set(entry.option_key, entry);
-    } else {
-      for (const vote of voteRows) {
-        try {
-          const selected: unknown = JSON.parse(vote.ballot_value);
-          if (!Array.isArray(selected)) continue;
-          for (const key of selected) {
-            if (typeof key === "string" && tally.has(key)) tally.get(key)!.votes++;
-          }
-        } catch {
-          continue;
-        }
-      }
-    }
-    const values = ranked?.tally ?? [...tally.values()];
-    const high = Math.max(0, ...values.map(item => item.votes));
-    const leaders = values.filter(item => item.votes === high && high > 0);
-    const hasWinner = ranked ? ranked.winnerOptionKey !== null : leaders.length === 1;
-    const passed = voteRows.length >= proposal.quorum && hasWinner;
-    const status = passed ? "passed" : "failed";
+    const { status, tally: values, rounds, winnerOptionKey } = outcome;
     await client.query(
       "UPDATE council_proposals SET status=$1,closed_at=CURRENT_TIMESTAMP WHERE id=$2 AND guild_id=$3",
       [status, input.proposalId, input.guildId],
@@ -1141,18 +1024,18 @@ export async function closeCouncilVoting(input: {
       previousStatus: "voting",
       nextStatus: status,
       metadata: {
-        votes: voteRows.length, quorum: proposal.quorum, tally: values,
-        rounds: ranked?.rounds ?? [], winnerOptionKey: ranked?.winnerOptionKey ?? leaders[0]?.option_key ?? null,
+        votes: outcome.votes, quorum: outcome.quorum, tally: values,
+        rounds, winnerOptionKey,
         secretBallot: proposal.secret_ballot === 1,
       },
     });
     return {
       status,
-      votes: voteRows.length,
-      quorum: proposal.quorum,
+      votes: outcome.votes,
+      quorum: outcome.quorum,
       tally: values,
-      rounds: ranked?.rounds ?? [],
-      winnerOptionKey: ranked ? ranked.winnerOptionKey : leaders[0]?.option_key ?? null,
+      rounds,
+      winnerOptionKey,
     };
   });
 }
@@ -1164,9 +1047,8 @@ export async function reopenCouncilProposal(input: {
   if (reason.length < 8) throw new Error("The reopening reason must contain at least eight characters.");
   if (!input.canModerate) throw new Error("Only a server moderator can reopen a Council proposal.");
   const previous = await getCouncilProposal(input.guildId, input.proposalId);
-  if (!previous || !["passed", "failed", "cancelled"].includes(previous.proposal.status)) {
-    throw new Error("Only a cancelled or finalized proposal can be reopened.");
-  }
+  if (!previous) throw new Error("That proposal was not found in this server.");
+  assertCouncilCanReopen(previous.proposal.status);
 
   await transaction(async client => {
     const result = await client.query(

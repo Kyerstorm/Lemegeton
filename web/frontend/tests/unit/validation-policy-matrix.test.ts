@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dashboardRoutes } from "../../src/Lib/routes";
-import { previewCommandAccess, validateServerSettingsUpdate } from "../../src/Lib/validation";
+import * as fc from "fast-check";
+import { dashboardRoutes } from "../../src/lib/routes";
+import { previewCommandAccess, validateServerSettingsUpdate } from "../../src/lib/validation";
 
 const guildId = "123456789012345678";
 const roleId = "234567890123456789";
@@ -89,5 +90,29 @@ describe("command access policy combinations", () => {
       [...roles],
       channel,
     )).toBe(expected);
+  });
+});
+
+
+describe("property-based command access invariants", () => {
+  it("does not change when a member's role list contains duplicates", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.string()),
+        fc.array(fc.string()),
+        fc.string(),
+        (policyRoles, memberRoles, channelId) => {
+          const policy = {
+            role_mode: "include" as const,
+            role_ids: policyRoles,
+            channel_mode: "all" as const,
+            channel_ids: [],
+          };
+          return previewCommandAccess(policy, memberRoles, channelId)
+            === previewCommandAccess(policy, [...memberRoles, ...memberRoles], channelId);
+        },
+      ),
+      { numRuns: 1_000 },
+    );
   });
 });

@@ -1,8 +1,25 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { FormField } from "../../src/Components/Forms/FormField";
+import { FormField } from "../../src/components/forms/FormField";
 
 describe("FormField", () => {
+  it("supports real keyboard and selection interaction", async () => {
+    const user = userEvent.setup();
+    render(
+      <FormField label="Contribution channel" htmlFor="contribution-channel">
+        <select id="contribution-channel" defaultValue="">
+          <option value="">Not configured</option>
+          <option value="12345678901234567">#archive</option>
+        </select>
+      </FormField>,
+    );
+
+    const control = screen.getByLabelText("Contribution channel");
+    await user.selectOptions(control, "12345678901234567");
+    expect((control as HTMLSelectElement).value).toBe("12345678901234567");
+  });
+
   it("associates hint text with its form control", () => {
     render(
       <FormField label="Server language" htmlFor="server-language" hint="Choose the language used by server messages.">

@@ -32,9 +32,9 @@ import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
 import { setProviderFooter } from "../../helpers/embeds/discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
-import { MusicDiscovery, type MusicReleaseType } from "../../helpers/integration/music-discovery.js";
-import { findAlbumLinks } from "../../helpers/integration/album-links.js";
-import { findAlbumReviews } from "../../helpers/integration/album-reviews.js";
+import { MusicDiscovery, type MusicReleaseType } from "../../helpers/integration/music/music-discovery.js";
+import { findAlbumLinks } from "../../helpers/integration/music/album-links.js";
+import { findAlbumReviews } from "../../helpers/integration/music/album-reviews.js";
 import { albumLinkRows, albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
 import {
   createAlbumLookupSession,
@@ -61,7 +61,7 @@ import {
   type MusicReleaseKind,
   type MusicProvider,
   type MusicTracker,
-} from "../../helpers/integration/music.js";
+} from "../../helpers/integration/music/music.js";
 
 type MusicPayload = {
   embeds: EmbedBuilder[];
