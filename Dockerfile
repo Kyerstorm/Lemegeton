@@ -1,5 +1,9 @@
 FROM node:24-bookworm-slim AS frontend
 WORKDIR /src/web/frontend
+ARG NEXT_PUBLIC_BASE_URL
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_BASE_URL=${NEXT_PUBLIC_BASE_URL} \
+    NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 COPY web/frontend/package.json web/frontend/tsconfig.json web/frontend/next.config.ts web/frontend/next-env.d.ts ./
 COPY web/frontend/app ./app
 COPY web/frontend/src ./src

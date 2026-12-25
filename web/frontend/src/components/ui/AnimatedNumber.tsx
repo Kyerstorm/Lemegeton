@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "../designsystem/Motion";
+import { durationOdometerMs } from "../visual/Motion";
 import { OdometerNumber } from "./SlidingNumber";
 
 export interface AnimatedNumberProps {
@@ -18,7 +18,7 @@ export function AnimatedNumber({
   prefix = "",
   suffix = "",
   className = "",
-  duration = motion.durationMs.count,
+  duration = durationOdometerMs,
   maximumFractionDigits = 0,
 }: AnimatedNumberProps) {
   if (value == null || !Number.isFinite(value)) {

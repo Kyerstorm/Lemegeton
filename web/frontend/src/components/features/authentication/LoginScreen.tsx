@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../icons";
 import { BrandMark } from "../../brand/BrandMark";
 import { SceneLoader } from "../../three/SceneLoader";
+import { apiUrl } from "../../../lib/api-url";
+import { baseUrl } from "../../../lib/base-url";
 
 type CapPublicConfig = {
   enabled: boolean;
@@ -50,11 +52,17 @@ const POLICIES = [
 
 export function LoginScreen() {
   const [cancelled, setCancelled] = useState(false);
+  const [returnTo, setReturnTo] = useState("/dashboard");
   const [capStatus, setCapStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const capMountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setCancelled(new URLSearchParams(window.location.search).get("error") === "cancelled");
+    const params = new URLSearchParams(window.location.search);
+    const requestedReturnTo = params.get("return_to") || "";
+    setReturnTo(requestedReturnTo.startsWith("/") && !requestedReturnTo.startsWith("//") && requestedReturnTo.length <= 2_048
+      ? requestedReturnTo
+      : "/dashboard");
+    setCancelled(params.get("error") === "cancelled");
   }, []);
 
   useEffect(() => {
@@ -64,7 +72,7 @@ export function LoginScreen() {
 
     void (async () => {
       try {
-        const response = await fetch("/api/security/cap", {
+        const response = await fetch(apiUrl("/api/security/cap"), {
           credentials: "same-origin",
           cache: "no-store",
           signal: controller.signal,
@@ -105,7 +113,7 @@ export function LoginScreen() {
   return (
     <main className="login-v2">
       <header className="login-v2-topline">
-        <a className="login-v2-brand" href="/" aria-label="Lemegeton home">
+        <a className="login-v2-brand" href={baseUrl("/")} aria-label="Lemegeton home">
           <BrandMark size={34} />
           <span>
             <strong>LEMEGETON</strong>
@@ -113,8 +121,8 @@ export function LoginScreen() {
           </span>
         </a>
         <nav className="login-v2-version" aria-label="Public links" style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <a href="/how-it-works">HOW IT WORKS</a>
-          <a href="/github" target="_blank" rel="noreferrer">GITHUB <Icon name="arrow-up-right" size={11} /></a>
+          <a href={baseUrl("/how-it-works")}>HOW IT WORKS</a>
+          <a href={baseUrl("/github")} target="_blank" rel="noreferrer">GITHUB <Icon name="arrow-up-right" size={11} /></a>
         </nav>
       </header>
 
@@ -128,7 +136,8 @@ export function LoginScreen() {
 
           {cancelled ? <div className="login-v2-notice" role="status">Sign-in was cancelled. Nothing has been changed.</div> : null}
 
-          <form className="login-v2-form" action="/oauth/start" method="post">
+          <form className="login-v2-form" action={apiUrl("/oauth/start")} method="post">
+            <input type="hidden" name="return_to" value={returnTo} />
             <div className="login-v2-cap" ref={capMountRef} role="group" aria-label="Human verification" />
             {capStatus === "loading" ? (
               <p className="login-v2-notice" role="status">Loading sign-in verification…</p>
@@ -142,7 +151,7 @@ export function LoginScreen() {
               disabled={capStatus !== "ready"}
               aria-describedby="login-policy-agreement"
             >
-              <img src="/brand/discord.svg" alt="" aria-hidden="true" width={17} height={17} />
+              <img src={baseUrl("/brand/discord.svg")} alt="" aria-hidden="true" width={17} height={17} />
               <span>Continue with Discord</span>
               <Icon name="arrow-up-right" size={16} />
             </button>
@@ -152,9 +161,9 @@ export function LoginScreen() {
             <Icon name="shield-check" size={15} />
             <p>
               By selecting <strong>Continue with Discord</strong>, you confirm that you have read and agree to the{" "}
-              <a href="/terms-of-service" target="_blank" rel="noopener noreferrer">Terms of Service</a>,{" "}
-              <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and{" "}
-              <a href="/community-guidelines" target="_blank" rel="noopener noreferrer">Community Guidelines</a>.
+              <a href={baseUrl("/terms-of-service")} target="_blank" rel="noopener noreferrer">Terms of Service</a>,{" "}
+              <a href={baseUrl("/privacy-policy")} target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and{" "}
+              <a href={baseUrl("/community-guidelines")} target="_blank" rel="noopener noreferrer">Community Guidelines</a>.
             </p>
           </div>
 
@@ -162,7 +171,7 @@ export function LoginScreen() {
             {POLICIES.map((policy, index) => (
               <span key={policy.label}>
                 {index > 0 ? <span aria-hidden="true"> · </span> : null}
-                <a href={policy.href} target="_blank" rel="noopener noreferrer">{policy.label}</a>
+                <a href={policy.href.startsWith("http") ? policy.href : baseUrl(policy.href)} target="_blank" rel="noopener noreferrer">{policy.label}</a>
               </span>
             ))}
           </nav>
@@ -183,7 +192,7 @@ export function LoginScreen() {
 
       <footer className="login-v2-footer">
         <span>LEMEGETON / CONTROL PLANE</span>
-        <span><a href="/how-it-works">HOW IT WORKS</a> <span aria-hidden="true">·</span> <a href="/status">SYSTEM STATUS</a> <span aria-hidden="true">·</span> <a href="/issues" target="_blank" rel="noreferrer">REPORT AN ISSUE</a> <span aria-hidden="true">·</span> AUTHORIZED ACCESS ONLY</span>
+        <span><a href={baseUrl("/how-it-works")}>HOW IT WORKS</a> <span aria-hidden="true">·</span> <a href={baseUrl("/status")}>SYSTEM STATUS</a> <span aria-hidden="true">·</span> <a href={baseUrl("/issues")} target="_blank" rel="noreferrer">REPORT AN ISSUE</a> <span aria-hidden="true">·</span> AUTHORIZED ACCESS ONLY</span>
       </footer>
     </main>
   );

@@ -176,7 +176,7 @@ The dashboard uses a single monochrome theme, local typography, a first-party SV
   <img src="assets/web-visual-system.svg" alt="Lemegeton web visual system showing monochrome design tokens, local typefaces, spacing, radii, controls, responsive behavior and motion rules" width="100%" />
 </p>
 
-The frontend is organised around the App Router, a dashboard shell and feature-owned screens. Its component map separates layout, design tokens, forms, iconography, reusable UI and feedback states from the Three.js WebGPU visual engine. The `Three/` directory owns scene construction, geometry, materials, WGSL modules, renderer selection, resource disposal and fallback; `DesignSystem/` owns conventional UI styling, typography, tokens, responsive rules and motion.
+The frontend is organised around the App Router, a dashboard shell and feature-owned screens. Its component map separates layout, design tokens, forms, iconography, reusable UI and feedback states from the Three.js WebGPU visual engine. The `Three/` directory owns scene construction, geometry, materials, WGSL modules, renderer selection, resource disposal and fallback; `visual/` owns Tailwind styling, typography, individual tokens, local fonts, responsive rules and motion.
 
 <p align="center">
   <img src="assets/web-interface-map.svg" alt="Lemegeton web interface map showing route entry points, dashboard shell, feature components, design system, browser API client and Rust backend" width="100%" />

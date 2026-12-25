@@ -160,7 +160,7 @@
   <text x="548" y="1360" class="small">Shared type and motion contract.</text>
   <path class="rule" d="M880 1300H944"/>
   <rect class="inner" x="944" y="1200" width="360" height="202" rx="9"/>
-  <text x="972" y="1240" class="mono">GlobalStyles.tsx</text>
+  <text x="972" y="1240" class="mono">styles.css</text>
   <text x="972" y="1280" class="body">CSS variables · primitives</text>
   <text x="972" y="1314" class="body">Responsive and state rules</text>
   <text x="972" y="1360" class="small">Tokens become usable styles.</text>
@@ -176,5 +176,5 @@
   <text x="1820" y="1280" class="body">Keyboard · touch · focus</text>
   <text x="1820" y="1314" class="body">Error recovery · reduced motion</text>
   <text x="1820" y="1360" class="small">Consistent states across devices.</text>
-  <text x="2304" y="1438" class="small" text-anchor="end">SOURCE: frontend/src/Components/DesignSystem/</text>
+  <text x="2304" y="1438" class="small" text-anchor="end">SOURCE: frontend/src/components/visual/</text>
 </svg>

@@ -101,7 +101,7 @@
 
   <rect class="panel" x="784" y="582" width="700" height="356" rx="12"/>
   <text x="816" y="626" class="eyebrow">DESIGN PRIMITIVES</text>
-  <text x="816" y="666" class="heading">DesignSystem/ · UI/ · Forms/</text>
+  <text x="816" y="666" class="heading">visual/ · UI/ · Forms/</text>
   <path class="rule" d="M816 686H1452"/>
   <text x="816" y="728" class="path">Tokens · Typography · ThemeProvider · Motion</text>
   <text x="816" y="765" class="path">Button · Input · Select · Tabs · Cards · Tables</text>

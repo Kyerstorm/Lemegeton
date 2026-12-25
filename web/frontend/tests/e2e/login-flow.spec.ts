@@ -20,7 +20,7 @@ test("login requires Cap before starting Discord OAuth", async ({ page }) => {
     document.documentElement.appendChild(nonceScript);
   });
 
-  await page.goto("/login");
+  await page.goto("/login?return_to=%2Fdashboard%2F555555555555555555%2F111111111111111111%2Fcommands");
 
   const heading = page.getByRole("heading", { name: /One place/ });
   await expect(heading).toBeVisible();
@@ -35,7 +35,8 @@ test("login requires Cap before starting Discord OAuth", async ({ page }) => {
   );
 
   const form = page.locator("form.login-v2-form");
-  await expect(form).toHaveAttribute("action", "/oauth/start");
+  await expect(form.locator('input[name="return_to"]')).toHaveValue("/dashboard/555555555555555555/111111111111111111/commands");
+  await expect(form).toHaveAttribute("action", /\/oauth\/start$/);
   await expect(form).toHaveAttribute("method", "post");
 
   const agreement = page.getByRole("note", { name: "Sign-in agreement" });

@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext } from "react";
-import type { PlaySoundOptions, SoundPlayback } from "../components/designsystem/sensoryui/config/engine";
-import type { SoundRole } from "../components/designsystem/sensoryui/config/sound-roles";
+import type { PlaySoundOptions, SoundPlayback } from "../components/visual/sensoryui/config/engine";
+import type { SoundRole } from "../components/visual/sensoryui/config/sound-roles";
 
 export interface SensoryUIContextValue {
   playSound: (role: SoundRole, options?: PlaySoundOptions) => Promise<SoundPlayback | null>;

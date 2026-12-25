@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useDialogFocus } from "../../src/components/hooks/useDialogFocus";
+import { useDialogFocus } from "../../src/hooks/ui";
 
 function TestDialog({ open, label, children }: {
   open: boolean;

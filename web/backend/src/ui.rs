@@ -54,8 +54,12 @@ pub async fn sitemap_xml(State(state): State<AppState>) -> HttpResponse {
     export_public_text("web/frontend/out/sitemap.xml", "application/xml; charset=utf-8", &state.config.public_origin).await
 }
 
-pub async fn dashboard_html(request: HttpRequest) -> HttpResponse {
+pub async fn home_html(request: HttpRequest) -> HttpResponse {
     export_page("web/frontend/out/index.html", page_nonce(&request)).await
+}
+
+pub async fn dashboard_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/dashboard.html", page_nonce(&request)).await
 }
 
 pub async fn login_html(request: HttpRequest) -> HttpResponse {

@@ -1,4 +1,5 @@
 import { useId, type SelectHTMLAttributes } from "react";
+import { cn } from "../../lib/utils";
 
 export interface FormOption {
   value: string;
@@ -21,7 +22,7 @@ export function Select({ id, label, hint, options, wrapperClassName, ...props }:
     .join(" ") || undefined;
 
   return (
-    <label className={["form-control", wrapperClassName].filter(Boolean).join(" ")} htmlFor={id}>
+    <label className={cn("form-control", wrapperClassName)} htmlFor={id}>
       <span id={labelId} className="form-control-label">{label}</span>
       <select id={id} {...props} aria-labelledby={labelledBy} aria-describedby={describedBy}>
         {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}

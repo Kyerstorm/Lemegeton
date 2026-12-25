@@ -7,6 +7,7 @@ const port = Number(process.env.PORT || 4173);
 const redirects = new Map([
   ["/index.html", "/"],
   ["/login/", "/login"],
+  ["/dashboard/", "/dashboard"],
   ["/login.html", "/login"],
   ["/login/index.html", "/login"],
   ["/custom-roles/", "/custom-roles"],
@@ -67,6 +68,7 @@ const contentTypes = {
 try {
   await access(resolve(root, "index.html"));
   await access(resolve(root, "login.html"));
+  await access(resolve(root, "dashboard.html"));
 } catch {
   console.error("The dashboard has not been statically exported. Run npm run build before test:e2e.");
   process.exit(1);
@@ -106,7 +108,36 @@ createServer(async (request, response) => {
   }
 
   const segments = pathname.split("/").filter(Boolean);
-  const isGuildRoute = segments.length === 2 && segments.every(segment => /^\d{17,20}$/.test(segment));
+  const dashboardSections = new Set([
+    "overview", "commands", "archive", "settings", "atlas", "registry",
+    "audit", "diagnostics", "logs", "integrations", "database",
+  ]);
+  const snowflake = (value) => /^\d{17,20}$/.test(value);
+  const isDashboardRoute = segments.length === 4
+    && segments[0] === "dashboard"
+    && snowflake(segments[1])
+    && snowflake(segments[2])
+    && dashboardSections.has(segments[3]);
+  const isDashboardGuildRoute = segments.length === 3
+    && segments[0] === "dashboard"
+    && snowflake(segments[1])
+    && snowflake(segments[2]);
+  const isLegacyGuildRoute = segments.length === 2 && segments.every(snowflake);
+  const isLegacySectionRoute = segments.length === 3
+    && snowflake(segments[0])
+    && snowflake(segments[1])
+    && dashboardSections.has(segments[2]);
+
+  if (isDashboardGuildRoute || isLegacyGuildRoute || isLegacySectionRoute) {
+    const [userId, guildId, section = "overview"] = segments[0] === "dashboard"
+      ? segments.slice(1)
+      : segments;
+    response.writeHead(308, {
+      Location: `/dashboard/${userId}/${guildId}/${section}${url.search}`,
+    }).end();
+    return;
+  }
+
   const candidatePath = resolve(root, `.${pathname}`);
   if (candidatePath !== root && !candidatePath.startsWith(root + sep)) {
     response.writeHead(404).end("Not found");
@@ -114,8 +145,10 @@ createServer(async (request, response) => {
   }
 
   let filePath;
-  if (pathname === "/" || isGuildRoute) {
+  if (pathname === "/") {
     filePath = resolve(root, "index.html");
+  } else if (pathname === "/dashboard" || isDashboardRoute) {
+    filePath = resolve(root, "dashboard.html");
   } else if (extname(pathname)) {
     filePath = candidatePath;
   } else {

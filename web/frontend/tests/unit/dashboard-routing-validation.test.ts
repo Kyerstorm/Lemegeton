@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashboardRoutes } from "../../src/lib/routes";
+import { dashboardPagePath, dashboardRoutes, parseDashboardPath } from "../../src/lib/routes";
 import {
   isDiscordSnowflake,
   previewCommandAccess,
@@ -7,12 +7,62 @@ import {
   validateServerSettingsUpdate,
 } from "../../src/lib/validation";
 import type { ArchiveSettings, CommandAccessPolicy } from "../../src/types/dashboard";
+import { PAGE_LINK_PATTERN } from "../../src/lib/utils";
 
 const guildId = "123456789012345678";
 const roleId = "234567890123456789";
 const channelId = "345678901234567890";
 
+describe("dashboard browser page links", () => {
+  it("links only real frontend pages, not backend redirect endpoints", () => {
+    const pattern = new RegExp(PAGE_LINK_PATTERN);
+    expect(pattern.test("/")).toBe(false);
+    expect(pattern.test("/dashboard")).toBe(true);
+    expect(pattern.test("/login")).toBe(true);
+    expect(pattern.test("/custom-roles")).toBe(true);
+    expect(pattern.test("/not-a-real-page")).toBe(false);
+    expect(pattern.test("/invite")).toBe(false);
+    expect(pattern.test("/github")).toBe(false);
+    expect(pattern.test("/issues")).toBe(false);
+  });
+});
+
 describe("dashboard routes", () => {
+  it("builds canonical server and section URLs", () => {
+    expect(dashboardPagePath("234567890123456789", guildId, "commands")).toBe(
+      "/dashboard/234567890123456789/123456789012345678/commands",
+    );
+    expect(parseDashboardPath("/dashboard/234567890123456789/123456789012345678/commands")).toEqual({
+      userId: "234567890123456789",
+      guildId,
+      page: "commands",
+    });
+  });
+
+  it("continues to parse legacy deep links during migration", () => {
+    expect(parseDashboardPath("/234567890123456789/123456789012345678/overview")).toEqual({
+      userId: "234567890123456789",
+      guildId,
+      page: "overview",
+    });
+  });
+
+  it("creates distinct URLs for every dashboard section", () => {
+    const sections = [
+      "overview", "commands", "archive", "settings", "atlas", "registry",
+      "audit", "diagnostics", "logs", "integrations", "database",
+    ];
+    const urls = sections.map(section => dashboardPagePath("234567890123456789", guildId, section));
+    expect(new Set(urls).size).toBe(sections.length);
+    expect(urls).toEqual(sections.map(section =>
+      "/dashboard/234567890123456789/" + guildId + "/" + section,
+    ));
+  });
+
+  it("rejects invalid dashboard section URLs", () => {
+    expect(() => dashboardPagePath("invalid", guildId, "overview")).toThrow(TypeError);
+    expect(() => dashboardPagePath("234567890123456789", guildId, "admin")).toThrow(TypeError);
+  });
   it("builds guild-scoped endpoints from validated snowflakes", () => {
     expect(dashboardRoutes.guildSettings(guildId)).toBe("/api/guilds/123456789012345678/settings");
     expect(dashboardRoutes.command(guildId, "media search")).toBe(

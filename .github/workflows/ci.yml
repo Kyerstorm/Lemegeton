@@ -300,7 +300,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           test -s web/frontend/out/index.html
-          for route in login custom-roles how-it-works status terms-of-service privacy-policy community-guidelines copyright-complaints dmca; do
+          for route in login dashboard custom-roles how-it-works status terms-of-service privacy-policy community-guidelines copyright-complaints dmca; do
             test -s "web/frontend/out/${route}.html"
             test ! -e "web/frontend/out/${route}/index.html"
           done

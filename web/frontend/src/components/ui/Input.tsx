@@ -1,4 +1,5 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { cn } from "../../lib/utils";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -18,7 +19,7 @@ export function Input({ id, label, hint, leading, wrapperClassName, ...props }: 
     .join(" ") || undefined;
 
   return (
-    <label className={["form-control", wrapperClassName].filter(Boolean).join(" ")} htmlFor={id}>
+    <label className={cn("form-control", wrapperClassName)} htmlFor={id}>
       {label ? <span id={labelId} className="form-control-label">{label}</span> : null}
       {leading}
       <input id={id} {...props} aria-labelledby={labelledBy} aria-describedby={describedBy} />

@@ -5,6 +5,37 @@ function guildPath(guildId: string): string {
   return "/api/guilds/" + encodeURIComponent(guildId);
 }
 
+const dashboardPages = new Set([
+  "overview", "commands", "archive", "settings", "atlas", "registry",
+  "audit", "diagnostics", "logs", "integrations", "database",
+]);
+
+export function dashboardPagePath(userId: string, guildId: string, page: string): string {
+  if (!isDiscordSnowflake(userId) || !isDiscordSnowflake(guildId) || !dashboardPages.has(page)) {
+    throw new TypeError("A valid Discord user, server, and dashboard page are required.");
+  }
+  return "/dashboard/" + encodeURIComponent(userId) + "/" + encodeURIComponent(guildId) + "/" + page;
+}
+
+export function parseDashboardPath(pathname: string) {
+  const segments = pathname.split("/").filter(Boolean);
+  const offset = segments[0] === "dashboard" ? 1 : 0;
+  return {
+    userId: segments[offset] || "",
+    guildId: segments[offset + 1] || "",
+    page: segments[offset + 2] || "",
+  };
+}
+
+export function updateDashboardPath(userId: string, guildId: string, page: string, replace = false): void {
+  if (typeof window === "undefined" || !userId || !guildId) return;
+  const path = dashboardPagePath(userId, guildId, page);
+  if (window.location.pathname === path) return;
+  const destination = path + (page === "atlas" ? window.location.search : "");
+  if (replace) window.history.replaceState(window.history.state, "", destination);
+  else window.history.pushState(window.history.state, "", destination);
+}
+
 export const dashboardRoutes = {
   bootstrap: "/api/bootstrap",
   consent: "/api/consent",

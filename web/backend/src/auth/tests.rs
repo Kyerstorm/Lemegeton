@@ -19,6 +19,43 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
     static PKCE_VERIFIER_RECEIVED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
     #[test]
+    fn dashboard_section_routes_are_allowlisted() {
+        for section in ["overview", "commands", "archive", "settings", "atlas", "registry", "audit", "diagnostics", "logs", "integrations", "database"] {
+            assert!(valid_dashboard_section(section), "{section}");
+        }
+        for section in ["login", "admin", "other", "../overview", ""] {
+            assert!(!valid_dashboard_section(section), "{section}");
+        }
+    }
+    #[test]
+    fn dashboard_oauth_return_paths_allow_only_internal_dashboard_destinations() {
+        for path in [
+            "/dashboard",
+            "/dashboard/111111111111111111/222222222222222222",
+            "/dashboard/111111111111111111/222222222222222222/commands",
+            "/dashboard/111111111111111111/222222222222222222/atlas?atlas_title=Death%20Note&atlas_category=ANIME",
+            "/111111111111111111/222222222222222222/commands",
+        ] {
+            assert!(valid_dashboard_return_path(path), "{path}");
+        }
+        for path in [
+            "//example.com/dashboard",
+            "https://example.com/dashboard",
+            "/login",
+            "/invite",
+            "/dashboard/111111111111111111/222222222222222222/unknown",
+            "/dashboard/users/222222222222222222/commands",
+            "/dashboard/111111111111111111/222222222222222222/commands?redirect=https://evil.example",
+            "/dashboard/111111111111111111/222222222222222222/commands%2f..",
+            "/dashboard/111111111111111111/222222222222222222/commands\\evil",
+            "/dashboard//111111111111111111/222222222222222222/commands",
+            "/dashboard//",
+        ] {
+            assert!(!valid_dashboard_return_path(path), "{path}");
+        }
+    }
+
+    #[test]
     fn discord_token_validation_requires_complete_bearer_credentials_and_requested_scopes() {
         let valid = DiscordTokenResponse {
             access_token: Some("access-token".to_string()),
@@ -160,7 +197,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         let start = oauth_start(
             State(state.clone()),
             start_headers,
-            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
+            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string(), return_to: Some("/dashboard/555555555555555555/111111111111111111/commands".to_string()) })),
         ).await;
         assert_eq!(start.status(), StatusCode::SEE_OTHER);
         let location = start.headers().get(header::LOCATION).unwrap().to_str().unwrap();
@@ -183,18 +220,24 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
             .find(|(key, _)| key == "state").unwrap().1.to_string();
         assert_eq!(oauth_state.len(), 64);
         assert!(oauth_state.chars().all(|character| character.is_ascii_alphanumeric()));
-        let oauth_cookie = start.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap()
-            .split(';').next().unwrap().to_string();
+        let cookies = start.headers().get_all(header::SET_COOKIE).iter()
+            .filter_map(|value| value.to_str().ok())
+            .map(|value| value.split(';').next().unwrap_or_default().to_string())
+            .collect::<Vec<_>>();
+        let oauth_cookie = cookies.iter().find(|value| value.starts_with("lemegeton_oauth_state="))
+            .expect("OAuth state cookie must be present");
+        let return_cookie = cookies.iter().find(|value| value.starts_with("lemegeton_oauth_return="))
+            .expect("OAuth return cookie must be present");
 
         let mut callback_headers = HeaderMap::new();
-        callback_headers.insert(header::COOKIE, HeaderValue::from_str(&oauth_cookie).unwrap());
+        callback_headers.insert(header::COOKIE, HeaderValue::from_str(&format!("{oauth_cookie}; {return_cookie}")).unwrap());
         let callback = oauth_callback(State(state.clone()), Headers(callback_headers.clone()), Query(OAuthCallback {
             code: Some("mock-authorization-code".to_string()),
             state: Some(oauth_state.clone()),
             error: None,
         })).await;
         assert_eq!(callback.status(), StatusCode::SEE_OTHER);
-        assert_eq!(callback.headers().get(header::LOCATION).unwrap(), "/");
+        assert_eq!(callback.headers().get(header::LOCATION).unwrap(), "/dashboard/555555555555555555/111111111111111111/commands");
         let received_verifier = PKCE_VERIFIER_RECEIVED.lock().unwrap().clone()
             .expect("Discord token exchange must include the PKCE verifier");
         assert_eq!(pkce_code_challenge(&received_verifier), code_challenge);
@@ -284,7 +327,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         let response = oauth_start(
             State(test_state()),
             Headers(headers),
-            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
+            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string(), return_to: None })),
         ).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -306,7 +349,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         let response = oauth_start(
             State(state),
             Headers(headers),
-            Ok(Form(OAuthStartRequest { cap_token: "cap:forged:token".to_string() })),
+            Ok(Form(OAuthStartRequest { cap_token: "cap:forged:token".to_string(), return_to: None })),
         ).await;
 
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -320,7 +363,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         let response = oauth_start(
             State(test_state()),
             Headers(headers),
-            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string() })),
+            Ok(Form(OAuthStartRequest { cap_token: "cap:valid:token".to_string(), return_to: None })),
         ).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
@@ -405,6 +448,8 @@ fn every_dashboard_cookie_variant_is_http_only_and_secure_when_configured() {
         let cookies = [
             crate::state::oauth_state_cookie("oauth-nonce", &state),
             crate::state::expired_oauth_state_cookie(&state),
+            crate::state::oauth_return_cookie("dashboard-return", &state),
+            crate::state::expired_oauth_return_cookie(&state),
             crate::state::expired_legacy_oauth_state_cookie(&state),
             crate::state::token_response_cookie("session-id", &state),
             crate::state::expired_cookie(&state),

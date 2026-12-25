@@ -27,13 +27,13 @@ export function FormField({ label, htmlFor, hint, error, children }: FormFieldPr
     : children;
 
   return (
-    <div className="form-field">
+    <div className="grid min-w-0 gap-2">
       <label className="form-control-label" htmlFor={htmlFor}>{label}</label>
       {control}
       {description ? (
         <small
           id={descriptionId}
-          className={error ? "form-field-error" : "form-control-hint"}
+          className={error ? "text-[10px] text-[#bcbcbc]" : "text-[10px] leading-[1.6] text-[#777]"}
           role={error ? "alert" : undefined}
         >
           {description}

@@ -475,6 +475,12 @@ pub fn oauth_state_cookie(nonce: &str, state: &AppState) -> String {
 pub fn expired_oauth_state_cookie(state: &AppState) -> String {
     build_http_only_cookie(oauth_state_cookie_name(state), "", "/", 0, state)
 }
+pub fn oauth_return_cookie(encoded_return_to: &str, state: &AppState) -> String {
+    build_http_only_cookie("lemegeton_oauth_return", encoded_return_to, "/oauth/callback", 600, state)
+}
+pub fn expired_oauth_return_cookie(state: &AppState) -> String {
+    build_http_only_cookie("lemegeton_oauth_return", "", "/oauth/callback", 0, state)
+}
 pub fn expired_legacy_oauth_state_cookie(state: &AppState) -> String {
     build_http_only_cookie("lemegeton_oauth_state", "", "/oauth/callback", 0, state)
 }

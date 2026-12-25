@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1120" viewBox="0 0 1800 1120" role="img" aria-labelledby="title desc">
   <title id="title">Lemegeton design system map</title>
-  <desc id="desc">Editorial map showing the authority of the DESIGN.md specification, the executable dashboard design tokens, the separate Discord visual system, component consumers, and quality constraints.</desc>
+  <desc id="desc">Editorial map showing the authority of the DESIGN.md specification, the executable dashboard visual tokens, the separate Discord visual system, component consumers, and quality constraints.</desc>
   <defs>
     <style>
       text{font-family:Geist,"DejaVu Sans",Arial,sans-serif;fill:#e8e8e8}
@@ -32,17 +32,17 @@
   <text class="small" x="922" y="372">implemented by</text>
   <rect class="panel" x="64" y="402" width="1060" height="374" rx="12"/>
   <text class="eyebrow" x="96" y="440">02 / WEB DASHBOARD IMPLEMENTATION</text>
-  <text class="head" x="96" y="480">DesignSystem / executable tokens and primitives</text>
+  <text class="head" x="96" y="480">visual/ / Tailwind tokens and primitives</text>
   <rect class="sub" x="96" y="512" width="300" height="94" rx="8"/>
   <text class="mono" x="118" y="544">Tokens.ts</text><text class="small" x="118" y="574">Color · spacing · radius · targets</text>
   <rect class="sub" x="412" y="512" width="300" height="94" rx="8"/>
-  <text class="mono" x="434" y="544">Typography.ts + fonts.css</text><text class="small" x="434" y="574">Local fonts · type scale · numerals</text>
+  <text class="mono" x="434" y="544">Typography.ts + fonts.ts</text><text class="small" x="434" y="574">Local fonts · type scale · numerals</text>
   <rect class="sub" x="728" y="512" width="356" height="94" rx="8"/>
-  <text class="mono" x="750" y="544">Motion.ts + responsive.tsx</text><text class="small" x="750" y="574">Easing · duration · breakpoints</text>
+  <text class="mono" x="750" y="544">Motion.ts + styles.css</text><text class="small" x="750" y="574">Easing · duration · breakpoints</text>
   <path class="link" d="M246 606V650H900M562 606V650M906 606V650"/>
   <rect class="node" x="96" y="666" width="988" height="78" rx="8"/>
-  <text class="head" x="118" y="700">GlobalStyles.tsx / ThemeProvider</text>
-  <text class="small" x="118" y="726">CSS variables · base styles · shell geometry · theme application</text>
+  <text class="head" x="118" y="700">styles.css / ThemeProvider</text>
+  <text class="small" x="118" y="726">Tailwind theme · component layer · shell geometry · responsive rules</text>
   <path class="link" d="M1124 586H1170" marker-end="url(#arrow)"/>
   <rect class="panel" x="1188" y="402" width="548" height="374" rx="12"/>
   <text class="eyebrow" x="1220" y="440">03 / CONSUMERS</text>

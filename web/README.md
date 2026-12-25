@@ -39,13 +39,13 @@ Discord remains the primary member interface. The dashboard is not a second Disc
 3. **Private bridge:** Rust forwards only approved operations through the bot's loopback bridge. The bot checks the current guild, caller and command/record permissions again.
 4. **Shared storage:** the bot and Rust service use the same libSQL database and Rust storage crate. RocksDB holds private object bytes; the browser never accesses either store directly.
 
-Next.js exports non-root pages as internal `route.html` files because `trailingSlash` is disabled. Rust maps those build artifacts to extensionless public paths and handles legacy `.html`, trailing-slash and `route/index.html` variants. The authenticated dashboard keeps the `/user-id/guild-id/` path while its internal sections change.
+Next.js exports non-root pages as internal `route.html` files because `trailingSlash` is disabled. Rust maps those build artifacts to extensionless public paths and handles legacy `.html`, trailing-slash and `route/index.html` variants. Each authenticated dashboard section has its own `/dashboard/{user-id}/{guild-id}/{section}` URL. Rust verifies the session and guild permission on every section request; the client updates browser history when switching sections without reloading the dashboard.
 
 ---
 
 ## 02 / VISUAL DESIGN SYSTEM
 
-The web interface follows one deliberately restrained visual language: monochrome surfaces, clear type hierarchy, fine borders, compact metadata and purposeful motion. The normative design authority is [docs/DESIGN.md](../docs/DESIGN.md); `frontend/src/components/designsystem/` is its executable implementation.
+The web interface follows one deliberately restrained visual language: monochrome surfaces, clear type hierarchy, fine borders, compact metadata and purposeful motion. The normative design authority is [docs/DESIGN.md](../docs/DESIGN.md); `frontend/src/components/visual/` is its executable implementation.
 
 <p align="center">
   <img src="../assets/design-system-map.svg" alt="Lemegeton design system authority map showing the canonical specification, web implementation, Discord expression and quality gates" width="100%" />
@@ -111,7 +111,7 @@ The [design principles map](../assets/design-principles-map.svg) provides a comp
 
 ## 03 / INTERFACE AND SOURCE MAP
 
-The interface is separated by responsibility. Routes own page entry points; the dashboard shell owns navigation and selected-guild context; feature components own their screens; shared design primitives remain in the design-system and UI folders.
+The interface is separated by responsibility. Routes own page entry points; the dashboard shell owns navigation and selected-guild context; feature components own their screens; shared design primitives remain in `components/visual/` and `components/ui/`.
 
 <p align="center">
   <img src="../assets/web-interface-map.svg" alt="Frontend source map linking App Router pages, App.tsx, dashboard components, shared design system and Rust service" width="100%" />
@@ -120,16 +120,18 @@ The interface is separated by responsibility. Routes own page entry points; the 
 | Location | Responsibility |
 |:--|:--|
 | `frontend/app/` | Next.js route entry points: dashboard, login, Custom Roles, How It Works, status and policy pages. |
-| `frontend/src/App.tsx` | Dashboard orchestration and selected application state. |
+| `frontend/src/App.tsx` | Thin client entry point for the dashboard view. |
+| `components/dashboard/DashboardView.tsx` | Composes the dashboard providers, shell, pages, navigation and overlays. |
+| `hooks/dashboard/useDashboardController.ts` | Coordinates route state and delegates bootstrap, runtime, consent, data, Atlas and command behavior to focused hooks. |
 | `components/features/` | Overview, guilds, commands, archives, activity/audit, integrations, diagnostics, Atlas, status and settings. |
 | `components/layout/` | Dashboard shell, sidebar, topbar, mobile navigation and guild switcher. |
-| `components/designsystem/` | Tokens, typography, theme provider, global styles, responsive rules and motion. |
+| `components/visual/` | Tailwind theme and component layer, individual tokens, typography, local fonts, theme provider and motion. |
 | `components/ui/` · `components/forms/` | Shared controls, fields, save/reset flows and form sections. |
 | `components/icons/` | Typed icon component, registry and SVG glyphs. |
 | `components/feedback/` | Loading, empty, error, success and offline states. |
 | `components/three/` | WebGPU-first Three.js visual engine, project-owned WGSL modules, native TSL `wgslFn` materials, renderer selection, geometry, scene disposal and WebGL2/static fallbacks. |
-| `frontend/src/hook/` | Shared React hooks for dialog focus, drafts, reduced motion, session, consent, sensory controls and command filtering; public hook exports use two-character aliases. |
-| `frontend/src/lib/` · `types/` | API client, route helpers, formatting, validation and dashboard contracts. |
+| `frontend/src/hooks/` | Shared React hooks for dialog focus, drafts, reduced motion, session, consent, sensory controls and command filtering. Dashboard-specific state lives in `hooks/dashboard/`. |
+| `frontend/src/lib/` · `types/` | API client, route helpers, formatting, validation and dashboard contracts. `base-url.ts` owns the website origin; `api-url.ts` exports `API_URL` and builds the frontend's API request URLs. |
 | `frontend/tests/` | Component, unit and Playwright browser tests. |
 | `backend/src/` | Actix routes, API handlers, auth/session lifecycle, security, shared store and static UI serving. |
 
@@ -141,7 +143,9 @@ Bot-side dashboard services remain under `helpers/dashboard/`; the private bridg
 
 | Public path | Purpose |
 |:--|:--|
-| `/` | Private dashboard entry |
+| `/` | Public visitor landing page with a one-sentence overview and Invite bot / Dashboard actions |
+| `/dashboard` | Authenticated dashboard entry; Discord sign-in returns to the requested dashboard path |
+| `/dashboard/{user_id}/{guild_id}/{section}` | Dedicated, server-validated URL for each dashboard section |
 | `/login` | Discord sign-in |
 | `/custom-roles` | Custom Role Studio |
 | `/how-it-works` | Public system and data-flow guide |
@@ -153,7 +157,7 @@ Bot-side dashboard services remain under `helpers/dashboard/`; the private bridg
 | `/dmca` | DMCA and Copyright Policy |
 | `/thank-you` | Opens the appreciation dialog through the dashboard redirect |
 
-Short policy URLs permanently redirect to their canonical extensionless routes: `/privacy`, `/terms`, `/tos`, `/community`, `/guidelines` and `/copyright`. `/github` opens the repository and `/issues` opens its issue tracker. Legacy trailing-slash, `.html` and `/index.html` paths redirect to canonical paths. The generated `status.html` is a build artifact, not the public status URL.
+Backend action routes are intentionally separate from Next.js pages: `/invite` redirects to Discord's bot authorization page, `/github` opens the repository and `/issues` opens its issue tracker. Short policy URLs permanently redirect to their canonical extensionless routes: `/privacy`, `/terms`, `/tos`, `/community`, `/guidelines` and `/copyright`. Legacy trailing-slash, `.html` and `/index.html` paths redirect to canonical paths. The generated `status.html` is a build artifact, not the public status URL.
 
 The hosted policy pages use the Markdown sources in `docs/legal/`; do not maintain a second copy of policy text in the frontend.
 
@@ -172,7 +176,7 @@ The hosted policy pages use the Markdown sources in `docs/legal/`; do not mainta
 | Public status | Safe aggregate component health without guild data, private logs or credentials. |
 | Legal and consent | Review policy pages and manage supported consent preferences. |
 
-Dashboard section changes are local UI state: switching between Overview, Commands, Archive and other sections keeps the current `/user-id/guild-id/` path. Selecting a different server updates the selected guild path.
+Overview, Commands, Archive and every other dashboard section have a dedicated `/dashboard/{user_id}/{guild_id}/{section}` URL. Switching sections updates browser history without a full-page reload; opening or refreshing a section URL restores that section after the backend rechecks the signed-in user and server permissions. Selecting another server moves to that server's settings URL.
 
 ---
 

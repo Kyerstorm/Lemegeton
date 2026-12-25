@@ -48,6 +48,14 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .route("/robots.txt", web::get().to(ui::robots_txt))
         .route("/sitemap.xml", web::get().to(ui::sitemap_xml))
         .route("/", web::get().to(auth::home))
+        .route("/dashboard", web::get().to(auth::dashboard_page))
+        .route("/dashboard/", web::get().to(|| async { Redirect::permanent("/dashboard").into_response() }))
+        .route("/dashboard/{user_id}/{guild_id}", web::get().to(auth::guild_page))
+        .route("/dashboard/{user_id}/{guild_id}/", web::get().to(auth::guild_page))
+        .route("/dashboard/{user_id}/{guild_id}/{section}", web::get().to(auth::guild_section_page))
+        .route("/dashboard/{user_id}/{guild_id}/{section}/", web::get().to(auth::guild_section_page))
+        .route("/invite", web::get().to(auth::invite_bot))
+        .route("/invite/", web::get().to(|| async { Redirect::permanent("/invite").into_response() }))
         .route("/login", web::get().to(auth::login_page))
         .route("/login/", web::get().to(|| async { Redirect::permanent("/login").into_response() }))
         .route("/how-it-works", web::get().to(ui::how_it_works_html))
@@ -135,6 +143,7 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .route("/custom-roles/api/{path:.*}", web::route().to(api::custom_roles_proxy))
         .route("/{user_id}/{guild_id}", web::get().to(auth::guild_page))
         .route("/{user_id}/{guild_id}/", web::get().to(auth::guild_page))
+        .route("/{user_id}/{guild_id}/{section}", web::get().to(auth::guild_section_page))
         .default_service(web::route().to(not_found));
 }
 

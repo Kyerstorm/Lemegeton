@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { Icon } from "../../icons";
-import { rm as useReducedMotion } from "../../../hook/ui";
+import { useReducedMotion } from "../../../hooks/ui";
 import { HowItWorksNavigation } from "./HowItWorksNavigation";
 import {
   BrandLoop,

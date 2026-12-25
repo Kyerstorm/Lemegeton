@@ -16,7 +16,7 @@
 1. Platform requirements, security, privacy and accessibility obligations are non-negotiable.
 2. This document is the normative design specification for visual language, layout, typography, spacing, color, component presentation, responsive behaviour and motion.
 3. [UX_GUIDELINES.md](UX_GUIDELINES.md) is authoritative for interaction contracts, Discord acknowledgement, state transitions, content behaviour, error handling and product UX.
-4. The code under `web/frontend/src/Components/DesignSystem/` is the executable implementation of the web visual system.
+4. The code under `web/frontend/src/components/visual/` is the executable implementation of the web visual system.
 5. Existing feature components consume shared primitives and tokens; they must not establish parallel design systems.
 6. Discord's own component renderer controls platform geometry. Bot embeds and messages use the shared semantic palette and emoji registry rather than pretending Discord is a browser canvas.
 
@@ -124,7 +124,7 @@ Color rules:
 | Reading leading | 1.7 | Long-form reading |
 | Compact leading | 1.15 | Tight labels and compact headings |
 
-Font assets are local and declared in `web/frontend/src/Components/DesignSystem/fonts.css`. Do not add Google Fonts or remote font fetches. Use font feature settings for kerning/ligatures and tabular/lining numerals where appropriate. Pixel faces are not body fonts. Do not shrink important text to fit dense layouts; reflow or remove lower-priority content instead.
+Font assets are local and declared through `next/font/local` in `web/frontend/src/components/visual/fonts.ts`; the root layout loads them and imports `visual/styles.css`. Do not add Google Fonts or remote font fetches. Use font feature settings for kerning/ligatures and tabular/lining numerals where appropriate. Pixel faces are not body fonts. Do not shrink important text to fit dense layouts; reflow or remove lower-priority content instead.
 
 ### 3.4 Interaction and motion
 
@@ -169,7 +169,7 @@ Motion rules:
 
 ### 4.1 Dashboard shell
 
-Verified implementation landmarks in `GlobalStyles.tsx`:
+Verified implementation landmarks in `visual/styles.css` (Tailwind v4 component layer):
 - Desktop sidebar: 248px; at widths up to 1250px it becomes 225px.
 - Main content offsets by the active desktop sidebar width.
 - Desktop main horizontal padding: 36px.
@@ -533,13 +533,13 @@ A UI change is ready only when the applicable checks below are satisfied:
 
 | Concern | Implementation |
 |---|---|
-| Shared color, shape, spacing and target tokens | `web/frontend/src/Components/DesignSystem/Tokens.ts` |
-| Font roles and type scale | `web/frontend/src/Components/DesignSystem/Typography.ts` |
-| Motion durations and easing | `web/frontend/src/Components/DesignSystem/Motion.ts` |
-| Local font-face declarations | `web/frontend/src/Components/DesignSystem/fonts.css` |
-| Global variables, base styles and shell layout | `web/frontend/src/Components/DesignSystem/GlobalStyles.tsx` |
-| Responsive breakpoints and component reflow | `web/frontend/src/Components/DesignSystem/responsive.tsx` |
-| Theme and provider | `web/frontend/src/Components/DesignSystem/ThemeProvider.tsx` |
+| Shared color, shape, spacing and target tokens | `web/frontend/src/components/visual/Tokens.ts` |
+| Font roles and type scale | `web/frontend/src/components/visual/Typography.ts` |
+| Motion durations and easing | `web/frontend/src/components/visual/Motion.ts` |
+| Local font declarations | `web/frontend/src/components/visual/fonts.ts` (`next/font/local`) |
+| Tailwind theme, global variables, component layer and shell layout | `web/frontend/src/components/visual/styles.css` |
+| Responsive breakpoints and component reflow | `web/frontend/src/components/visual/styles.css` |
+| Theme and provider | `web/frontend/src/components/visual/ThemeProvider.tsx` |
 | Dashboard icons | `web/frontend/src/Components/Icons/` |
 | Discord semantic colors | `helpers/runtime/color-palette.ts`, `helpers/embeds/core.ts` |
 | Discord emoji | `helpers/emoji.ts` |

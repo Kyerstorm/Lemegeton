@@ -7,6 +7,9 @@ const wgslLoader = fileURLToPath(
 );
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_BASE_URL: process.env.NEXT_PUBLIC_BASE_URL ?? process.env.DASHBOARD_PUBLIC_URL ?? "",
+  },
   output: "export",
   productionBrowserSourceMaps: false,
   enablePrerenderSourceMaps: false,

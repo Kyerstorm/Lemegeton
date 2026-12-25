@@ -14,6 +14,18 @@ pub fn can_list_guild(can_manage_server: bool, invited_by_user: bool) -> bool {
     can_manage_server || invited_by_user
 }
 
+pub fn bot_global_invite_url(client_id: &str) -> Option<String> {
+    if client_id.is_empty() || !client_id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+
+    let mut url = url::Url::parse("https://discord.com/oauth2/authorize").ok()?;
+    url.query_pairs_mut()
+        .append_pair("client_id", client_id)
+        .append_pair("scope", "bot applications.commands")
+        .append_pair("permissions", BOT_INVITE_PERMISSIONS);
+    Some(url.to_string())
+}
 pub fn bot_invite_url(client_id: &str, guild_id: &str) -> Option<String> {
     if client_id.is_empty()
         || !client_id.bytes().all(|byte| byte.is_ascii_digit())
@@ -210,6 +222,17 @@ mod tests {
         assert!(!can_access_setup_guild(&guilds, "not-a-guild"));
     }
 
+    #[test]
+    fn global_invite_url_uses_the_bot_application_and_permission_scope() {
+        let url = url::Url::parse(&bot_global_invite_url("123456789012345678").unwrap()).unwrap();
+        let pairs: HashMap<_, _> = url.query_pairs().into_owned().collect();
+        assert_eq!(url.host_str(), Some("discord.com"));
+        assert_eq!(url.path(), "/oauth2/authorize");
+        assert_eq!(pairs.get("client_id").map(String::as_str), Some("123456789012345678"));
+        assert_eq!(pairs.get("scope").map(String::as_str), Some("bot applications.commands"));
+        assert_eq!(pairs.get("permissions").map(String::as_str), Some(BOT_INVITE_PERMISSIONS));
+        assert!(!pairs.contains_key("guild_id"));
+    }
     #[test]
     fn invite_urls_pin_the_target_server_and_request_the_bot_permissions() {
         let url = url::Url::parse(

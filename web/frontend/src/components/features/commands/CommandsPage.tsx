@@ -119,28 +119,30 @@ export function CommandsPage({
     <section className="page">
         <SectionHeading eyebrow={selectedPage.eyebrow} title={<>Command <span>access.</span></>} subtitle="Changes apply to this guild and are confirmed only after the live bot synchronizes with Discord. Protected system commands stay enabled." actions={<CommandSettings guildId={guildId} busy={operationBusy} onReset={resetCommands} onPublish={synchronizeCommands} />} />
         <ConfigurationNav active="commands" canManageServer={canManageServer} onNavigate={onNavigate} />
-        <div className="command-toolbar">
+        <div className="mb-3.5 grid grid-cols-[minmax(200px,1fr)_minmax(160px,220px)_minmax(130px,170px)] gap-2.5 max-[960px]:grid-cols-2 max-[480px]:grid-cols-1">
           <Input
             type="search"
-            wrapperClassName="search-field"
-            leading={<Icon name="search" size={15} />}
+            wrapperClassName="flex min-w-0 items-center gap-[9px] rounded-[9px] border border-[var(--line)] bg-[#131313] px-3 focus-within:border-[#888] focus-within:shadow-[0_0_0_3px_#ffffff0c] max-[960px]:col-span-full max-[480px]:col-auto [&>span]:text-xl [&>span]:text-[#838383]"
+            leading={<span className="text-xl text-[#838383]"><Icon name="search" size={15} /></span>}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search name, description, category…"
+            className="h-[var(--target-min)] w-full min-w-0 border-0 bg-transparent text-[11px] text-[var(--text)] outline-none placeholder:text-[#6b6b6]"
             aria-label="Search registered commands"
             autoComplete="off"
           />
           <Select
             id="command-category-filter"
-            wrapperClassName="filter-control"
+            wrapperClassName="flex min-w-0 items-center justify-between gap-[9px] rounded-[9px] border border-[var(--line)] bg-[#131313] px-[11px] py-0 focus-within:border-[#888] focus-within:shadow-[0_0_0_3px_#ffffff0c] [&>span]:whitespace-nowrap [&>span]:font-mono [&>span]:text-[9px] [&>span]:tracking-[.1em] [&>span]:text-[#8a8a8a] [&>select]:h-[var(--target-min)] [&>select]:w-full [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:text-[11px]"
             label="CATEGORY"
             value={category}
             onChange={(event) => setCategory(event.target.value)}
             options={[{ value: "All", label: "All categories" }, ...categories.map(item => ({ value: item, label: item }))]}
+            className="min-h-[var(--target-min)] w-full text-right text-[11px]"
           />
           <Select
             id="command-state-filter"
-            wrapperClassName="filter-control"
+            wrapperClassName="flex min-w-0 items-center justify-between gap-[9px] rounded-[9px] border border-[var(--line)] bg-[#131313] px-[11px] py-0 focus-within:border-[#888] focus-within:shadow-[0_0_0_3px_#ffffff0c] [&>span]:whitespace-nowrap [&>span]:font-mono [&>span]:text-[9px] [&>span]:tracking-[.1em] [&>span]:text-[#8a8a8a] [&>select]:h-[var(--target-min)] [&>select]:w-full [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:text-[11px]"
             label="STATE"
             value={commandState}
             onChange={(event) => setCommandState(event.target.value)}
@@ -150,9 +152,10 @@ export function CommandsPage({
               { value: "Disabled", label: "Disabled" },
               { value: "Protected", label: "Protected" },
             ]}
+            className="min-h-[var(--target-min)] w-full text-right text-[11px]"
           />
         </div>
-        <div className="command-summary"><span>{filteredCommands.length} of {commands.length} registered commands</span><span>PER-GUILD CONFIGURATION</span></div>
+        <div className="mx-[2px] mb-2.5 flex justify-between gap-3 text-[11px] text-[#858585] max-[480px]:items-start max-[480px]:flex-col max-[480px]:gap-[5px] [&>span:last-child]:font-mono [&>span:last-child]:text-[9px] [&>span:last-child]:tracking-[.07em] [&>span:last-child]:text-[#727272]"><span>{filteredCommands.length} of {commands.length} registered commands</span><span>PER-GUILD CONFIGURATION</span></div>
          {commandError ? <SectionError message={commandError} status={errorStatus} onRetry={onRetry} /> : null}
         <CommandList
           commands={commands}
@@ -169,7 +172,7 @@ export function CommandsPage({
           onOpenAccess={openCommandAccess}
           onToggle={toggleCommand}
         />
-        <p className="footnote">Changes remain local until saved. The bot rechecks the server revision before publishing; protected commands cannot be changed.</p>
+        <p className="mt-[17px] text-[12px] leading-[1.7] text-[#7a7a7a]">Changes remain local until saved. The bot rechecks the server revision before publishing; protected commands cannot be changed.</p>
         <CommandAccessEditor
           target={accessTarget}
           loading={accessLoading}

@@ -9,7 +9,7 @@ use crate::ui;
 use crate::security::is_discord_snowflake;
 use crate::cap::verify_token;
 use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, security_audit_event, token_response_cookie,
-    expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, bounded_json, valid_discord_token_response, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
+    expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, oauth_return_cookie, expired_oauth_return_cookie, bounded_json, valid_discord_token_response, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 use std::time::Duration;
@@ -26,8 +26,10 @@ fn valid_pkce_verifier(verifier: &str) -> bool {
 }
 
 fn clear_oauth_state_cookie(mut response: Response, state: &AppState) -> Response {
-    if let Ok(cookie) = HeaderValue::from_str(&expired_oauth_state_cookie(state)) {
-        response.headers_mut().append(header::SET_COOKIE, cookie);
+    for value in [expired_oauth_state_cookie(state), expired_oauth_return_cookie(state)] {
+        if let Ok(cookie) = HeaderValue::from_str(&value) {
+            response.headers_mut().append(header::SET_COOKIE, cookie);
+        }
     }
     if state.config.secure_cookie {
         if let Ok(cookie) = HeaderValue::from_str(&expired_legacy_oauth_state_cookie(state)) {
@@ -37,12 +39,24 @@ fn clear_oauth_state_cookie(mut response: Response, state: &AppState) -> Respons
     response
 }
 
-pub async fn home(State(state): State<AppState>, headers: Headers, request: HttpRequest) -> Response {
+pub async fn home(request: HttpRequest) -> Response {
+    ui::home_html(request).await
+}
+
+pub async fn dashboard_page(State(state): State<AppState>, headers: Headers, request: HttpRequest) -> Response {
     if session_from_headers(&state, &headers).await.is_ok() {
         return ui::dashboard_html(request).await;
     }
-    Redirect::to("/login").into_response()
+    Redirect::to(&login_redirect_target(&request)).into_response()
 }
+
+pub async fn invite_bot(State(state): State<AppState>) -> Response {
+    let Some(url) = crate::guilds::bot_global_invite_url(&state.config.client_id) else {
+        return ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "The Discord bot invite is not configured.").into_response();
+    };
+    Redirect::to(&url).into_response()
+}
+
 pub async fn login_page(request: HttpRequest) -> Response {
     ui::login_html(request).await
 }
@@ -51,6 +65,8 @@ pub async fn login_page(request: HttpRequest) -> Response {
 pub struct OAuthStartRequest {
     #[serde(rename = "cap-token")]
     cap_token: String,
+    #[serde(default)]
+    return_to: Option<String>,
 }
 
 pub async fn oauth_start(
@@ -77,9 +93,14 @@ pub async fn oauth_start(
     if !state.cap.is_enabled() {
         return ApiError::unavailable().into_response();
     }
-    let cap_token = match form {
-        Ok(Form(body)) => body.cap_token,
+    let (cap_token, requested_return_to) = match form {
+        Ok(Form(body)) => (body.cap_token, body.return_to.unwrap_or_default()),
         Err(_) => return ApiError::forbidden("Complete sign-in verification before continuing.").into_response(),
+    };
+    let return_to = if valid_dashboard_return_path(&requested_return_to) {
+        requested_return_to
+    } else {
+        "/dashboard".to_string()
     };
     if cap_token.is_empty() || cap_token.len() > 4_096 || cap_token.bytes().any(|byte| byte.is_ascii_control()) {
         return ApiError::forbidden("Complete sign-in verification before continuing.").into_response();
@@ -121,6 +142,14 @@ pub async fn oauth_start(
             return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a sign-in state cookie.").into_response();
         },
     }
+    let encoded_return_to = URL_SAFE_NO_PAD.encode(return_to.as_bytes());
+    match HeaderValue::from_str(&oauth_return_cookie(&encoded_return_to, &state)) {
+        Ok(cookie) => { response.headers_mut().append(header::SET_COOKIE, cookie); }
+        Err(_) => {
+            let _ = state.store.remove_oauth_state(state_token.as_str()).await;
+            return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not create a sign-in return cookie.").into_response();
+        },
+    }
     response
 }
 pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Query(query): Query<OAuthCallback>) -> Response {
@@ -131,6 +160,11 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Que
     let _ = std::hint::black_box(crate::bla_shield::enclave_tarpit_0(shield_seed, 0));
     #[cfg(not(bla_shield))]
     crate::touch_bla_shield(shield_seed);
+    let return_to = cookie_value(&headers, "lemegeton_oauth_return")
+        .and_then(|value| URL_SAFE_NO_PAD.decode(value.as_bytes()).ok())
+        .and_then(|value| String::from_utf8(value).ok())
+        .filter(|value| valid_dashboard_return_path(value))
+        .unwrap_or_else(|| "/dashboard".to_string());
     if headers.get(header::ORIGIN).is_some_and(|origin| {
         origin.to_str().map_or(true, |value| value.trim_end_matches('/') != state.config.public_origin)
     }) {
@@ -140,7 +174,8 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Que
         if let Some(value) = query.state.as_deref() {
             if state.store.remove_oauth_state(value).await.is_err() { return clear_oauth_state_cookie(ApiError::unavailable().into_response(), &state); }
         }
-        return clear_oauth_state_cookie(Redirect::to("/login?error=cancelled").into_response(), &state);
+        let target = format!("/login?error=cancelled&return_to={}", urlencoding::encode(&return_to));
+        return clear_oauth_state_cookie(Redirect::to(&target).into_response(), &state);
     }
     let code = Zeroizing::new(match query.code { Some(code) if !code.is_empty() && code.len() <= 2_048 => code,
         _ => return clear_oauth_state_cookie(ApiError::new(StatusCode::BAD_REQUEST, "Discord sign-in response is invalid. Start sign-in again.").into_response(), &state) });
@@ -254,7 +289,7 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Que
         let _ = state.store.remove_session(session_id.as_str()).await;
         return clear_oauth_state_cookie(ApiError::unavailable().into_response(), &state);
     }
-    let mut response = Redirect::to("/").into_response();
+    let mut response = Redirect::to(&return_to).into_response();
     response.headers_mut().insert(header::SET_COOKIE, session_cookie);
     response = clear_oauth_state_cookie(response, &state);
     if state.config.secure_cookie {
@@ -265,6 +300,92 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Que
     response
 }
 
+fn valid_dashboard_section(section: &str) -> bool {
+    matches!(section, "overview" | "commands" | "archive" | "settings" | "atlas"
+        | "registry" | "audit" | "diagnostics" | "logs" | "integrations" | "database")
+}
+
+fn valid_dashboard_return_path(value: &str) -> bool {
+    if value.is_empty() || value.len() > 2_048 || !value.starts_with('/')
+        || value.starts_with("//")
+        || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f || byte == b'\\' || byte == b'#')
+    {
+        return false;
+    }
+
+    let lower = value.to_ascii_lowercase();
+    if lower.contains("%2f") || lower.contains("%5c") {
+        return false;
+    }
+
+    let (raw_path, query) = value.split_once('?').unwrap_or((value, ""));
+    if raw_path.contains("//") {
+        return false;
+    }
+    let path = raw_path.trim_end_matches('/');
+    if path != "/dashboard" {
+        let segments = path.trim_start_matches('/').split('/').collect::<Vec<_>>();
+        let offset = if segments.first() == Some(&"dashboard") { 1 } else { 0 };
+        let remaining = &segments[offset..];
+        if !(remaining.len() == 2 || remaining.len() == 3)
+            || !is_discord_snowflake(remaining[0])
+            || !is_discord_snowflake(remaining[1])
+            || (remaining.len() == 3 && !valid_dashboard_section(remaining[2]))
+        {
+            return false;
+        }
+    }
+
+    if query.is_empty() {
+        return true;
+    }
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            return false;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let (Ok(key), Ok(value)) = (urlencoding::decode(key), urlencoding::decode(value)) else {
+            return false;
+        };
+        if !matches!(key.as_ref(), "atlas_title" | "atlas_guild_id" | "atlas_category" | "atlas_url")
+            || value.len() > 1_000
+            || (key == "atlas_guild_id" && !value.is_empty() && !is_discord_snowflake(&value))
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn login_redirect_target(request: &HttpRequest) -> String {
+    let return_to = request.uri().path_and_query().map(|value| value.as_str()).unwrap_or("/dashboard");
+    let return_to = if valid_dashboard_return_path(return_to) { return_to } else { "/dashboard" };
+    format!("/login?return_to={}", urlencoding::encode(return_to))
+}
+
+pub async fn guild_section_page(
+    State(state): State<AppState>,
+    headers: Headers,
+    request: HttpRequest,
+    Path((user_id, guild_id, section)): Path<(String, String, String)>,
+) -> Response {
+    if !is_discord_snowflake(&user_id) || !is_discord_snowflake(&guild_id) || !valid_dashboard_section(&section) {
+        return ui::not_found_html(request).await;
+    }
+    let (_, session) = match session_from_headers(&state, &headers).await {
+        Ok(session) => session,
+        Err(_) => return Redirect::to(&login_redirect_target(&request)).into_response(),
+    };
+    if session.user.id != user_id {
+        return Redirect::to("/dashboard").into_response();
+    }
+    match authorized_guild(&state, &headers, &guild_id).await {
+        Ok(_) if request.path().starts_with("/dashboard/") => ui::dashboard_html(request).await,
+        Ok(_) => Redirect::permanent(&format!("/dashboard/{}/{}/{}", user_id, guild_id, section)).into_response(),
+        Err(error) if error.status == StatusCode::FORBIDDEN => Redirect::to("/dashboard").into_response(),
+        Err(error) => error.into_response(),
+    }
+}
 pub async fn guild_page(
     State(state): State<AppState>,
     headers: Headers,
@@ -276,14 +397,14 @@ pub async fn guild_page(
     }
     let (_, session) = match session_from_headers(&state, &headers).await {
         Ok(session) => session,
-        Err(_) => return Redirect::to("/login").into_response(),
+        Err(_) => return Redirect::to(&login_redirect_target(&request)).into_response(),
     };
     if session.user.id != user_id {
-        return Redirect::to("/login").into_response();
+        return Redirect::to("/dashboard").into_response();
     }
     match authorized_guild(&state, &headers, &guild_id).await {
-        Ok(_) => ui::dashboard_html(request).await,
-        Err(error) if error.status == StatusCode::FORBIDDEN => Redirect::to("/").into_response(),
+        Ok(_) => Redirect::permanent(&format!("/dashboard/{}/{}/overview", user_id, guild_id)).into_response(),
+        Err(error) if error.status == StatusCode::FORBIDDEN => Redirect::to("/dashboard").into_response(),
         Err(error) => error.into_response(),
     }
 }

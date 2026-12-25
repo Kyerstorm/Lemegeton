@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { context, propagation, trace, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { initializeBrowserTelemetry } from "./telemetry";
+import { apiUrl } from "./api-url";
+import { baseUrl } from "./base-url";
 import { DashboardApiError } from "./errors.js";
 export { DashboardApiError, errorMessage, requestErrorStatus } from "./errors.js";
 
@@ -73,7 +75,7 @@ async function reportDashboardIssue(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5_000);
   try {
-    const response = await fetch("/api/guilds/" + encodeURIComponent(guild) + "/issues", {
+    const response = await fetch(apiUrl("/api/guilds/" + encodeURIComponent(guild) + "/issues"), {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -135,7 +137,7 @@ async function executeApiRequest<T>(path: string, csrf: string, init: RequestIni
   try {
     let response: Response;
     try {
-      response = await fetch(path, {
+      response = await fetch(apiUrl(path),
         ...init,
         method,
         headers,
@@ -158,7 +160,8 @@ async function executeApiRequest<T>(path: string, csrf: string, init: RequestIni
     }
 
     if (response.status === 401) {
-      window.location.assign("/login");
+      const returnTo = window.location.pathname + window.location.search;
+      window.location.assign(baseUrl("/login?return_to=" + encodeURIComponent(returnTo)));
       throw new DashboardApiError("Your session expired. Sign in again.", 401);
     }
 
