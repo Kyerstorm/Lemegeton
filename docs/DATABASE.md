@@ -160,7 +160,7 @@ Avoid holding transactions open while waiting for Discord, a provider API, user 
 `src/utility/database/libsql/sql.ts` contains the compatibility translator `toLibSqlSql()`. Current translations include selected PostgreSQL-style placeholders/casts, timestamp and interval expressions, array membership, JSON functions, selected aggregate functions, identity/serial and schema data types, and regex-like operators. This is a deliberately bounded compatibility surface.
 
 - Add a translation only when an actual application query needs it.
-- Add a focused regression test in `tests/storage-sql.test.ts` for every new translation.
+- Add a focused regression test in `src/tests/storage-sql.test.ts` for every new translation.
 - Prefer native libSQL-compatible SQL for new statements when it remains clear and maintainable.
 - Keep canonical schema statements and idempotent compatibility changes in `database.ts`.
 - Do not add a competing migration runner or a second schema source.

@@ -72,7 +72,7 @@
   <text x="94" y="673" class="path">src/commands/</text>
   <text x="94" y="698" class="small">Discover · Archive · Community</text>
   <text x="94" y="719" class="small">Play · Profile · Custom Roles</text>
-  <text x="94" y="740" class="small">Music · Settings · Language</text>
+  <text x="94" y="740" class="small">17 guild features · protected /settings</text>
   <text x="94" y="786" class="path">src/standalone/</text>
   <text x="94" y="811" class="small">Help · Privacy · Feedback · Log</text>
   <text x="94" y="832" class="small">Moderators and restricted operations.</text>
@@ -115,7 +115,7 @@
   <text x="1034" y="673" class="small">Private object bytes</text>
   <text x="1034" y="694" class="small">C++ addon + TypeScript wrapper.</text>
   <path class="rule" d="M1034 723H1366"/>
-  <text x="1034" y="763" class="path">tests/</text>
+  <text x="1034" y="763" class="path">src/tests/</text>
   <text x="1034" y="788" class="small">Bot · provider · database</text>
   <text x="1034" y="809" class="small">Native storage · guild isolation.</text>
   <text x="1034" y="855" class="path">workers/</text>
@@ -132,16 +132,16 @@
   <text x="1504" y="510" class="path">web/frontend/app/</text>
   <text x="1504" y="535" class="small">Dashboard, login, public guide,</text>
   <text x="1504" y="556" class="small">status and policy route entry points.</text>
-  <text x="1504" y="602" class="path">frontend/src/</text>
+  <text x="1504" y="602" class="path">web/frontend/src/</text>
   <text x="1504" y="627" class="small">App.tsx · Features · Layout</text>
   <text x="1504" y="648" class="small">visual · Forms · UI · Icons</text>
   <text x="1504" y="669" class="small">Three · Hooks · Feedback · Lib.</text>
-  <text x="1504" y="715" class="path">frontend/public/</text>
+  <text x="1504" y="715" class="path">web/frontend/public/</text>
   <text x="1504" y="740" class="small">Brand · icon and local font assets.</text>
-  <text x="1504" y="786" class="path">frontend/tests/</text>
+  <text x="1504" y="786" class="path">web/frontend/tests/</text>
   <text x="1504" y="811" class="small">Unit · component · Playwright E2E.</text>
   <text x="1504" y="857" class="path">web/backend/src/</text>
-  <text x="1504" y="882" class="small">Axum API · auth · sessions · security</text>
+  <text x="1504" y="882" class="small">Actix API · auth · sessions · security</text>
   <text x="1504" y="903" class="small">Shared store · routes · static UI.</text>
   <text x="1504" y="949" class="path">web/README.md</text>
   <text x="1504" y="974" class="small">Routes · security · design system</text>

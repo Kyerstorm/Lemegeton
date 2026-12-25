@@ -23,7 +23,7 @@ Lemegeton's source inventory is broader than its currently enabled provider clie
 | Music | 6 |
 | **Total** | **64** |
 
-The registry intentionally deduplicates repeated source names from the original Command Expansions inventory. It records source identity, category, acceptable method(s), readiness status, homepage and access notes.
+The registry deduplicates repeated source names from the original source inventory. It records source identity, category, acceptable method(s), readiness status, homepage and access notes.
 
 ## Reading the status and route fields
 
@@ -212,7 +212,7 @@ These feed paths are separate from the four allowlisted webnovel metadata parser
 |:--|:--|
 | 64-target inventory and registry status | `helpers/media/media-source-registry.ts` |
 | One integration route for every inventory source | `helpers/integration/media-source-clients.ts` — `MEDIA_SOURCE_INTEGRATION_MODES` |
-| Coverage and restricted-state tests | `tests/media-source-registry.test.ts` |
+| Coverage and restricted-state tests | `src/tests/media-source-registry.test.ts` |
 | Fifteen explicit MediaWiki endpoints | `helpers/integration/mediawiki.ts` |
 | Shared HTTP/JSON and browser extraction | `helpers/integration/web-scraper.ts` |
 | Botasaurus bridge and scoped job client | `helpers/integration/botasaurus-bridge.ts` |
@@ -223,4 +223,4 @@ These feed paths are separate from the four allowlisted webnovel metadata parser
 | Crossref bibliographic matching | `helpers/integration/crossref.ts` |
 | Timeline sequence persistence | `helpers/media/timeline-store.ts` |
 | Industry organization directory | `helpers/media/industry-directory.ts` |
-| Full source intent and access decisions | [Command Expansions — Source inventory and integration strategy](../Command%20Expansions.md) |
+| Full source intent and access decisions | [Media Research & Source Directory](MEDIA_RESEARCH_INDEX.md) |

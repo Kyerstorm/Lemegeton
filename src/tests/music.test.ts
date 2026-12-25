@@ -21,6 +21,8 @@ test("Spotify artist IDs resolve from direct IDs and canonical artist URLs only"
   assert.equal(extractSpotifyArtistId("https://open.spotify.com/artist/" + id), id);
   assert.equal(extractSpotifyArtistId("https://example.com/artist/" + id), null);
   assert.equal(extractSpotifyArtistId("https://open.spotify.com/track/" + id), null);
+  assert.equal(extractSpotifyArtistId("http://open.spotify.com/artist/" + id), null);
+  assert.equal(extractSpotifyArtistId("https://user@open.spotify.com/artist/" + id), null);
 });
 
 test("YouTube channel IDs and handles are parsed without accepting other hosts", () => {
@@ -30,6 +32,8 @@ test("YouTube channel IDs and handles are parsed without accepting other hosts",
   assert.equal(extractYoutubeChannelId("https://youtube.example/channel/" + channelId), null);
   assert.equal(extractYoutubeHandle("https://www.youtube.com/@Artist_Official"), "Artist_Official");
   assert.equal(extractYoutubeHandle("https://example.com/@Artist_Official"), null);
+  assert.equal(extractYoutubeChannelId("http://www.youtube.com/channel/" + channelId), null);
+  assert.equal(extractYoutubeHandle("http://www.youtube.com/@Artist_Official"), null);
 });
 
 test("SoundCloud user IDs are extracted from provider feed identifiers", () => {

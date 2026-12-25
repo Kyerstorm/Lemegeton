@@ -13,7 +13,8 @@
   <a href="docs/legal/PRIVACY_POLICY.md">PRIVACY</a> ·
   <a href="docs/legal/TERMS_OF_SERVICE.md">TERMS</a> ·
   <a href="docs/legal/README.md">POLICY CENTRE</a> ·
-  <a href="CONTRIBUTING.md">CONTRIBUTE</a>
+  <a href="CONTRIBUTING.md">CONTRIBUTE</a> ·
+  <a href="Credits.md#major-credit-and-support-for-the-shop">THE SHOP / LICENSE</a>
 </p>
 </div>
 
@@ -54,7 +55,7 @@
     <img src="https://img.shields.io/badge/libSQL-Database-111111?style=flat-square" alt="libSQL">
     <img src="https://img.shields.io/badge/RocksDB-Object_Storage-111111?style=flat-square" alt="RocksDB">
     <a href="LICENSE">
-      <img src="https://img.shields.io/badge/License-Apache--2.0-111111?style=flat-square" alt="Apache License 2.0">
+      <img src="https://img.shields.io/badge/License-MITNC--1.1-111111?style=flat-square" alt="MIT + No Capture License 1.1">
     </a>
   </p>
 </div>
@@ -129,6 +130,12 @@ Command availability is enforced by the bot for the current guild. Hiding a comm
 
 <p align="center">
   <img src="assets/architecture.svg" alt="Current Lemegeton v3 architecture, showing Discord, bot runtime, shared services, integrations, storage and the optional dashboard" width="100%" />
+</p>
+
+The entry point's ordered setup and shutdown sequence is documented separately in [Runtime lifecycle](docs/ARCHITECTURE.md#runtime-startup-and-shutdown):
+
+<p align="center">
+  <img src="assets/runtime-lifecycle.svg" alt="Lemegeton runtime startup gates, ready-state workers, graceful shutdown, and storage closure in their execution order" width="100%" />
 </p>
 
 A Discord interaction enters the single **discord.js** client in **bot.ts**. The command registry in **src/registry.ts** dispatches it to a command module in **src/commands/** or **src/standalone/**. Command modules keep Discord-specific interaction handling close to the platform; reusable domain operations live in **helpers/**.
@@ -220,7 +227,7 @@ The registry and integration-mode map identify whether a source is API-backed, c
 
 **The scraper is not a universal “fetch any URL” layer.** It validates public destinations, pins DNS, revalidates redirects, and bounds response size/time/concurrency. The optional Firecrawl Local engine is selected explicitly and runs as an embedded Rust library with public-only networking, a token-protected loopback API and all cloud hand-offs disabled. It adds local scrape, map, crawl, batch and job-control operations; optional Chrome enables Firecrawl's own JavaScript rendering and screenshots. Botasaurus remains the separate browser/challenge worker; its Cloudflare handling can be disabled per request, and optional Turnstile solving stays disabled until an operator configures a supported provider and API key. Generic access denials, login/paywall gates, IP blocks, and rate limits remain blocked. Source-specific access permissions and reuse terms still govern each source.
 
-See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targets, the scraping pipeline, webnovel provider states, Timeline order types and Industry provider map. Original source intentions remain in [Command Expansions](docs/COMMAND_EXPANSIONS.md#research-and-source-records).
+See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targets, the scraping pipeline, webnovel provider states, Timeline order types and Industry provider map.
 
 ## SOURCE ACCESS AND SCRAPING
 
@@ -358,13 +365,13 @@ Contributors should read [AGENTS.md](AGENTS.md), [Contributing](CONTRIBUTING.md)
 
 ## LICENSING AND ATTRIBUTION
 
-Original Lemegeton source code is licensed under the [Apache License, Version 2.0](LICENSE). The accompanying [NOTICE](NOTICE) records project attribution and must be preserved as required by Section 4(d) when redistributing covered source code or derivative works.
+Original Lemegeton project source code is licensed under the [MIT + No Capture License 1.1 (MITNC-1.1)](LICENSE), published by [The Shop](https://github.com/the-shop/mitnc). This is a **source-available licence, not an OSI-approved open-source licence**. Despite the word “MIT” in its name, it is not the standard MIT License. Its exclusions and reserved-use terms are materially different from permissive MIT or Apache terms; read the complete licence before using, copying, modifying or redistributing covered project material.
 
-Apache-2.0 requires preservation of applicable copyright, licence and NOTICE material; it does not impose a separate requirement to add a README credit. A downstream project may additionally identify Lemegeton and link to [the original repository](https://github.com/Kyerstorm/Lemegeton) as a clear attribution practice.
+We reproduce The Shop's MITNC-1.1 text without modification. Lemegeton gives The Shop and the MITNC project substantial credit and supports their work. See [Credits.md](Credits.md) and [NOTICE](NOTICE).
 
-Third-party dependencies, fonts, icons, media, trademarks, provider data and user submissions are not relicensed by the project licence. Their original terms continue to apply; consult [the third-party licence register](docs/legal/OPEN_SOURCE_LICENSES.md).
+The project licence applies only to original Lemegeton material within its scope. Third-party dependencies, fonts, icons, media, trademarks, provider data and user submissions remain subject to their own rights and terms; consult the [Project & Third-Party Licences register](docs/legal/OPEN_SOURCE_LICENSES.md).
 
-See [Credits.md](Credits.md) for the direct dependency list, external service and media-source acknowledgements, and design/documentation references.
+Earlier revisions and releases distributed under Apache-2.0 remain subject to the terms granted with those versions. This change does not purport to retroactively withdraw rights already granted.
 
 ## PRIVACY, TERMS AND POLICIES
 
@@ -380,7 +387,7 @@ These documents describe the project's current policy set. Hosted operators must
 | [DMCA & Copyright Policy](docs/legal/DMCA.md) | Copyright notices and removal procedure. |
 | [Copyright & Content Complaints](docs/legal/COPYRIGHT_AND_CONTENT_COMPLAINTS.md) | Rights-holder reporting route. |
 | [Intellectual Property Notice](docs/legal/INTELLECTUAL_PROPERTY.md) | Software, user submissions and third-party rights. |
-| [Open-Source & Third-Party Licences](docs/legal/OPEN_SOURCE_LICENSES.md) | Project and dependency licence information. |
+| [Project & Third-Party Licences](docs/legal/OPEN_SOURCE_LICENSES.md) | Project and dependency licence information. |
 | [Security Policy](docs/legal/SECURITY.md) | Private vulnerability reporting. |
 | [Legal & Privacy Index](docs/legal/README.md) | Public policies and internal operational procedures. |
 
@@ -399,12 +406,11 @@ Lemegeton does not sell personal data. The privacy notice explains that informat
 | [Security Architecture](docs/SECURITY_ARCHITECTURE.md) | Trust boundaries, key management, at-rest encryption and backup security. |
 | [Post-quantum Cryptography](docs/POST_QUANTUM_CRYPTOGRAPHY.md) | ML-KEM-768, ML-DSA-65, shared Rust/N-API implementation, key setup and rotation. |
 | [Data Backups](docs/DATA_BACKUPS.md) | Backup creation, verification and recovery boundaries. |
-| [Command Expansions](docs/COMMAND_EXPANSIONS.md) | Consolidated command systems and expansion notes. |
 | [Custom Roles Specification](docs/CUSTOM_ROLES_SPEC.md) | Role lifecycle and configuration requirements. |
 | [CI and Verification](docs/CI.md) | Automated checks and live acceptance. |
 | [Issue Reference Format](docs/ISSUE_REFERENCE_FORMAT.md) | Diagnostic issue-reference contract. |
 | [Contributing](CONTRIBUTING.md) | Development setup and change expectations. |
-| [Apache License 2.0](LICENSE) | Project source-code licence. |
+| [MITNC-1.1 License](LICENSE) | Project source-code licence. |
 
 <div align="center">
   <a href="https://github.com/Kyerstorm/Lemegeton"><img src="https://img.shields.io/github/stars/Kyerstorm/Lemegeton?style=flat-square&label=stars&color=111111" alt="GitHub stars" /></a>

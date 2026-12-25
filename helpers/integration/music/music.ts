@@ -554,7 +554,7 @@ export class MusicRuntime {
     const directId = extractSpotifyArtistId(target);
     if (directId) {
       const artist = await this.spotifyGet("/artists/" + directId);
-      return typeof artist?.id === "string" ? artist.id : null;
+      return artist?.id === directId ? directId : null;
     }
     const result = await this.spotifyGet("/search", { q: target, type: "artist", limit: "1" });
     const items = result?.artists?.items;
@@ -671,12 +671,15 @@ export class MusicRuntime {
   private async resolveYoutube(target: string): Promise<string | null> {
     if (!this.config.youtubeApiKey) return null;
     const directId = extractYoutubeChannelId(target);
-    if (directId) return directId;
+    if (directId) {
+      const result = await this.youtubeGet("channels", { part: "snippet", id: directId });
+      return result?.items?.[0]?.id === directId ? directId : null;
+    }
     const handle = extractYoutubeHandle(target);
     if (handle) {
-      const result = await this.youtubeGet("channels", { part: "id,snippet", forHandle: handle });
+      const result = await this.youtubeGet("channels", { part: "snippet", forHandle: handle });
       const id = result?.items?.[0]?.id;
-      return typeof id === "string" ? id : null;
+      return typeof id === "string" && /^UC[A-Za-z0-9_-]{20,30}$/.test(id) ? id : null;
     }
     const result = await this.youtubeGet("search", { part: "snippet", q: target, type: "channel", maxResults: "1" });
     const id = result?.items?.[0]?.id?.channelId;
@@ -795,9 +798,9 @@ export class MusicRuntime {
     if (term.length < 2) return [];
     const count = String(Math.max(1, Math.min(8, Math.floor(limit))));
     const [spotify, youtube, soundcloud] = await Promise.all([
-      this.spotifyGet("/search", { q: term, type: "artist", limit: count }),
-      this.youtubeGet("search", { part: "snippet", q: term, type: "channel", maxResults: count }),
-      this.soundcloudGet("/users", { q: term, limit: count }),
+      this.spotifyGet("/search", { q: term, type: "artist", limit: count }).catch(() => null),
+      this.youtubeGet("search", { part: "snippet", q: term, type: "channel", maxResults: count }).catch(() => null),
+      this.soundcloudGet("/users", { q: term, limit: count }).catch(() => null),
     ]);
     const results: MusicCatalogueArtist[] = [];
     const spotifyArtists = Array.isArray(spotify?.artists?.items) ? spotify.artists.items : [];
@@ -853,21 +856,134 @@ export class MusicRuntime {
     }).slice(0, 24);
   }
 
-  async resolveArtist(artist: string): Promise<ResolvedMusicArtist> {
-    const [spotify, youtube, soundcloud] = await Promise.all([
-      this.resolveSpotify(artist).catch(() => null),
-      this.resolveYoutube(artist).catch(() => null),
-      this.resolveSoundCloud(artist).catch(() => null),
-    ]);
-    const providers: MusicProvider[] = [];
-    if (spotify) providers.push("spotify");
-    if (youtube) providers.push("youtube");
-    if (soundcloud) providers.push("soundcloud");
+  async catalogueArtist(provider: MusicProvider, providerId: string): Promise<MusicCatalogueArtist | null> {
+    const id = providerId.trim();
+    if (provider === "spotify") {
+      if (!/^[A-Za-z0-9]{10,30}$/.test(id)) return null;
+      const artist = await this.spotifyGet("/artists/" + encodeURIComponent(id));
+      const url = artist?.external_urls?.spotify;
+      if (artist?.id !== id || typeof url !== "string" || extractSpotifyArtistId(url) !== id) return null;
+      return {
+        provider,
+        providerId: id,
+        name: String(artist.name ?? "Unknown artist").slice(0, 200),
+        url,
+        summary: null,
+        imageUrl: typeof artist.images?.[0]?.url === "string" ? artist.images[0].url : null,
+      };
+    }
+
+    if (provider === "youtube") {
+      if (!/^UC[A-Za-z0-9_-]{20,30}$/.test(id)) return null;
+      const result = await this.youtubeGet("channels", { part: "snippet", id });
+      const channel = result?.items?.[0];
+      const name = channel?.snippet?.title;
+      if (channel?.id !== id || typeof name !== "string") return null;
+      return {
+        provider,
+        providerId: id,
+        name: name.slice(0, 200),
+        url: "https://www.youtube.com/channel/" + id,
+        summary: typeof channel.snippet?.description === "string" ? channel.snippet.description.slice(0, 500) : null,
+        imageUrl: typeof channel.snippet?.thumbnails?.high?.url === "string" ? channel.snippet.thumbnails.high.url : null,
+      };
+    }
+
+    if (!/^\d{1,20}$/.test(id) || Number(id) <= 0) return null;
+    const user = await this.soundcloudGet("/users/" + encodeURIComponent(id));
+    const url = typeof user?.permalink_url === "string" ? user.permalink_url : "";
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return null; }
+    const name = user?.username ?? user?.full_name;
+    if (String(user?.id ?? "") !== id || typeof name !== "string"
+      || parsed.protocol !== "https:" || !/(^|\.)soundcloud\.com$/i.test(parsed.hostname)
+      || parsed.username || parsed.password || parsed.port) return null;
     return {
-      providers,
-      spotify_target: spotify,
-      youtube_target: youtube,
-      soundcloud_target: soundcloud,
+      provider,
+      providerId: id,
+      name: name.slice(0, 200),
+      url: parsed.toString(),
+      summary: typeof user.description === "string" ? user.description.slice(0, 500) : null,
+      imageUrl: typeof user.avatar_url === "string" ? user.avatar_url : null,
+    };
+  }
+
+  async resolveArtistLinks(
+    links: readonly { provider: MusicProvider; url: string }[],
+  ): Promise<ResolvedMusicArtist> {
+    const unique = new Map<MusicProvider, string>();
+    for (const link of links) {
+      let url: URL;
+      try { url = new URL(link.url); } catch { continue; }
+      if (url.protocol !== "https:" || url.username || url.password || url.port) continue;
+      const host = url.hostname.toLowerCase();
+      const valid = link.provider === "spotify"
+        ? host === "open.spotify.com" && extractSpotifyArtistId(url.toString()) !== null
+        : link.provider === "youtube"
+          ? (host === "youtube.com" || host === "www.youtube.com")
+            && (extractYoutubeChannelId(url.toString()) !== null || extractYoutubeHandle(url.toString()) !== null)
+          : (host === "soundcloud.com" || host === "www.soundcloud.com")
+            && /^\/[A-Za-z0-9_-]{2,100}\/?$/.test(url.pathname)
+            && !["discover", "you", "stream", "upload"].includes(url.pathname.split("/")[1]?.toLowerCase() ?? "");
+      if (valid && !unique.has(link.provider)) unique.set(link.provider, url.toString());
+    }
+
+    const resolved = await Promise.all([...unique].map(async ([provider, url]) => {
+      const id = provider === "spotify"
+        ? await this.resolveSpotify(url).catch(() => null)
+        : provider === "youtube"
+          ? await this.resolveYoutube(url).catch(() => null)
+          : await this.resolveSoundCloud(url).catch(() => null);
+      return [provider, id] as const;
+    }));
+    const targets: ResolvedMusicArtist = {
+      providers: [],
+      spotify_target: null,
+      youtube_target: null,
+      soundcloud_target: null,
+    };
+    for (const [provider, id] of resolved) {
+      if (!id) continue;
+      targets.providers.push(provider);
+      if (provider === "spotify") targets.spotify_target = id;
+      else if (provider === "youtube") targets.youtube_target = id;
+      else targets.soundcloud_target = id;
+    }
+    return targets;
+  }
+
+  async resolveArtist(artist: string): Promise<ResolvedMusicArtist> {
+    const value = artist.trim();
+    const spotifyId = extractSpotifyArtistId(value);
+    if (spotifyId) return this.resolveArtistLinks([{
+      provider: "spotify",
+      url: value.startsWith("https://") ? value : "https://open.spotify.com/artist/" + spotifyId,
+    }]);
+
+    const youtubeId = extractYoutubeChannelId(value);
+    const youtubeHandle = extractYoutubeHandle(value);
+    if (youtubeId || youtubeHandle) return this.resolveArtistLinks([{
+      provider: "youtube",
+      url: value.startsWith("https://") ? value : "https://www.youtube.com/channel/" + youtubeId,
+    }]);
+
+    const soundcloudId = extractSoundCloudUserId(value);
+    if (soundcloudId) {
+      return {
+        providers: ["soundcloud"],
+        spotify_target: null,
+        youtube_target: null,
+        soundcloud_target: soundcloudId,
+      };
+    }
+    if (/^https:\/\//i.test(value)) {
+      return this.resolveArtistLinks([{ provider: "soundcloud", url: value }]);
+    }
+    return {
+      providers: [],
+      spotify_target: null,
+      youtube_target: null,
+      soundcloud_target: null,
     };
   }
 

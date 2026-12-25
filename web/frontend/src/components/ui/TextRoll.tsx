@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
-import { useReducedMotion } from "../hooks/useReducedMotion";
+import { useReducedMotion } from "../../hooks/ui";
 
 export interface TextRollProps {
   children: ReactNode;

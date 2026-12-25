@@ -4,7 +4,23 @@ Lemegeton is an independent project maintained by Kyerstorm. This page acknowled
 
 These credits do not imply contribution, endorsement, sponsorship or affiliation.
 
-**Contents:** [Dependencies](#software-dependencies) · [External sources](#external-platforms-and-sources) · [Design references](docs/ATTRIBUTION.md) · [Rights](#attribution-and-rights)
+## Major Credit and Support for The Shop
+
+Lemegeton gives special and substantial credit to **[The Shop](https://github.com/the-shop)** for publishing and maintaining the [MIT + No Capture License (MITNC-1.1)](https://github.com/the-shop/mitnc). We have chosen this licence for original Lemegeton project material, and we want to make the source of that licence unmistakable.
+
+<p align="center">
+  <a href="https://github.com/the-shop/mitnc">
+    <img src="assets/mitnc-license.svg" alt="MITNC-1.1 — MIT + No Capture License, published by The Shop" width="360" />
+  </a>
+</p>
+
+On **18 December 2026**, [Anthropic announced](https://www.anthropic.com/news/expanding-safeguards-ai-research) that its next Opus model would block work on LLM pretraining data, tokenizers, model architectures, optimizers and scaling for users by default. Anthropic also said that its internal research models would not have those limits. This is concerning because AI development often relies on open-source projects and publicly available work, while public users may not have access to the same research capabilities. It creates an imbalance between the contributions the industry benefits from and the access available to the wider public.
+
+We support The Shop and its work on MITNC. We appreciate the thought and effort behind the project, encourage readers to visit the original repository, use the licence in their own projects, ask projects they value to consider adopting it, and help bring more attention to it. The complete upstream licence text is included in this repository's [LICENSE](LICENSE).
+
+This is an independent expression of support, not a claim of partnership, sponsorship, endorsement or formal affiliation.
+
+**Contents:** [The Shop credit](#major-credit-and-support-for-the-shop) · [Dependencies](#software-dependencies) · [External sources](#external-platforms-and-sources) · [Design references](docs/ATTRIBUTION.md) · [Rights](#attribution-and-rights)
 
 ---
 
@@ -198,11 +214,11 @@ For deeper context and the applicable legal records, see:
 
 - [Design attribution notes](docs/ATTRIBUTION.md)
 - [Media source inventory](docs/MEDIA_SOURCES.md)
-- [Open-source licence register](docs/legal/OPEN_SOURCE_LICENSES.md)
+- [Project & third-party licence register](docs/legal/OPEN_SOURCE_LICENSES.md)
 - [Third-party service disclosure](docs/legal/THIRD_PARTY_DISCLOSURE.md)
 - [Project NOTICE](NOTICE)
-- [Apache License 2.0](LICENSE)
+- [MITNC-1.1 License](LICENSE)
 
 Third-party names, trademarks, source data, code, documentation, assets and logos remain the property of their respective owners. Provider data and other third-party material remain subject to their own terms, licences, attribution and access restrictions. These credits do not grant permission to reuse such material or imply endorsement.
 
-The Apache-2.0 licence applies to original Lemegeton source code within its scope; it does not relicense third-party work or user submissions.
+The MITNC-1.1 licence applies only to original Lemegeton source code within its scope; it does not relicense third-party work or user submissions.

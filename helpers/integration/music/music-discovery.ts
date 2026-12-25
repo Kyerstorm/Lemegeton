@@ -457,9 +457,9 @@ export class MusicDiscovery {
     const start = scope === "upcoming"
       ? today
       : new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const phrase = term.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+    const phrase = term.replace(/[+\-!(){}\[\]^"~*?:\/\\&|]/g, "\\$&");
     const clauses = [
-      'releasegroup:"' + phrase + '"',
+      '(releasegroup:"' + phrase + '" OR artistname:"' + phrase + '")',
       "firstreleasedate:[" + start + " TO " + (scope === "upcoming" ? end : today) + "]",
       ...(type === "all" ? [] : ["primarytype:" + (type === "ep" ? "EP" : type === "album" ? "Album" : "Single")]),
     ];

@@ -46,7 +46,7 @@ The current implementation and its source contracts are more authoritative than 
 | Responsibility | Current source |
 |---|---|
 | Source identity, category, homepage, methods, status and source notes | [helpers/media/media-source-registry.ts](../helpers/media/media-source-registry.ts) |
-| Per-source integration route | [helpers/integration/media-source-clients.ts](../helpers/integration/media-source-clients.ts) |
+| Per-source integration route | [helpers/integration/metadata/media-source-clients.ts](../helpers/integration/metadata/media-source-clients.ts) |
 | Source search links and research navigation | [helpers/media/media-source-adapters.ts](../helpers/media/media-source-adapters.ts) |
 | Field provenance and source attribution | [helpers/media/media-provenance.ts](../helpers/media/media-provenance.ts) |
 | Metadata-source review/audit | [helpers/media/metadata-source-audit.ts](../helpers/media/metadata-source-audit.ts) |
@@ -55,21 +55,21 @@ The current implementation and its source contracts are more authoritative than 
 | Shared HTTP, JSON, HTML and browser extraction | [helpers/integration/web-scraper.ts](../helpers/integration/web-scraper.ts) |
 | Botasaurus worker bridge | [helpers/integration/botasaurus-bridge.ts](../helpers/integration/botasaurus-bridge.ts) |
 | Local Firecrawl worker bridge | [helpers/integration/firecrawl-bridge.ts](../helpers/integration/firecrawl-bridge.ts) |
-| AniList | [helpers/integration/anilist.ts](../helpers/integration/anilist.ts) |
-| MangaDex | [helpers/integration/mangadex.ts](../helpers/integration/mangadex.ts) |
-| Kitsu | [helpers/integration/kitsu.ts](../helpers/integration/kitsu.ts) |
-| Google Books | [helpers/integration/google-books.ts](../helpers/integration/google-books.ts) |
-| Open Library | [helpers/integration/open-library.ts](../helpers/integration/open-library.ts) |
-| BookBrainz | [helpers/integration/media-source-clients.ts](../helpers/integration/media-source-clients.ts) |
-| Crossref | [helpers/integration/crossref.ts](../helpers/integration/crossref.ts) |
-| TMDB | [helpers/integration/tmdb.ts](../helpers/integration/tmdb.ts) |
-| IGDB | [helpers/integration/igdb.ts](../helpers/integration/igdb.ts) |
-| Steam | [helpers/integration/steam.ts](../helpers/integration/steam.ts) |
-| Music metadata and discovery | [helpers/integration/music-discovery.ts](../helpers/integration/music-discovery.ts), [helpers/integration/music.ts](../helpers/integration/music.ts) |
-| Webnovel metadata parsers and provider list | [helpers/integration/webnovel-discovery.ts](../helpers/integration/webnovel-discovery.ts) |
-| Story-specific Royal Road RSS | [helpers/integration/royal-road.ts](../helpers/integration/royal-road.ts) |
-| Media source registry tests | [tests/media-source-registry.test.ts](../tests/media-source-registry.test.ts) |
-| Provider coverage tests | [tests/provider-coverage.test.ts](../tests/provider-coverage.test.ts) |
+| AniList | [helpers/integration/anime/anilist.ts](../helpers/integration/anime/anilist.ts) |
+| MangaDex | [helpers/integration/manga/mangadex.ts](../helpers/integration/manga/mangadex.ts) |
+| Kitsu | [helpers/integration/anime/kitsu.ts](../helpers/integration/anime/kitsu.ts) |
+| Google Books | [helpers/integration/books/google-books.ts](../helpers/integration/books/google-books.ts) |
+| Open Library | [helpers/integration/books/open-library.ts](../helpers/integration/books/open-library.ts) |
+| BookBrainz | [helpers/integration/metadata/media-source-clients.ts](../helpers/integration/metadata/media-source-clients.ts) |
+| Crossref | [helpers/integration/books/crossref.ts](../helpers/integration/books/crossref.ts) |
+| TMDB | [helpers/integration/metadata/tmdb.ts](../helpers/integration/metadata/tmdb.ts) |
+| IGDB | [helpers/integration/gaming/igdb.ts](../helpers/integration/gaming/igdb.ts) |
+| Steam | [helpers/integration/gaming/steam.ts](../helpers/integration/gaming/steam.ts) |
+| Music metadata and discovery | [helpers/integration/music/music-discovery.ts](../helpers/integration/music/music-discovery.ts), [helpers/integration/music/music.ts](../helpers/integration/music/music.ts) |
+| Webnovel metadata parsers and provider list | [helpers/integration/webnovels/webnovel-discovery.ts](../helpers/integration/webnovels/webnovel-discovery.ts) |
+| Story-specific Royal Road RSS | [helpers/integration/webnovels/royal-road.ts](../helpers/integration/webnovels/royal-road.ts) |
+| Media source registry tests | [src/tests/media-source-registry.test.ts](../src/tests/media-source-registry.test.ts) |
+| Provider coverage tests | [src/tests/provider-coverage.test.ts](../src/tests/provider-coverage.test.ts) |
 
 **Current architecture reminder:** the v3 bot uses TypeScript/Node.js, shared local libSQL and private RocksDB object storage. Do not copy PostgreSQL or S3 assumptions from older feature prose into new work. Consult [DATABASE.md](DATABASE.md), [ARCHITECTURE.md](ARCHITECTURE.md) and the current source code for the active storage contract. Some older paragraphs in media feature documentation still contain legacy storage terminology and should be reconciled separately.
 
@@ -517,14 +517,14 @@ The source registry is a defined coverage inventory, not every integration in th
 
 | Integration | Current role | Source |
 |---|---|---|
-| IGDB | Game catalogue, companies and game metadata | [helpers/integration/igdb.ts](../helpers/integration/igdb.ts) · [official API docs](https://api-docs.igdb.com/) |
-| Steam | Steam profile/store/game integration | [helpers/integration/steam.ts](../helpers/integration/steam.ts) · [Steam Web API](https://partner.steamgames.com/doc/webapi_overview) |
-| Crossref | ISBN/bibliographic matching | [helpers/integration/crossref.ts](../helpers/integration/crossref.ts) · [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) |
-| Royal Road | Fiction-specific RSS metadata | [helpers/integration/royal-road.ts](../helpers/integration/royal-road.ts) |
-| ScribbleHub | Parser/search helper code only; not active in the webnovel provider list | [helpers/integration/webnovel-discovery.ts](../helpers/integration/webnovel-discovery.ts) |
-| Atlas | Internal relationship/metadata presentation layer, not a replacement for provider source records | [helpers/integration/atlas.ts](../helpers/integration/atlas.ts), [helpers/media/atlas-renderer.ts](../helpers/media/atlas-renderer.ts) |
+| IGDB | Game catalogue, companies and game metadata | [helpers/integration/gaming/igdb.ts](../helpers/integration/gaming/igdb.ts) · [official API docs](https://api-docs.igdb.com/) |
+| Steam | Steam profile/store/game integration | [helpers/integration/gaming/steam.ts](../helpers/integration/gaming/steam.ts) · [Steam Web API](https://partner.steamgames.com/doc/webapi_overview) |
+| Crossref | ISBN/bibliographic matching | [helpers/integration/books/crossref.ts](../helpers/integration/books/crossref.ts) · [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) |
+| Royal Road | Fiction-specific RSS metadata | [helpers/integration/webnovels/royal-road.ts](../helpers/integration/webnovels/royal-road.ts) |
+| ScribbleHub | Parser/search helper code only; not active in the webnovel provider list | [helpers/integration/webnovels/webnovel-discovery.ts](../helpers/integration/webnovels/webnovel-discovery.ts) |
+| Atlas | Internal relationship/metadata presentation layer, not a replacement for provider source records | [helpers/media/atlas.ts](../helpers/media/atlas.ts), [helpers/media/atlas-renderer.ts](../helpers/media/atlas-renderer.ts) |
 
-Other provider parsers may be present in [media-source-clients.ts](../helpers/integration/media-source-clients.ts). Their presence is not proof that credentials, user consent, commercial permission, full coverage or production access are configured.
+Other provider parsers may be present in [media-source-clients.ts](../helpers/integration/metadata/media-source-clients.ts). Their presence is not proof that credentials, user consent, commercial permission, full coverage or production access are configured.
 
 ## Metadata identifiers and standards
 
@@ -670,7 +670,7 @@ This section is an engineering checklist, not legal advice. Provider terms and l
 ### Web extraction implementation references
 
 - [Shared scraper](../helpers/integration/web-scraper.ts)
-- [Source-specific client/route map](../helpers/integration/media-source-clients.ts)
+- [Source-specific client/route map](../helpers/integration/metadata/media-source-clients.ts)
 - [Botasaurus bridge](../helpers/integration/botasaurus-bridge.ts)
 - [Isolated Botasaurus worker](../workers/botasaurus.py)
 - [Local Firecrawl bridge](../helpers/integration/firecrawl-bridge.ts)

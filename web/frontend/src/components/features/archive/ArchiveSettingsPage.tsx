@@ -15,7 +15,7 @@ import { FormSection } from "../../forms/FormSection";
 import { SaveChangesBar } from "../../forms/SaveChangesBar";
 import { SectionError } from "../../feedback/SectionError";
 import { Card, SectionHeading, Skeleton } from "../../ui";
-import { sc as useSaveChanges, uc as useUnsavedChanges } from "../../../hook/ui";
+import { useSaveChanges, useUnsavedChanges } from "../../../hooks/ui";
 
 
 function emptySettings(): ArchiveSettings {

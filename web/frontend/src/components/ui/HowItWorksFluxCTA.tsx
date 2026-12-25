@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { animate, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Icon } from "../icons";
-import { useReducedMotion } from "../hooks/useReducedMotion";
+import { useReducedMotion } from "../../hooks/ui";
 
 export interface FluxCTAProps {
   title?: string;

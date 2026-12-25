@@ -7,7 +7,7 @@
 - [Community Guidelines](COMMUNITY_GUIDELINES.md)
 - [Third-Party Services & Disclosure](THIRD_PARTY_DISCLOSURE.md)
 - [Intellectual Property Notice](INTELLECTUAL_PROPERTY.md)
-- [Open-Source & Third-Party Licences](OPEN_SOURCE_LICENSES.md)
+- [Project & Third-Party Licences](OPEN_SOURCE_LICENSES.md)
 - [DMCA & Copyright Policy](DMCA.md)
 - [Copyright & Content Complaints](COPYRIGHT_AND_CONTENT_COMPLAINTS.md)
 - [Security Policy](SECURITY.md)

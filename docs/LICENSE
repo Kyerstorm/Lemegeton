@@ -1,7 +1,21 @@
 # Project source-code licence
 
-The original Lemegeton source code is licensed under the **Apache License, Version 2.0**.
+Original Lemegeton project source code is made available under the **MIT + No
+Capture License 1.1 (MITNC-1.1)**, published by [The Shop](https://github.com/the-shop/mitnc).
 
-The canonical, complete licence text is maintained at the repository root in [LICENSE](../LICENSE). The project attribution notice is in [NOTICE](../NOTICE).
+The complete, unmodified licence text is maintained at the repository root in
+[LICENSE](../LICENSE). The project attribution and upstream credit are recorded
+in [NOTICE](../NOTICE) and [Credits.md](../Credits.md).
 
-This licence applies only to original Lemegeton source code within its scope. Third-party dependencies and assets retain their own licences and notices; see [Open-Source & Third-Party Licences](legal/OPEN_SOURCE_LICENSES.md).
+MITNC-1.1 is a source-available licence, not an OSI-approved open-source
+licence or the standard MIT License. It contains eligibility exclusions and
+reserved-use terms. Read the full text before using or redistributing covered
+project material.
+
+This licence applies only to original Lemegeton source code within its scope.
+Third-party dependencies, assets, provider data, trademarks and user
+submissions retain their own rights, licences and notices; see the
+[Project & Third-Party Licences register](legal/OPEN_SOURCE_LICENSES.md).
+
+Earlier revisions and releases distributed under Apache-2.0 remain subject to
+the terms granted with those versions.

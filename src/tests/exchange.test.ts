@@ -4,6 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
+import { loadConfig } from "../../helpers/runtime/config.js";
+import { ExchangeCommand } from "../commands/exchange.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
   deleteExchangeRequest, findSimilarExchangeRequests, getExchangeCandidateReport, getExchangeRequest,
@@ -11,7 +13,7 @@ import {
   parseExchangeClosingDate, rateExchangeCandidate, removeExchangeCandidate, reportExchangeCandidate,
   reviewExchangeCandidateReport, setExchangeCandidateShortlist, setExchangeRequestClosingDate,
   setExchangeRequestVisibility, setExchangeRequestAudienceRoles, reopenExchangeRequest,
-  getExternalExchangeRequest, isExchangeExternalDiscoveryEnabled,
+  getExternalExchangeRequest, getExternalExchangeRequestReport, isExchangeExternalDiscoveryEnabled,
   listExternalExchangeRequests, listExternalExchangeRequestReports, reportExternalExchangeRequest,
   reviewExternalExchangeRequestReport, setExchangeGuildExternalDiscovery, setExchangeRequestExternalSharing,
 } from "../../helpers/community/exchange.js";
@@ -491,6 +493,24 @@ test("Exchange cross-guild sharing requires origin and destination opt-in plus o
     assert.equal((await listExternalExchangeRequests(destinationGuild, 15, "book")).length, 1);
     assert.equal((await listExternalExchangeRequests(destinationGuild, 15, "anime")).length, 0);
 
+    const command = new ExchangeCommand(loadConfig({
+      ...process.env,
+      DISCORD_TOKEN: "test-discord-token",
+      BOT_ID: "123456789012345678",
+      EXPEDITION_ANSWER_SECRET: "e".repeat(32),
+      CASEBOOK_SOLUTION_SECRET: "c".repeat(32),
+    }));
+    type EmbedPayload = { embeds: Array<{ toJSON(): { description?: string } }> };
+    type ExchangePresentation = {
+      externalBrowsePayload(guildId: string): Promise<EmbedPayload>;
+      externalReportQueuePayload(guildId: string): Promise<EmbedPayload>;
+      externalReportDetailPayload(report: NonNullable<Awaited<ReturnType<typeof getExternalExchangeRequestReport>>>): EmbedPayload;
+    };
+    const presentation = command as unknown as ExchangePresentation;
+    const sharedDescription = (await presentation.externalBrowsePayload(destinationGuild)).embeds[0]?.toJSON().description ?? "";
+    assert.ok(sharedDescription.includes("\n"));
+    assert.equal(sharedDescription.includes(String.raw`\n`), false);
+
     const reportId = await reportExternalExchangeRequest({
       destinationGuildId: destinationGuild,
       requestId,
@@ -498,6 +518,15 @@ test("Exchange cross-guild sharing requires origin and destination opt-in plus o
       reason: "This shared request needs moderator review.",
     });
     assert.equal((await listExternalExchangeRequestReports(destinationGuild)).length, 1);
+
+    const externalReport = await getExternalExchangeRequestReport(destinationGuild, reportId);
+    assert.ok(externalReport);
+    const reportQueueDescription = (await presentation.externalReportQueuePayload(destinationGuild)).embeds[0]?.toJSON().description ?? "";
+    assert.ok(reportQueueDescription.includes("\n"));
+    assert.equal(reportQueueDescription.includes(String.raw`\n`), false);
+    const reportDetailDescription = presentation.externalReportDetailPayload(externalReport).embeds[0]?.toJSON().description ?? "";
+    assert.ok(reportDetailDescription.includes("\n"));
+    assert.equal(reportDetailDescription.includes(String.raw`\n`), false);
     await assert.rejects(() => reviewExternalExchangeRequestReport({
       guildId: destinationGuild, reportId, reviewerId: reporterId,
       decision: "hide", canModerate: true,

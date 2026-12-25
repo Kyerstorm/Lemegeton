@@ -7,12 +7,11 @@ Start with the repository [README](../README.md) for the product overview and qu
 ## Product and architecture
 
 - [Design references and attribution](ATTRIBUTION.md) — external design, interaction, motion, and documentation references.
-- [Architecture](ARCHITECTURE.md) — current runtime diagram, source map, data flow, and multi-guild boundaries.
+- [Architecture](ARCHITECTURE.md) — current system, interaction and startup/shutdown diagrams, source map, data flow, and multi-guild boundaries.
 - [Database Guide](DATABASE.md) — libSQL ownership, native storage path, RocksDB object contract, guild isolation, and recovery boundary.
 - [API Guide](API_GUIDE.md) — dashboard routes, OAuth/session boundaries, private bot bridge, and provider API conventions.
 - [Media Discovery](MEDIA_DISCOVERY.md) — providers, browsing, relationships, and source attribution.
 - [Media Sources & Scraping](MEDIA_SOURCES.md) — source targets, access methods, licence/credential conditions and integration status.
-- [Command Expansion Roadmap](COMMAND_EXPANSIONS.md) — concise scope, shipped behavior and known limits for expanded commands.
 - [Custom Roles](CUSTOM_ROLES_SPEC.md) — v3 role eligibility, administration, lifecycle, persistence and browser picker contract.
 - [Botasaurus browser worker](../workers/botasaurus.py) — isolated optional browser worker; see its [container definition](../workers/Dockerfile) and [dependencies](../workers/requirements.txt).
 - [Firecrawl Local integration](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — embedded Rust worker, local v2 endpoints, browser/document support and cloud-off security boundary.
@@ -34,7 +33,7 @@ Start with the repository [README](../README.md) for the product overview and qu
 
 ## Legal, privacy, and security
 
-- [Apache License 2.0](../LICENSE) and [project NOTICE](../NOTICE) — licence and attribution for original Lemegeton source code.
+- [MITNC-1.1 Project License](../LICENSE) and [project NOTICE](../NOTICE) — licence and attribution for original Lemegeton source code.
 - [Legal & Privacy index](legal/README.md) — public policies and internal procedures.
 - [Privacy Policy](legal/PRIVACY_POLICY.md) — data processing, storage, and privacy rights.
 - [Terms of Service](legal/TERMS_OF_SERVICE.md) — service conditions.

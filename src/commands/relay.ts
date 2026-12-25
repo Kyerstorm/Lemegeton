@@ -14,7 +14,7 @@ import {
 import {
   createRelayBranch, createRelayChain, createRelayInvitation, failRelayArchivePublication,
   finishRelayArchivePublication, formatRelayCompilation, getRelayChain, joinRelayChain,
-  listRelayBranchParents, listRelayChains, reserveRelayArchivePublication,
+  listRelayBranchParents, listRelayChains, parseRelayInvitationResponse, reserveRelayArchivePublication,
   respondRelayInvitation, hideRelayContribution, reviewRelayContribution, setRelayChainStatus,
   setRelayJoinPolicy, submitRelayContribution, voteRelayContribution,
 } from "../../helpers/community/relay.js";
@@ -33,22 +33,19 @@ export class RelayCommand implements FeatureCommand{
 
   async handleButton(interaction:ButtonInteraction):Promise<boolean>{
     if(!interaction.customId.startsWith("relay:"))return false;
-    const parts=interaction.customId.split(":");
-    const action=parts[1]??"";
-
-    if(action==="invite-accept"||action==="invite-decline"){
-      const guildId=parts[2],invitationId=parts[3];
-      if(!guildId||!invitationId){await interaction.update({content:"This Relay invitation is invalid.",components:[]});return true;}
+    const invitation=parseRelayInvitationResponse(interaction.customId);
+    if(invitation){
       try{
-        if(action==="invite-accept"){
-          const guild=await interaction.client.guilds.fetch(guildId);
+        if(invitation.action==="accept"){
+          const guild=await interaction.client.guilds.fetch(invitation.guildId);
           await guild.members.fetch(interaction.user.id);
         }
         const chainId=await respondRelayInvitation({
-          guildId,invitationId,userId:interaction.user.id,accept:action==="invite-accept",
+          guildId:invitation.guildId,invitationId:invitation.invitationId,
+          userId:interaction.user.id,accept:invitation.action==="accept",
         });
         await interaction.update({
-          content:action==="invite-accept"
+          content:invitation.action==="accept"
             ?"Invitation accepted. You are now a member of Relay chain #"+chainId+"."
             :"Relay invitation declined.",
           components:[],
@@ -61,6 +58,9 @@ export class RelayCommand implements FeatureCommand{
       }
       return true;
     }
+
+    const parts=interaction.customId.split(":");
+    const action=parts[1]??"";
 
     if(!interaction.guildId){
       await interaction.reply({content:"Relay chains are available inside a server.",flags:MessageFlags.Ephemeral});

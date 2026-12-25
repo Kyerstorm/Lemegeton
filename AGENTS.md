@@ -24,7 +24,7 @@ Confirm each path and its contents before editing; the architecture may evolve.
 - `workers/`: the isolated optional Botasaurus Python browser worker and the single-source Rust package that embeds Firecrawl Local.
 - `helpers/`: shared domain services, security, embeds, archive/community/custom-role/media helpers.
 - `helpers/embeds/`: reusable Discord presentation modules; `helpers/commands/metadata.ts` owns command identifiers and deployment scope metadata.
-- `src/commands/`: Discord interaction handlers for feature commands; presentation-only modules are imported from `helpers/embeds/`. The seven dashboard-configurable feature commands (`discover`, `archive`, `community`, `play`, `profile`, `custom-role`, and `music`) plus the protected server-setup command `settings`.
+- `src/commands/`: Discord interaction handlers for 17 guild-configurable feature commands (`discover`, `archive`, `community`, `play`, `profile`, `custom-role`, `music`, `timeline`, `industry`, `identify`, `exchange`, `relay`, `workshop`, `capsule`, `council`, `expedition`, and `casebook`) plus the protected server-setup command `settings`.
 - `src/standalone/`: standalone top-level commands such as `help`, `privacy`, `feedback`, utility commands, and restricted operations commands. Do not fold the documented standalone exceptions into feature commands.
 - `src/utility/`: database/native storage packages and their build tooling.
 - `src/integrations/`: non-command runtime integrations such as message-based embeds; these are not slash-command modules.
@@ -102,7 +102,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 - Acknowledge interactions before Discord's deadline; use the correct reply/defer/edit/follow-up state.
 - For buttons, selects, modals, and autocomplete, validate guild, user, permission, and current record ownership server-side.
 - Keep command logic in the appropriate `src/` command module; provider logic belongs in helpers. Keep `src/integrations/` for runtime integrations that are not slash commands.
-- Preserve the seven consolidated feature commands and separate `/help`, `/privacy`, and `/feedback` command modules.
+- Preserve the 17 guild-configurable feature commands, keep `/settings` as the protected server-setup command, and retain separate `/help`, `/privacy`, and `/feedback` command modules.
 - Use the shared diagnostic issue recorder for genuine command/component/runtime failures. Expected validation failures and intentional fallbacks are not errors.
 - Preserve the 40-character lowercase hexadecimal SHA-512-derived issue-reference contract documented in `docs/ISSUE_REFERENCE_FORMAT.md`. Keep the generator, database constraint, /log and /feedback flows, and tests aligned. Do not replace it with a sequential ID, timestamp, UUID, or a different-length hash.
 - Do not expose stack traces, SQL internals, tokens, or unredacted exception context to Discord users.

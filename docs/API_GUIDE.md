@@ -69,7 +69,7 @@ Bot-moderator access is checked by the backend against the bot's current moderat
 
 ### 2.4 Guild-scoped endpoints
 
-Every endpoint in this table is bound to the `guild_id` in its path. Most guild handlers call `authorized_guild`, which resolves the current session's manageable guilds from Discord and requires **Manage Server or Administrator** plus an installed bot. The two `/settings` handlers are a deliberate first-run exception: the bot inviter may access setup while they remain a guild member, but language changes still require Manage Server or Administrator. The Node setup helper enforces that inviter/manager distinction before applying changes.
+Every endpoint in this table is bound to the `guild_id` in its path. Most guild handlers call `authorized_guild`, which resolves the current session's manageable guilds from Discord and requires **Manage Server or Administrator** plus an installed bot. The two `/settings` handlers are a deliberate first-run exception for the guild-retention choice: the current bot inviter may complete that choice while still a guild member, and a member with Manage Server or Administrator may also complete it. The bot-side helper enforces the inviter/manager distinction before saving the retention policy.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -90,7 +90,7 @@ Every endpoint in this table is bound to the `guild_id` in its path. Most guild 
 | `GET` | `/api/guilds/{guild_id}/atlas` | Query the Knowledge Atlas graph for the authorized guild. |
 | `POST` | `/api/guilds/{guild_id}/issues` | Submit a bounded dashboard diagnostic report for the authorized guild. |
 
-A user who invited the bot may see a server setup/invite entry in the guild list, but that does not grant general management access. The `/settings` setup route is limited to the current guild member who invited the bot and the setup actions allowed to that inviter; changing the server language requires Manage Server or Administrator. All other protected guild configuration endpoints require Manage Server or Administrator and an installed bot. System commands marked protected cannot be changed through command-management endpoints.
+A user who invited the bot may see a server setup entry in the guild list, but that does not grant general management access. The `/settings` first-run route only permits the retention-choice flow for the current guild member who invited the bot or a member with Manage Server or Administrator permission. It does not expose general server configuration to the inviter. All other protected guild configuration endpoints require Manage Server or Administrator and an installed bot. System commands marked protected cannot be changed through command-management endpoints.
 
 #### Audit pagination
 

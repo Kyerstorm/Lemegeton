@@ -1127,10 +1127,10 @@ export class ExchangeCommand implements FeatureCommand {
     const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary)
       .setTitle("Shared Exchange requests")
       .setDescription(requests.map(request =>
-        "**#" + request.id + " · " + request.title + "**\\n"
+        "**#" + request.id + " · " + request.title + "**\n"
           + (request.media_category?.split(",").join(", ") ?? "Any media")
           + (request.closes_at ? " · Closes <t:" + Math.floor(new Date(request.closes_at).getTime() / 1_000) + ":R>" : ""),
-      ).join("\\n\\n").slice(0,3_800)
+      ).join("\n\n").slice(0,3_800)
         || "No requests are currently shared by other participating servers.");
     const components: Array<ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>> = [];
     if (requests.length) {
@@ -1173,10 +1173,10 @@ export class ExchangeCommand implements FeatureCommand {
     const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary)
       .setTitle("Pending shared request reports")
       .setDescription(reports.map(report =>
-        "**#" + report.id + " · " + report.title + "**\\n"
+        "**#" + report.id + " · " + report.title + "**\n"
           + "Request #" + report.request_id + " · " + report.reason.slice(0,220)
           + " · reported by <@" + report.reported_by + ">",
-      ).join("\\n\\n").slice(0,3_800) || "There are no pending shared request reports in this server.");
+      ).join("\n\n").slice(0,3_800) || "There are no pending shared request reports in this server.");
     const components: Array<ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>> = [];
     if (reports.length) {
       components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -1197,8 +1197,8 @@ export class ExchangeCommand implements FeatureCommand {
   private externalReportDetailPayload(report: NonNullable<Awaited<ReturnType<typeof getExternalExchangeRequestReport>>>) {
     const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary)
       .setTitle("Shared request report #" + report.id)
-      .setDescription("**" + report.title + "**\\nRequest #" + report.request_id + "\\n"
-        + report.reason + "\\nReported by <@" + report.reported_by + ">")
+      .setDescription("**" + report.title + "**\nRequest #" + report.request_id + "\n"
+        + report.reason + "\nReported by <@" + report.reported_by + ">")
       .addFields({ name: "Status", value: report.status, inline: true });
     if (report.review_note) embed.addFields({ name: "Moderator note", value: report.review_note.slice(0,500) });
     const actions = new ActionRowBuilder<ButtonBuilder>();

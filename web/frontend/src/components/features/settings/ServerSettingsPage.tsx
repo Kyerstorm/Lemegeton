@@ -12,7 +12,7 @@ import { FormSection } from "../../forms/FormSection";
 import { SaveChangesBar } from "../../forms/SaveChangesBar";
 import { SectionError } from "../../feedback/SectionError";
 import { Card, SectionHeading, Skeleton } from "../../ui";
-import { ds as useDirtyState, sc as useSaveChanges, uc as useUnsavedChanges } from "../../../hook/ui";
+import { useDirtyState, useSaveChanges, useUnsavedChanges } from "../../../hooks/ui";
 
 type ServerSetupDraft = {
   leave_action: "delete" | "retain" | null;

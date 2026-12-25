@@ -26,7 +26,6 @@ import { useDashboardCommandActions } from "./useDashboardCommandActions";
 import { useDashboardRuntime } from "./useDashboardRuntime";
 import { useDashboardConsent } from "./useDashboardConsent";
 import { useDashboardBootstrap } from "./useDashboardBootstrap";
-import { commandGuideUrl } from "../../components/features/commands/command-guide";
 
 export function useDashboardController() {
   const pathname = usePathname();
@@ -446,6 +445,5 @@ export function useDashboardController() {
     saveCommandAccess,
     synchronizeCommands,
     resetCommands,
-    commandGuideUrl
   };
 }

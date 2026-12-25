@@ -39,6 +39,13 @@ export interface RelayBranchParent {
   id:string; turn_number:number; author_id:string; content:string; branch_name:string;
 }
 
+export function parseRelayInvitationResponse(customId:string):{
+  action:"accept"|"decline";guildId:string;invitationId:string;
+}|null{
+  const match=/^relay:invite-(accept|decline):(\d{17,20}):(\d{1,20})$/.exec(customId);
+  return match?{action:match[1] as "accept"|"decline",guildId:match[2]!,invitationId:match[3]!}:null;
+}
+
 export async function createRelayChain(input:{
   guildId:string;ownerId:string;title:string;premise:string;contributionLimit?:number;
   reviewMode?:"owner"|"automatic"|"community";joinPolicy?:"open"|"invited";
