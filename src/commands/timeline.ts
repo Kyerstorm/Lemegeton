@@ -46,21 +46,6 @@ interface TimelineSession {
   createdAt: number;
 }
 
-function event(
-  id: string,
-  title: string,
-  date: ReturnType<typeof normalizeTimelineDate>,
-  eventType: string,
-  sourceName: string,
-  sourceUrl: string,
-  description: string | null = null,
-  sequenceType: TimelineEvent["sequenceType"] = "release",
-  region: string | null = null,
-  platform: string | null = null,
-  continuity: string | null = null,
-): TimelineEvent {
-  return { id, title, description, date, eventType, sourceName, sourceUrl, sequenceType, region, platform, continuity };
-}
 
 export class TimelineCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder()
