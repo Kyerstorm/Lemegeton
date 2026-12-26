@@ -24,6 +24,15 @@ test("MyAnimeList parsing keeps only general-audience and teen ratings", () => {
   assert.ok(results.every(item => item.url.includes("/anime/")));
 });
 
+test("provider summaries decode only one entity layer", () => {
+  const results = parseTvdbSearch({ data: [{
+    id: 21,
+    name: "Example series",
+    overview: "&amp;quot;quoted&amp;quot;",
+  }] });
+  assert.equal(results[0]?.summary, "&quot;quoted&quot;");
+});
+
 test("Shikimori parsing keeps only G, PG and PG-13 records", () => {
   const results = parseShikimoriResults([
     { id: 10, name: "General", rating: "g", aired_on: "2020-01-01" },
