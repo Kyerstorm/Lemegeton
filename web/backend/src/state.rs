@@ -115,6 +115,9 @@ pub async fn is_bot_administrator(state: &AppState, user_id: &str) -> ApiResult<
 }
 
 pub async fn is_bot_moderator(state: &AppState, user_id: &str) -> ApiResult<bool> {
+    if is_owner(state, user_id) {
+        return Ok(true);
+    }
     is_bot_developer(state, user_id).await
 }
 
