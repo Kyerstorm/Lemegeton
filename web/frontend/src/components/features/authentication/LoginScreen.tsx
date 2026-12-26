@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../../icons";
-import { BrandMark } from "../../brand/BrandMark";
-import { SceneLoader } from "../../three/SceneLoader";
-import { apiUrl } from "../../../lib/api-url";
-import { baseUrl } from "../../../lib/base-url";
+import { Icon } from "@/components/icons";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { SceneLoader } from "@/components/three/SceneLoader";
+import { apiUrl } from "@/lib/api-url";
+import { baseUrl } from "@/lib/base-url";
 
 type CapPublicConfig = {
   enabled: boolean;

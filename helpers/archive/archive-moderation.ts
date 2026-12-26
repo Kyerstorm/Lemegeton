@@ -1,5 +1,5 @@
 import { PermissionsBitField, type GuildMember } from "discord.js";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { cleanText } from "../security/security.js";
 import { GLOBAL_MODERATOR_IDS } from "./archive-access.js";
 export { isGlobalArchiveModerator } from "./archive-access.js";

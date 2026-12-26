@@ -6,7 +6,7 @@ import {
   mergeCommunityCalendarEntries,
   normalizeCommunityCalendarSelection,
   type UpcomingCommunitySession,
-} from "../../helpers/community/community-sessions.js";
+} from "#helpers/community/community-sessions.js";
 
 const sessions: UpcomingCommunitySession[] = [{
   id: "10",

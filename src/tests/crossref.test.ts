@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CrossrefClient, normalizeBibliographicIsbn, parseCrossrefBookMatches } from "../../helpers/integration/books/crossref.js";
+import { CrossrefClient, normalizeBibliographicIsbn, parseCrossrefBookMatches } from "#helpers/integration/books/crossref.js";
 
 const isbn = "9780306406157";
 

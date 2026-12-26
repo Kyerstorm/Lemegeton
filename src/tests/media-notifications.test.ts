@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mediaFollowSnapshotKey, mediaReleaseEventKey, resolveDueFollowEpisode } from "../../helpers/media/media-notifications.js";
+import { mediaFollowSnapshotKey, mediaReleaseEventKey, resolveDueFollowEpisode } from "#helpers/media/media-notifications.js";
 
 const now = new Date("2026-11-15T12:00:00.000Z");
 

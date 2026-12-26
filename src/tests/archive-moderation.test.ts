@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canModerateArchiveStatus } from "../../helpers/archive/archive-moderation.js";
-import { configureArchiveAccess, isGlobalArchiveModerator } from "../../helpers/archive/archive-access.js";
+import { canModerateArchiveStatus } from "#helpers/archive/archive-moderation.js";
+import { configureArchiveAccess, isGlobalArchiveModerator } from "#helpers/archive/archive-access.js";
 
 test("Archive moderation only removes approved entries while pending entries can be reviewed", () => {
   assert.equal(canModerateArchiveStatus("pending", "approve"), true);

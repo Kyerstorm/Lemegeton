@@ -1,5 +1,5 @@
 import type { Guild } from "discord.js";
-import { query } from "../../src/utility/database/libsql/database.js";
+import { query } from "#src/utility/database/libsql/database.js";
 import {
   canConfigureGuildLeaveAction,
   getGuildRetentionSettings,

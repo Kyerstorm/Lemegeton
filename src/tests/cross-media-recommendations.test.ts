@@ -4,7 +4,7 @@ import {
   normalizeGenreTokens,
   rankCrossMediaCandidates,
   recommendationGenreLabels,
-} from "../../helpers/media/cross-media-recommendations.js";
+} from "#helpers/media/cross-media-recommendations.js";
 
 test("cross-media genre normalization maps provider vocabulary conservatively", () => {
   assert.deepEqual(

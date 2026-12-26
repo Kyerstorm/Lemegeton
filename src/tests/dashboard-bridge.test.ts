@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createNetServer } from "node:net";
 import type { Client } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
 import { CouncilCommand } from "../commands/council.js";
-import { FEATURE_NAMES, type FeatureSettings } from "../../helpers/runtime/settings.js";
+import { FEATURE_NAMES, type FeatureSettings } from "#helpers/runtime/settings.js";
 
 import {
   dashboardCommandRows,
@@ -13,7 +13,7 @@ import {
   isDashboardGuildId,
   startDashboardBridge,
   stopDashboardBridge,
-} from "../../helpers/dashboard/bridge.js";
+} from "#helpers/dashboard/bridge.js";
 
 const allFeaturesEnabled = Object.fromEntries(FEATURE_NAMES.map(feature => [feature, true])) as FeatureSettings;
 

@@ -1,5 +1,5 @@
-import { MultiSelect, Select } from "../../ui";
-import type { CommandAccessPolicy, CommandAccessResponse } from "../../../types/dashboard";
+import { MultiSelect, Select } from "@/components/ui";
+import type { CommandAccessPolicy, CommandAccessResponse } from "@/types/dashboard";
 
 export function ChannelAccessRules({ options, policy, onChange }: {
   options: CommandAccessResponse["channels"];

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { api, errorMessage } from "../../lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type {
   AuditEntry,
   Command,
@@ -15,9 +15,9 @@ import type {
   SystemStatus,
   Toast,
   User,
-} from "../../types/dashboard";
-import { PAGES, type Page } from "../../components/layout/navigation";
-import { parseDashboardPath, updateDashboardPath } from "../../lib/routes";
+} from "@/types/dashboard";
+import { PAGES, type Page } from "@/components/layout/navigation";
+import { parseDashboardPath, updateDashboardPath } from "@/lib/routes";
 import { useCommandSettings } from "../ui";
 import { useDashboardData } from "./useDashboardData";
 import { useDashboardAtlas } from "./useDashboardAtlas";

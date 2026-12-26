@@ -1,23 +1,23 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canModerateGuild } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal } from "../../helpers/commands/modal.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canModerateGuild } from "#helpers/commands/permissions.js";
+import { buildTextInputModal } from "#helpers/commands/modal.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
 import {
   ARCHIVE_CATEGORIES, getArchiveSettings, submitArchiveEntry,
   type ArchiveCategory,
-} from "../../helpers/archive/archive.js";
+} from "#helpers/archive/archive.js";
 import {
   createRelayBranch, createRelayChain, createRelayInvitation, failRelayArchivePublication,
   finishRelayArchivePublication, formatRelayCompilation, getRelayChain, joinRelayChain,
   listRelayBranchParents, listRelayChains, parseRelayInvitationResponse, reserveRelayArchivePublication,
   respondRelayInvitation, hideRelayContribution, reviewRelayContribution, setRelayChainStatus,
   setRelayJoinPolicy, submitRelayContribution, voteRelayContribution,
-} from "../../helpers/community/relay.js";
+} from "#helpers/community/relay.js";
 
 export class RelayCommand implements FeatureCommand{
   readonly data=new SlashCommandBuilder().setName(COMMAND_METADATA.relay.name)

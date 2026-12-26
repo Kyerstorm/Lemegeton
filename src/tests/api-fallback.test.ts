@@ -5,10 +5,10 @@ import {
   getApiFallbackRoute,
   isApiFallbackEligible,
   resolveApiProviderId,
-} from "../../helpers/api/registry.js";
-import { executeApiFallback, mergeApiRecords } from "../../helpers/api/fallback.js";
-import { ProviderCircuitOpenError, ProviderHealthRegistry } from "../../helpers/api/provider-health.js";
-import { MEDIA_SOURCES } from "../../helpers/media/media-source-registry.js";
+} from "#helpers/api/registry.js";
+import { executeApiFallback, mergeApiRecords } from "#helpers/api/fallback.js";
+import { ProviderCircuitOpenError, ProviderHealthRegistry } from "#helpers/api/provider-health.js";
+import { MEDIA_SOURCES } from "#helpers/media/media-source-registry.js";
 
 test("the API registry covers every media source without duplicating source status", () => {
   assert.equal(API_PROVIDER_REGISTRY.length, MEDIA_SOURCES.length);

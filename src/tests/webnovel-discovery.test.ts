@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { configureBotasaurusBridgeForTests } from "../../helpers/integration/botasaurus-bridge.js";
+import { configureBotasaurusBridgeForTests } from "#helpers/integration/botasaurus-bridge.js";
 import {
   parseNovelUpdatesDetails,
   parseNovelUpdatesSearch,
@@ -8,7 +8,7 @@ import {
   WebNovelDiscoveryClient,
   type WebNovelMedia,
   type WebNovelSearchProvider,
-} from "../../helpers/integration/webnovels/webnovel-discovery.js";
+} from "#helpers/integration/webnovels/webnovel-discovery.js";
 
 function record(provider: WebNovelMedia["provider"], sourceUrl: string, description: string): WebNovelMedia {
   return {

@@ -6,8 +6,8 @@ import {
   playSound as enginePlaySound,
   type PlaySoundOptions,
 } from "./engine";
-import { SensoryUIContext } from "../../../../hooks/sensory";
-import { useReducedMotion } from "../../../../hooks/ui";
+import { SensoryUIContext } from "@/hooks/sensory";
+import { useReducedMotion } from "@/hooks/ui";
 import {
   mergeConfig,
   resolveRole,

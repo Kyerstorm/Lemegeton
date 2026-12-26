@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import {
   normalizeArchiveDashboardSettings,
   type ArchiveSettings,
-} from "../../helpers/archive/archive.js";
+} from "#helpers/archive/archive.js";
 
 import {
   isValidArchiveChannelId,
   isValidArchiveModeratorRoleId,
   parseAniListMangaReference,
   parsePanelChapterCaption,
-} from "../../helpers/archive/archive.js";
+} from "#helpers/archive/archive.js";
 
 test("Archive channel setting accepts normal Discord text-channel snowflakes and clearing", () => {
   assert.equal(isValidArchiveChannelId("123456789012345678"), true);

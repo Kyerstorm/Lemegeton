@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -16,16 +16,16 @@ import {
   type StringSelectMenuInteraction,
   type TextChannel
 } from "discord.js";
-import { emoji } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
-import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { homeEmbed } from "../../helpers/embeds/discord.js";
-import { AniListClient } from "../../helpers/integration/anime/anilist.js";
-import { TmdbClient } from "../../helpers/integration/metadata/tmdb.js";
-import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
+import { emoji } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { buildTextInputModal, type TextInputModalField } from "#helpers/commands/modal.js";
+import { loggedCommandErrorMessage } from "#helpers/commands/command-errors.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { homeEmbed } from "#helpers/embeds/discord.js";
+import { AniListClient } from "#helpers/integration/anime/anilist.js";
+import { TmdbClient } from "#helpers/integration/metadata/tmdb.js";
+import { IgdbClient } from "#helpers/integration/gaming/igdb.js";
 import {
   addRankingCandidate,
   closeDiscussion,
@@ -67,10 +67,10 @@ import {
   listPendingCommunitySessionNominations,
   reviewCommunitySessionNomination,
   voteForRanking,
-} from "../../helpers/community/community.js";
+} from "#helpers/community/community.js";
 import { query, queryOne } from "../utility/database/libsql/database.js";
-import { listArchiveSpotlights } from "../../helpers/archive/archive-curation.js";
-import { listCommunityShowcase } from "../../helpers/community/community-showcase.js";
+import { listArchiveSpotlights } from "#helpers/archive/archive-curation.js";
+import { listCommunityShowcase } from "#helpers/community/community-showcase.js";
 import {
   addCommunitySeasonItem,
   advanceCommunityTournament,
@@ -86,8 +86,8 @@ import {
   parseTournamentCandidates,
   voteInCommunityTournament,
   withdrawCommunityTournamentCandidate,
-} from "../../helpers/community/community-tournaments.js";
-import { cleanText, isGuildManager, isValidHttpsUrl, safeDisplay } from "../../helpers/security/security.js";
+} from "#helpers/community/community-tournaments.js";
+import { cleanText, isGuildManager, isValidHttpsUrl, safeDisplay } from "#helpers/security/security.js";
 import {
   attachReadingDiscussion,
   listReadingNominations,
@@ -96,7 +96,7 @@ import {
   READING_CATEGORIES,
   selectNextReading,
   voteForReading,
-} from "../../helpers/community/community-reading.js";
+} from "#helpers/community/community-reading.js";
 
 const DAILY_FORMATS = [
   { name: "Question", value: "question" },

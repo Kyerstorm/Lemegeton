@@ -1,13 +1,13 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   AttachmentBuilder, EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { loadingMessage } from "../../helpers/emoji.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { loadingMessage } from "#helpers/emoji.js";
 import {
   findIssueLog, isIssueHash, sanitizeIssueDetails, serializeIssueLogRecord,
-} from "../../helpers/runtime/issue-logs.js";
-import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
+} from "#helpers/runtime/issue-logs.js";
+import { isBotModerator, isModeratorCommandGuild } from "#helpers/commands/moderation.js";
 
 function display(value: unknown, limit = 950): string {
   let text: string;

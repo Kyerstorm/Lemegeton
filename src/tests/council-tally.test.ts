@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateRankedCouncilTally, type CouncilBallot } from "../../helpers/community/council-tally.js";
+import { calculateRankedCouncilTally, type CouncilBallot } from "#helpers/community/council-tally.js";
 
 const options: CouncilBallot[] = [
   { option_key: "a", option_label: "Option A", position: 0 },

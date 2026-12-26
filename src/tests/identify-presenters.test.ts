@@ -6,7 +6,7 @@ import {
   identifyHomePayload,
   identifyReportQueuePayload,
   identifySolvedSearchPayload,
-} from "../../helpers/embeds/identify-presenters.js";
+} from "#helpers/embeds/identify-presenters.js";
 
 test("Identify home exposes moderation controls only to moderators", () => {
   const memberHome = identifyHomePayload();

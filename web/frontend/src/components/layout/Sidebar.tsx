@@ -1,4 +1,4 @@
-import { useDialogFocus } from "../../hooks/ui";
+import { useDialogFocus } from "@/hooks/ui";
 import { Icon } from "../icons";
 import { BrandMark } from "../brand/BrandMark";
 import { Watcher } from "../ui";

@@ -1,4 +1,4 @@
-import type { AuditEntry, Guild, Overview, SystemStatus, User } from "../../../types/dashboard";
+import type { AuditEntry, Guild, Overview, SystemStatus, User } from "@/types/dashboard";
 
 export type OverviewBot = NonNullable<Overview["bot"]>;
 export type OverviewGuild = Pick<Guild, "name" | "administrator">;

@@ -11,7 +11,7 @@ import {
   joinCasebookTeam, listCasebookCases, listCasebookEvidenceRevisions, previewCasebookCase,
   publishCasebookCase, requestNextCasebookHint, revealCasebookSolution, reviewCasebookReport,
   rollbackCasebookEvidence, submitCasebookTheory,
-} from "../../helpers/community/casebook.js";
+} from "#helpers/community/casebook.js";
 
 const guildId = "111111111111111111";
 const otherGuild = "999999999999999999";

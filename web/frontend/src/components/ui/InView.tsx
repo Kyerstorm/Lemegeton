@@ -2,7 +2,7 @@
 
 import { motion, useInView, type Transition, type Variants } from "motion/react";
 import { useRef, type ReactNode } from "react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface InViewProps {
   children: ReactNode;

@@ -1,10 +1,10 @@
-import { Icon } from "../../icons";
-import { Button, Card, DataTable, SectionHeading } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
+import { Icon } from "@/components/icons";
+import { Button, Card, DataTable, SectionHeading } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
 import { ActivityList } from "./ActivityList";
-import { timeAgo } from "../../../lib/format";
-import type { AuditEntry, SectionLoadState } from "../../../types/dashboard";
-import type { PageMetadata } from "../../layout/navigation";
+import { timeAgo } from "@/lib/format";
+import type { AuditEntry, SectionLoadState } from "@/types/dashboard";
+import type { PageMetadata } from "@/components/layout/navigation";
 
 export function AuditHistory({ selectedPage, guildId, entries, state, hasMore, onLoad, onLoadMore }: {
   selectedPage: PageMetadata;

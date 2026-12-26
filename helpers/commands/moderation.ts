@@ -1,4 +1,4 @@
-import { queryOne } from "../../src/utility/database/libsql/database.js";
+import { queryOne } from "#src/utility/database/libsql/database.js";
 
 export type BotOperatorRole = "owner" | "developer" | "administrator";
 

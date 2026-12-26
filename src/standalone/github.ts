@@ -1,17 +1,17 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { isBotModerator, isModeratorCommandGuild } from "#helpers/commands/moderation.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
 import {
   buildGitHubActivityEmbed,
   createRecentGitHubActivity,
   getGitHubTrackerState,
   GitHubTrackerError,
   runGitHubCheck,
-} from "../../helpers/runtime/github-tracker.js";
-import { safeInteractionErrorMessage } from "../../helpers/commands/command-errors.js";
+} from "#helpers/runtime/github-tracker.js";
+import { safeInteractionErrorMessage } from "#helpers/commands/command-errors.js";
 
 export class GitHubCommand implements FeatureCommand {
   constructor(private readonly config: BotConfig) {}

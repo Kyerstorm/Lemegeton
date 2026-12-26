@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet } from "../../../src/utility/database/Redis/cache.js";
+import { cacheGet, cacheSet } from "#src/utility/database/Redis/cache.js";
 import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
 
 export interface IgdbGame {

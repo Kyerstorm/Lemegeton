@@ -1,4 +1,4 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 import { normalizeTimelineDate, type TimelineEvent } from "./timeline-events.js";
 
 export type TimelineSequenceType = "in-universe" | "publication" | "release" | "adaptation" | "continuity";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moveArchiveItem, reorderVisibleArchiveItems } from "../../helpers/archive/archive-collections.js";
+import { moveArchiveItem, reorderVisibleArchiveItems } from "#helpers/archive/archive-collections.js";
 
 test("archive ordering moves an item to a one-based position without mutating input", () => {
   const original = ["first", "second", "third", "fourth"];

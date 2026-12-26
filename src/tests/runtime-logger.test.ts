@@ -4,7 +4,7 @@ import {
   configureLogger,
   logger,
   readRecentLogs,
-} from "../../helpers/runtime/logger.js";
+} from "#helpers/runtime/logger.js";
 
 test("Pino keeps structured recent logs and redacts sensitive context", async () => {
   const marker = "logger-test-" + Date.now();

@@ -9,7 +9,7 @@ import {
   industryReviewModal,
   industryReviewQueuePayload,
   searchModal,
-} from "../../helpers/embeds/industry-presenters.js";
+} from "#helpers/embeds/industry-presenters.js";
 
 test("Industry home keeps category navigation separate from server and review actions", () => {
   const memberHome = industryHomePayload();

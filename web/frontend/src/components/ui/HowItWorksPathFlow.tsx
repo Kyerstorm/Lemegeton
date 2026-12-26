@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 const offsets = [-330, -275, -220, -165, -110, -55, 55, 110, 165, 220, 275, 330];
 

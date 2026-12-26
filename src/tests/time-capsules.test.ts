@@ -9,7 +9,7 @@ import {
   finishTimeCapsuleReveal, getTimeCapsule, listTimeCapsules, markFailedTimeCapsuleDelivered,
   markStaleTimeCapsuleClaimsFailed, moveTimeCapsuleDestination, retryFailedTimeCapsule, sealTimeCapsule, updateTimeCapsuleDetails,
   withdrawTimeCapsuleContribution, zonedDateTimeToIso,
-} from "../../helpers/community/time-capsules.js";
+} from "#helpers/community/time-capsules.js";
 
 test("capsules resolve local times in the selected IANA zone and reject daylight-saving gaps and overlaps",async()=>{
   assert.equal(zonedDateTimeToIso("2027-01-05 13:30","Europe/Copenhagen"),"2027-01-05T12:30:00.000Z");

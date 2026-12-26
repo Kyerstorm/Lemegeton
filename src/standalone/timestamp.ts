@@ -1,6 +1,6 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
 import { z } from "zod";
 
 const utcDateTimeSchema = z.object({

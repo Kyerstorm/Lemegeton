@@ -4,7 +4,7 @@ import {
   canonicalBackupManifest,
   databaseBackupObjectKey,
   databaseRehearsalName,
-} from "../../helpers/storage/backup/database-backups.js";
+} from "#helpers/storage/backup/database-backups.js";
 
 test("database backup keys are dated and UUID-scoped", () => {
   const id = "2a5e2b81-45e8-4e95-ae0d-3f9491d2dcde";

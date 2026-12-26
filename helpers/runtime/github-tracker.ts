@@ -5,7 +5,7 @@ import {
   type Client,
   type TextChannel,
 } from "discord.js";
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 import type { BotConfig } from "./config.js";
 import { logger } from "./logger.js";
 

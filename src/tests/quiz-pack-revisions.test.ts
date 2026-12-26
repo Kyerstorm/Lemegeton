@@ -6,7 +6,7 @@ import {
   normalizeQuizDifficulty,
   resolveQuizAnswer,
   validateQuizQuestionClues,
-} from "../../helpers/community/games.js";
+} from "#helpers/community/games.js";
 
 test("quiz question difficulty accepts all supported levels", () => {
   assert.equal(normalizeQuizDifficulty("easy"), "easy");

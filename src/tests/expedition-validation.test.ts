@@ -4,9 +4,9 @@ import {
   normalizeOpensAt,
   normalizeStageOptions,
   parseTeamNames,
-} from "../../helpers/community/expedition-validation.js";
+} from "#helpers/community/expedition-validation.js";
 import { getExpeditionPreviewPage } from "../commands/expedition.js";
-import type { ExpeditionStage } from "../../helpers/community/expedition.js";
+import type { ExpeditionStage } from "#helpers/community/expedition.js";
 
 test("Expedition team names are normalized, distinct and bounded", () => {
   assert.deepEqual(parseTeamNames(["  Red  ", "Blue\nTeam"]), ["Red", "Blue Team"]);

@@ -1,5 +1,5 @@
-import type { DatabaseConnection } from "../../src/utility/database/libsql/database.js";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import type { DatabaseConnection } from "#src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { cleanText, isValidHttpsUrl } from "../security/security.js";
 
 export interface TournamentCandidateInput {

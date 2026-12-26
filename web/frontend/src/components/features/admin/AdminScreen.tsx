@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, errorMessage } from "../../../lib/api";
-import { baseUrl } from "../../../lib/base-url";
-import type { DashboardConsent } from "../../../types/dashboard";
-import { ConsentProvider } from "../../../hooks/consent";
+import { api, errorMessage } from "@/lib/api";
+import { baseUrl } from "@/lib/base-url";
+import type { DashboardConsent } from "@/types/dashboard";
+import { ConsentProvider } from "@/hooks/consent";
 import { ConsentGate } from "../consent/ConsentGate";
 import { AdminMfaGate, type AdminMfaStatus } from "./AdminMfaGate";
 import { AdminPrincipalManager, type AdminPrincipals } from "./AdminPrincipalManager";
-import { Badge, Button, Card, Skeleton } from "../../ui";
-import { Icon } from "../../icons";
+import { Badge, Button, Card, Skeleton } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 type AdminRole = "owner" | "developer" | "administrator";
 type AdminTab = "overview" | "guilds" | "runtime" | "principals" | "security" | "storage" | "settings";
@@ -283,6 +283,11 @@ export function AdminScreen() {
     );
   }
 
+  const currentMfa: AdminMfaStatus = mfa ?? {
+    ...bootstrap.mfa,
+    recovery_codes_remaining: 0,
+  };
+
   return (
     <ConsentProvider value={{
       consent,
@@ -293,7 +298,13 @@ export function AdminScreen() {
       onAccept: () => { void acceptConsent(); },
       onDecline: () => { void logout(); },
     }}>
-      {!consent || !consent.accepted ? <ConsentGate /> : (
+      {!consent || !consent.accepted ? <ConsentGate /> : !currentMfa.verified ? (
+        <AdminMfaGate
+          csrf={bootstrap.csrf_token}
+          status={currentMfa}
+          onStatusChange={setMfa}
+        />
+      ) : (
         <main className="min-h-screen bg-background text-foreground">
           <header className="border-b border-border bg-background/90">
             <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-5 py-5 md:px-8">
@@ -362,13 +373,7 @@ export function AdminScreen() {
               {dataError ? <p className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm" role="alert">{dataError}</p> : null}
               {notice ? <p className="rounded-xl border border-border bg-surface p-4 text-sm" role="status">{notice}</p> : null}
 
-              {!mfa ? (
-                <Card eyebrow="ACCOUNT SECURITY" title="Checking authenticator status">
-                  <p className="text-sm text-muted">Two-factor status is not available yet. Retry the request to continue.</p>
-                </Card>
-              ) : !mfa.verified ? (
-                <AdminMfaGate csrf={bootstrap.csrf_token} status={mfa} onStatusChange={setMfa} />
-              ) : activeTab === "overview" ? (
+              {activeTab === "overview" ? (
                 <div className="space-y-5">
                   <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     <Stat label="Discord guilds" value={displayValue(data.overview?.guild_count)} detail="Guilds visible to the bot runtime." />
@@ -463,7 +468,12 @@ export function AdminScreen() {
                     <div><dt className="text-xs text-muted">Trusted proxies</dt><dd className="mt-1 text-sm">{displayValue(data.settings?.trusted_proxy_count)}</dd></div>
                   </dl>
                   <div className="mt-6 border-t border-border pt-5">
-                    <AdminMfaGate csrf={bootstrap.csrf_token} status={mfa} onStatusChange={setMfa} />
+                    <AdminMfaGate
+                      csrf={bootstrap.csrf_token}
+                      status={currentMfa}
+                      onStatusChange={setMfa}
+                      variant="settings"
+                    />
                   </div>
                 </Card>
               ) : null}

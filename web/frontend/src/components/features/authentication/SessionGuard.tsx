@@ -1,9 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useSession } from "../../../hooks/session";
-import { DashboardSkeleton } from "../../feedback/LoadingState";
-import { ErrorState } from "../../feedback/ErrorState";
+import { useSession } from "@/hooks/session";
+import { DashboardSkeleton } from "@/components/feedback/LoadingState";
+import { ErrorState } from "@/components/feedback/ErrorState";
 import { LoginScreen } from "./LoginScreen";
 
 export function SessionGuard({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {

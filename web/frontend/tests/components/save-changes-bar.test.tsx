@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { SaveChangesBar } from "../../src/components/forms/SaveChangesBar";
+import { SaveChangesBar } from "@/components/forms/SaveChangesBar";
 
 describe("SaveChangesBar", () => {
   it("announces its region and invokes save and reset callbacks", () => {

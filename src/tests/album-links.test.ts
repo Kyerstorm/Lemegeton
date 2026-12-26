@@ -4,7 +4,7 @@ import {
   normalizeAlbumPlatformUrl,
   parseAotyAlbumPage,
   findAlbumLinks,
-} from "../../helpers/integration/music/album-links.js";
+} from "#helpers/integration/music/album-links.js";
 
 test("album-link validation only accepts provider-specific album destinations", () => {
   assert.deepEqual(normalizeAlbumPlatformUrl("https://open.spotify.com/album/7yMWsbfHNltTLoasYCbXBw"), {
@@ -90,7 +90,7 @@ test("album discovery unwraps only genuine search-engine hosts", async () => {
       if (host === "www.albumoftheyear.org") return page(input, [], albumHtml);
       return page(input);
     };
-    return findAlbumLinks("Anemoia", {} as import("../../helpers/runtime/config.js").BotConfig, {
+    return findAlbumLinks("Anemoia", {} as import("#helpers/runtime/config.js").BotConfig, {
       guildId: "12345678901234567",
       userId: "22345678901234567",
     }, { fetcher, scrapePage: scrapePage as never });

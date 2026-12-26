@@ -4,13 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
-import { submitArchiveEntry } from "../../helpers/archive/archive.js";
+import { submitArchiveEntry } from "#helpers/archive/archive.js";
 import {
   createRelayBranch, createRelayChain, createRelayInvitation, finishRelayArchivePublication,
   formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain, listRelayChains, reserveRelayArchivePublication,
   parseRelayInvitationResponse, respondRelayInvitation, reviewRelayContribution, submitRelayContribution, voteRelayContribution,
   type RelayDetails,
-} from "../../helpers/community/relay.js";
+} from "#helpers/community/relay.js";
 
 test("Relay invitation response IDs are strictly scoped to an action, guild and invitation", () => {
   const guildId = "111111111111111111";

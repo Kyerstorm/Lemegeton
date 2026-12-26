@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FEATURE_NAMES, isFeatureName } from "../../helpers/runtime/settings.js";
+import { FEATURE_NAMES, isFeatureName } from "#helpers/runtime/settings.js";
 
 test("every configurable feature command is recognized by the common interaction gate", () => {
   assert.deepEqual(FEATURE_NAMES, ["discover", "archive", "community", "play", "profile", "custom-role", "music", "timeline", "industry", "identify", "exchange", "relay", "workshop", "capsule", "council", "expedition", "casebook"]);

@@ -3,19 +3,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { api } from "../../../lib/api";
-import { dashboardRoutes } from "../../../lib/routes";
-import { validateArchiveSettings } from "../../../lib/validation";
-import { archiveSettingsSchema } from "../../../lib/schemas";
-import type { ArchiveSettings, ArchiveSettingsResponse } from "../../../types/dashboard";
-import type { Page } from "../../layout/navigation";
+import { api } from "@/lib/api";
+import { dashboardRoutes } from "@/lib/routes";
+import { validateArchiveSettings } from "@/lib/validation";
+import { archiveSettingsSchema } from "@/lib/schemas";
+import type { ArchiveSettings, ArchiveSettingsResponse } from "@/types/dashboard";
+import type { Page } from "@/components/layout/navigation";
 import { ConfigurationNav } from "../commands/ConfigurationNav";
-import { FormField } from "../../forms/FormField";
-import { FormSection } from "../../forms/FormSection";
-import { SaveChangesBar } from "../../forms/SaveChangesBar";
-import { SectionError } from "../../feedback/SectionError";
-import { Card, SectionHeading, Skeleton } from "../../ui";
-import { useSaveChanges, useUnsavedChanges } from "../../../hooks/ui";
+import { FormField } from "@/components/forms/FormField";
+import { FormSection } from "@/components/forms/FormSection";
+import { SaveChangesBar } from "@/components/forms/SaveChangesBar";
+import { SectionError } from "@/components/feedback/SectionError";
+import { Card, SectionHeading, Skeleton } from "@/components/ui";
+import { useSaveChanges, useUnsavedChanges } from "@/hooks/ui";
 
 
 function emptySettings(): ArchiveSettings {

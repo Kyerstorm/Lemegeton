@@ -1,10 +1,10 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags,
   PermissionsBitField, SlashCommandBuilder, type ChatInputCommandInteraction,
 } from "discord.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
 
 export class InviteCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.invite.name).setDescription("Get an invite link for Lemegeton");

@@ -7,7 +7,7 @@ import {
   sourceOf,
   wikidataRelationRole,
   type IndustrySearchProviders,
-} from "../../helpers/media/industry-discovery.js";
+} from "#helpers/media/industry-discovery.js";
 
 test("Industry discovery rejects invalid query lengths without provider access", async () => {
   assert.deepEqual(await searchIndustryOrganizations("x", "anime-studio", {} as IndustrySearchProviders), []);

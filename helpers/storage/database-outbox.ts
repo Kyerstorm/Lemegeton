@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { query, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, transaction } from "#src/utility/database/libsql/database.js";
 import { logger } from "../runtime/logger.js";
 import { recordSecurityEvent } from "../runtime/security-audit.js";
 

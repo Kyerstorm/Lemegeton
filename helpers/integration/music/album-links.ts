@@ -1,6 +1,6 @@
 import { load } from "cheerio";
-import type { BotConfig } from "../../runtime/config.js";
-import { scoreTitleSearchMatch } from "../../media/title-matching.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { scoreTitleSearchMatch } from "#helpers/media/title-matching.js";
 import { getMusicRuntime } from "./music.js";
 import { fetchJson, fetchPublicPage } from "../web-scraper.js";
 

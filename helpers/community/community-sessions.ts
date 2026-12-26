@@ -1,4 +1,4 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { AniListClient } from "../integration/anime/anilist.js";
 import { TmdbClient } from "../integration/metadata/tmdb.js";
 import { IgdbClient } from "../integration/gaming/igdb.js";

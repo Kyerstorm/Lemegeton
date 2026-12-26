@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const wgslLoader = require("../../src/components/three/wgsl-loader.cjs") as (
+const wgslLoader = require("@/components/three/wgsl-loader.cjs") as (
   this: { cacheable?: (enabled: boolean) => void },
   source: string | Buffer,
 ) => string;

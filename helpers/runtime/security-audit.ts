@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   appendSecurityAuditEvent,
   type SecurityAuditEvent,
-} from "../../src/utility/database/libsql/libsql-client.js";
+} from "#src/utility/database/libsql/libsql-client.js";
 
 export type SecurityAuditInput = Omit<SecurityAuditEvent, "event_id" | "occurred_at">;
 

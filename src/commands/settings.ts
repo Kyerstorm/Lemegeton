@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -20,21 +20,21 @@ import {
   type StringSelectMenuInteraction,
   type ModalSubmitInteraction,
 } from "discord.js";
-import { emoji } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { homeEmbed } from "../../helpers/embeds/discord.js";
-import { AniListClient } from "../../helpers/integration/anime/anilist.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
-import { canManageGuild } from "../../helpers/commands/permissions.js";
+import { emoji } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { homeEmbed } from "#helpers/embeds/discord.js";
+import { AniListClient } from "#helpers/integration/anime/anilist.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "#helpers/commands/command-errors.js";
+import { canManageGuild } from "#helpers/commands/permissions.js";
 import {
   FEATURE_NAMES,
   getFeatureSettings,
   isFeatureName,
   setFeatureEnabled,
   type FeatureName,
-} from "../../helpers/runtime/settings.js";
+} from "#helpers/runtime/settings.js";
 import {
   followAniListAnime,
   followAniListSubscription,
@@ -44,21 +44,21 @@ import {
   getMediaNotificationSettings,
   setMediaNotificationSettings,
   unfollowAniListAnime,
-} from "../../helpers/media/media-notifications.js";
-import { getGuildMediaRegion, setGuildMediaRegion } from "../../helpers/media/media-region.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
+} from "#helpers/media/media-notifications.js";
+import { getGuildMediaRegion, setGuildMediaRegion } from "#helpers/media/media-region.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
 import { query } from "../utility/database/libsql/database.js";
 import { openRocksDb } from "../utility/database/rocksdb/rocksdb.js";
-import { jobQueueChecks, missingChannelPermissions, providerConfigurationChecks, summarizeServerDiagnostics } from "../../helpers/runtime/server-diagnostics.js";
+import { jobQueueChecks, missingChannelPermissions, providerConfigurationChecks, summarizeServerDiagnostics } from "#helpers/runtime/server-diagnostics.js";
 import {
   canConfigureGuildLeaveAction,
   getGuildRetentionSettings,
   isGuildRetentionConfigured,
   setGuildLeaveAction,
-} from "../../helpers/runtime/guild-retention.js";
-import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
-import { createDatabaseBackup, listDatabaseBackups, rehearseDatabaseBackup, verifyDatabaseBackup } from "../../helpers/storage/backup/database-backups.js";
-import { listMediaAutomationRules, saveMediaAutomationRule, toggleMediaAutomationRule } from "../../helpers/community/community-automation.js";
+} from "#helpers/runtime/guild-retention.js";
+import { isBotModerator, isModeratorCommandGuild } from "#helpers/commands/moderation.js";
+import { createDatabaseBackup, listDatabaseBackups, rehearseDatabaseBackup, verifyDatabaseBackup } from "#helpers/storage/backup/database-backups.js";
+import { listMediaAutomationRules, saveMediaAutomationRule, toggleMediaAutomationRule } from "#helpers/community/community-automation.js";
 import {
   disableReleaseSchedule,
   getReleaseSchedule,
@@ -68,7 +68,7 @@ import {
   type ReleaseCategory,
   type ReleaseEntityType,
   type ReleaseSchedule,
-} from "../../helpers/community/community-releases.js";
+} from "#helpers/community/community-releases.js";
 
 
 type SettingsRow =

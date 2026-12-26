@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Guild, GuildMember, Role } from "discord.js";
-import type { CustomRoleRecord, CustomRoleSettings } from "../../helpers/custom-roles/custom-roles.js";
-import { legacyRoleTakeoverProblem } from "../../helpers/custom-roles/custom-roles.js";
+import type { CustomRoleRecord, CustomRoleSettings } from "#helpers/custom-roles/custom-roles.js";
+import { legacyRoleTakeoverProblem } from "#helpers/custom-roles/custom-roles.js";
 import {
   customRoleAssignmentProblem,
   customRoleChannelAllowed,
@@ -13,7 +13,7 @@ import {
   validateCustomRoleAnchor,
   validateCustomRoleEmoji,
   validateCustomRoleName,
-} from "../../helpers/custom-roles/custom-role-validation.js";
+} from "#helpers/custom-roles/custom-role-validation.js";
 
 const nameSettings: Pick<CustomRoleSettings, "blocked_words" | "removed_default_words"> = {
   blocked_words: [],

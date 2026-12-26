@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { componentOpensModal } from "../../helpers/commands/interaction-routing.js";
+import { componentOpensModal } from "#helpers/commands/interaction-routing.js";
 
 test("recognizes modal-opening controls for every command expansion", () => {
   const modalControls = [

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requireCleanText } from "../../helpers/security/security.js";
+import { requireCleanText } from "#helpers/security/security.js";
 
 test("requireCleanText normalizes whitespace and respects the maximum length", () => {
   assert.equal(requireCleanText("  archive\n  entry  ", 20, "Title"), "archive entry");

@@ -1,5 +1,5 @@
-import type { Guild } from "../../../types/dashboard";
-import { Icon } from "../../icons";
+import type { Guild } from "@/types/dashboard";
+import { Icon } from "@/components/icons";
 import { InviteBotAction } from "./InviteBotAction";
 
 export function GuildCard({

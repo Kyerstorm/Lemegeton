@@ -1,4 +1,4 @@
-import type { BotConfig } from "../../runtime/config.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
 import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
 
 const MUSICBRAINZ_API = "https://musicbrainz.org/ws/2";

@@ -15,7 +15,7 @@ import {
   removeIndustryPin,
   reviewIndustryCorrectionRequest,
   reviewIndustryIdentityLinkRequest,
-} from "../../helpers/media/industry-directory.js";
+} from "#helpers/media/industry-directory.js";
 
 test("industry pins are unique and isolated by guild", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-industry-directory-"));

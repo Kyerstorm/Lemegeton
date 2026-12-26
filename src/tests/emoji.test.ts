@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emoji, providerEmoji, providerFooter } from "../../helpers/emoji.js";
+import { emoji, providerEmoji, providerFooter } from "#helpers/emoji.js";
 
 test("provider emoji mapping resolves the central Steam, AniList and media provider icons", () => {
   assert.equal(providerEmoji("Steam Store"), emoji.steam);

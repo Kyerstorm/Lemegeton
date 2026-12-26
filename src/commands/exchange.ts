@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import {
@@ -6,12 +6,12 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction, type RoleSelectMenuInteraction, type ChannelSelectMenuInteraction
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canManageGuild, canModerateGuild, memberRoleIds as exchangeRoleIds } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal } from "../../helpers/commands/modal.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/metadata/media-source-clients.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canManageGuild, canModerateGuild, memberRoleIds as exchangeRoleIds } from "#helpers/commands/permissions.js";
+import { buildTextInputModal } from "#helpers/commands/modal.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "#helpers/integration/metadata/media-source-clients.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
   deleteExchangeRequest, EXCHANGE_MEDIA_CATEGORIES, findSimilarExchangeRequests,
@@ -23,7 +23,7 @@ import {
   isExchangeExternalDiscoveryEnabled, listExternalExchangeRequests, listExternalExchangeRequestReports,
   reportExternalExchangeRequest, reviewExternalExchangeRequestReport, setExchangeGuildExternalDiscovery,
   setExchangeRequestExternalSharing,
-} from "../../helpers/community/exchange.js";
+} from "#helpers/community/exchange.js";
 
 
 interface ExchangeSearchSession {

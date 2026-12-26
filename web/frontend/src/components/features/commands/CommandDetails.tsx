@@ -1,6 +1,6 @@
-import { Icon } from "../../icons";
-import type { Command } from "../../../types/dashboard";
-import { cn } from "../../../lib/utils";
+import { Icon } from "@/components/icons";
+import type { Command } from "@/types/dashboard";
+import { cn } from "@/lib/utils";
 import { CommandGuide } from "./command-guide";
 
 export function CommandDetails({ command, onCopy, onOpenAccess, disabled }: {

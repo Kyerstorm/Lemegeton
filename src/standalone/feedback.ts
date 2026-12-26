@@ -1,13 +1,13 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, EmbedBuilder, MessageFlags, ModalBuilder, SlashCommandBuilder,
   TextInputBuilder, TextInputStyle, type ChatInputCommandInteraction, type ModalSubmitInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { emoji, loadingMessage } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { findIssueLog, isIssueHash } from "../../helpers/runtime/issue-logs.js";
-import { logger } from "../../helpers/runtime/logger.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { emoji, loadingMessage } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { findIssueLog, isIssueHash } from "#helpers/runtime/issue-logs.js";
+import { logger } from "#helpers/runtime/logger.js";
 import { query } from "../utility/database/libsql/database.js";
 
 function feedbackModal(): ModalBuilder {

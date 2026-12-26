@@ -1,18 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../../lib/api";
-import { dashboardRoutes } from "../../../lib/routes";
-import { validateServerSettingsUpdate } from "../../../lib/validation";
-import type { DashboardServerSettings } from "../../../types/dashboard";
-import type { Page } from "../../layout/navigation";
+import { api } from "@/lib/api";
+import { dashboardRoutes } from "@/lib/routes";
+import { validateServerSettingsUpdate } from "@/lib/validation";
+import type { DashboardServerSettings } from "@/types/dashboard";
+import type { Page } from "@/components/layout/navigation";
 import { ConfigurationNav } from "../commands/ConfigurationNav";
-import { FormField } from "../../forms/FormField";
-import { FormSection } from "../../forms/FormSection";
-import { SaveChangesBar } from "../../forms/SaveChangesBar";
-import { SectionError } from "../../feedback/SectionError";
-import { Card, SectionHeading, Skeleton } from "../../ui";
-import { useDirtyState, useSaveChanges, useUnsavedChanges } from "../../../hooks/ui";
+import { FormField } from "@/components/forms/FormField";
+import { FormSection } from "@/components/forms/FormSection";
+import { SaveChangesBar } from "@/components/forms/SaveChangesBar";
+import { SectionError } from "@/components/feedback/SectionError";
+import { Card, SectionHeading, Skeleton } from "@/components/ui";
+import { useDirtyState, useSaveChanges, useUnsavedChanges } from "@/hooks/ui";
 
 type ServerSetupDraft = {
   leave_action: "delete" | "retain" | null;

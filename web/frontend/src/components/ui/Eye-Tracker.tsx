@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 const R = 50;
 
@@ -181,6 +181,7 @@ export type WatcherProps = {
   eyeRound?: number;
   eyeHeight?: number;
   idle?: boolean;
+  quiet?: boolean;
   within?: string;
 };
 
@@ -203,6 +204,8 @@ export function Watcher({
 
   idle = false,
 
+  quiet = false,
+
   within,
 }: WatcherProps = {}) {
   const still = useReducedMotion();
@@ -214,7 +217,7 @@ export function Watcher({
   const lastLine = useRef(-1);
   useEffect(() => () => { turn.current++; }, []);
   const poke = async () => {
-    if (idle) return;
+    if (idle || quiet) return;
     const mine = ++turn.current;
     const pool = LINES.map((_, i) => i).filter((i) => i !== lastLine.current);
     const i = pool[Math.floor(Math.random() * pool.length)];
@@ -492,13 +495,13 @@ export function Watcher({
       <svg
         className="eyt-ball"
         viewBox="0 0 100 100"
-        data-poke={idle ? undefined : true}
-        role={idle ? "img" : "button"}
-        tabIndex={idle ? undefined : 0}
-        aria-label={idle ? "A small animated mark" : "Interactive eyes. Press to make them respond."}
-        onClick={() => { void poke(); }}
+        data-poke={idle || quiet ? undefined : true}
+        role={idle || quiet ? "img" : "button"}
+        tabIndex={idle || quiet ? undefined : 0}
+        aria-label={idle ? "A small animated mark" : quiet ? "Eyes following pointer movement" : "Interactive eyes. Press to make them respond."}
+        onClick={idle || quiet ? undefined : () => { void poke(); }}
         onKeyDown={(event) => {
-          if (!idle && (event.key === "Enter" || event.key === " ")) {
+          if (!idle && !quiet && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
             void poke();
           }
@@ -525,7 +528,7 @@ export function Watcher({
         ))}
         </g>
       </svg>
-      {idle ? null : (
+      {idle || quiet ? null : (
         <span
           className="eyt-say"
           data-on={talking || undefined}

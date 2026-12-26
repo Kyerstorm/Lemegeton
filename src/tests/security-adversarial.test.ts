@@ -4,8 +4,8 @@ import {
   fetchPublicPage,
   MAX_RESPONSE_BYTES,
   validatePublicHttpUrl,
-} from "../../helpers/integration/web-scraper.js";
-import { isPublicUnicastAddress } from "../../helpers/security/public-address.js";
+} from "#helpers/integration/web-scraper.js";
+import { isPublicUnicastAddress } from "#helpers/security/public-address.js";
 
 test("URL parsing blocks non-canonical IPv4 spellings before any request", () => {
   const addresses = [

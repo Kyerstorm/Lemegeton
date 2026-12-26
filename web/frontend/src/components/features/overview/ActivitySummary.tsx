@@ -1,9 +1,9 @@
 import { ActivityList } from "../activity/ActivityList";
-import { Icon } from "../../icons";
-import { Card } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import type { AuditEntry } from "../../../types/dashboard";
-import type { Page } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import { Card } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import type { AuditEntry } from "@/types/dashboard";
+import type { Page } from "@/components/layout/navigation";
 
 export function ActivitySummary({ entries, loading, loaded, error, errorStatus, onRetry, onNavigate }: {
   entries: AuditEntry[];

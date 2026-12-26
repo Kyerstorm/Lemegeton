@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,EmbedBuilder,FileUploadBuilder,LabelBuilder,MessageFlags,type ModalBuilder,
   PermissionFlagsBits,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type Guild,type ModalSubmitInteraction,
@@ -6,21 +6,21 @@ import {
   type TextChannel,
   type NewsChannel,
 } from "discord.js";
-import type {FeatureCommand} from "../../helpers/commands/command.js";
-import { buildTextInputModal } from "../../helpers/commands/modal.js";
-import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
-import {safeDisplay} from "../../helpers/security/security.js";
+import type {FeatureCommand} from "#helpers/commands/command.js";
+import { buildTextInputModal } from "#helpers/commands/modal.js";
+import {EMBED_COLOURS} from "#helpers/embeds/core.js";
+import {safeDisplay} from "#helpers/security/security.js";
 import {
   downloadTimeCapsuleUpload,
   storeTimeCapsuleAttachment,
   TIME_CAPSULE_ATTACHMENT_MAX_BYTES,
-} from "../../helpers/storage/media-storage.js";
+} from "#helpers/storage/media-storage.js";
 import {
   cancelTimeCapsule,contributeToTimeCapsule,createTimeCapsule,getTimeCapsule,
   listTimeCapsules,markFailedTimeCapsuleDelivered,moveTimeCapsuleDestination,
   retryFailedTimeCapsule,sealTimeCapsule,updateTimeCapsuleDetails,
   withdrawTimeCapsuleContribution,
-} from "../../helpers/community/time-capsules.js";
+} from "#helpers/community/time-capsules.js";
 
 
 async function requireCapsuleChannel(guild:Guild,channelId:string){

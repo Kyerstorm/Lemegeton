@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { api, errorMessage, requestErrorStatus } from "../../lib/api";
+import { api, errorMessage, requestErrorStatus } from "@/lib/api";
 import type {
   AuditEntry, Command, CommandResponse, DashboardSection, Integration, ListResponse,
   Overview, Resource, SectionLoadState, SystemStatus,
-} from "../../types/dashboard";
+} from "@/types/dashboard";
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 type LogFile = "bot.log" | "dashboard.log";

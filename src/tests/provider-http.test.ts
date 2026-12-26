@@ -2,7 +2,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { closeCache, openCache } from "../utility/database/Redis/cache.js";
-import { fetchProviderResponse, providerCacheOptions } from "../../helpers/integration/provider-http.js";
+import { fetchProviderResponse, providerCacheOptions } from "#helpers/integration/provider-http.js";
 
 before(async () => {
   await openCache({ l3Path: null, l1MaxBytes: 2 * 1024 * 1024 });
@@ -84,7 +84,7 @@ test("provider HTTP honors HTTP-date Retry-After values within and beyond the re
 });
 
 test("provider DNS policy accepts global unicast answers and deduplicates results", async () => {
-  const { resolveProviderAddresses } = await import("../../helpers/integration/provider-http.js");
+  const { resolveProviderAddresses } = await import("#helpers/integration/provider-http.js");
   const addresses = await resolveProviderAddresses("provider.example", async hostname => {
     assert.equal(hostname, "provider.example");
     return [
@@ -103,7 +103,7 @@ test("provider DNS policy accepts global unicast answers and deduplicates result
 });
 
 test("provider DNS policy rejects mixed public/private and invalid DNS answers", async () => {
-  const { resolveProviderAddresses } = await import("../../helpers/integration/provider-http.js");
+  const { resolveProviderAddresses } = await import("#helpers/integration/provider-http.js");
   await assert.rejects(
     () => resolveProviderAddresses("provider.example", async () => [
       { address: "8.8.8.8", family: 4 },

@@ -5,7 +5,7 @@ import {
   parseWikidataOrganizationHistory,
   parseWikidataRelations,
   WikidataClient,
-} from "../../helpers/integration/metadata/wikidata.js";
+} from "#helpers/integration/metadata/wikidata.js";
 
 test("Wikidata entity search keeps valid QIDs and stable entity links", () => {
   const results = parseWikidataEntitySearch({ search: [

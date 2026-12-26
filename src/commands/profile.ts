@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -15,14 +15,14 @@ import {
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
-import { emoji, providerFooter, providerEmoji } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { AniListClient } from "../../helpers/integration/anime/anilist.js";
-import { SteamClient } from "../../helpers/integration/gaming/steam.js";
+import { emoji, providerFooter, providerEmoji } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "#helpers/commands/command-errors.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { AniListClient } from "#helpers/integration/anime/anilist.js";
+import { SteamClient } from "#helpers/integration/gaming/steam.js";
 import {
   getAniListAffinity,
   getAniListLeaderboard,
@@ -35,11 +35,11 @@ import {
   unlinkAniListAccount,
   unlinkSteamAccount,
   updateProfilePreferences,
-} from "../../helpers/profiles/profile.js";
-import { homeEmbed } from "../../helpers/embeds/discord.js";
-import { type AniListLeaderboardEntry, type AniListLeaderboardMode } from "../../helpers/profiles/anilist-leaderboard.js";
+} from "#helpers/profiles/profile.js";
+import { homeEmbed } from "#helpers/embeds/discord.js";
+import { type AniListLeaderboardEntry, type AniListLeaderboardMode } from "#helpers/profiles/anilist-leaderboard.js";
 import { queryOne } from "../utility/database/libsql/database.js";
-import { isDiscordSnowflake, safeDisplay } from "../../helpers/security/security.js";
+import { isDiscordSnowflake, safeDisplay } from "#helpers/security/security.js";
 
 interface LeaderboardSession {
   token: string;

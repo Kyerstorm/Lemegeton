@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { ACTION_FEEDBACK_EVENT, reportRuntimeIssue, type ActionFeedbackDetail } from "../../lib/api";
-import { clearRememberedGuild, setRememberedGuild } from "../../lib/cookies";
-import type { Toast } from "../../types/dashboard";
+import { ACTION_FEEDBACK_EVENT, reportRuntimeIssue, type ActionFeedbackDetail } from "@/lib/api";
+import { clearRememberedGuild, setRememberedGuild } from "@/lib/cookies";
+import type { Toast } from "@/types/dashboard";
 
 interface DashboardRuntimeOptions {
   guildId: string;

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "../icons";
 import { GlowEffect } from "./GlowEffect";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface ResolveItem {
   question: string;

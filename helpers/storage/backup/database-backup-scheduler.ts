@@ -1,6 +1,6 @@
 import { createDatabaseBackup, listDatabaseBackups } from "./database-backups.js";
-import type { BotConfig } from "../../runtime/config.js";
-import { logger } from "../../runtime/logger.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { logger } from "#helpers/runtime/logger.js";
 
 export interface DatabaseBackupScheduler {
   start(): void;

@@ -1,10 +1,10 @@
-import type { BotConfig } from "../../runtime/config.js";
-import { executeApiFallback, type ApiFallbackAdapter } from "../../api/fallback.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { executeApiFallback, type ApiFallbackAdapter } from "#helpers/api/fallback.js";
 import {
   fetchJson,
   fetchXml,
 } from "../web-scraper.js";
-import { MEDIA_SOURCES, getMediaSource } from "../../media/media-source-registry.js";
+import { MEDIA_SOURCES, getMediaSource } from "#helpers/media/media-source-registry.js";
 import { MediaWikiClient, MEDIA_WIKI_SOURCE_IDS } from "./mediawiki.js";
 import { getMusicRuntime } from "../music/music.js";
 import { GoogleBooksClient } from "../books/google-books.js";

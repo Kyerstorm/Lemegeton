@@ -4,11 +4,11 @@ import { PermissionFlagsBits } from "discord.js";
 import {
   hasGuildManagementPermissions,
   hasGuildModerationPermissions,
-} from "../../helpers/security/security.js";
+} from "#helpers/security/security.js";
 import {
   canManageGuild,
   canModerateGuild,
-} from "../../helpers/commands/permissions.js";
+} from "#helpers/commands/permissions.js";
 
 function permissions(...granted: bigint[]) {
   return {

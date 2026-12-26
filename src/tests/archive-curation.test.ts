@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canFeatureArchiveCollection, completeArchiveCategoryIndex, validateSpotlightWindow } from "../../helpers/archive/archive-curation.js";
+import { canFeatureArchiveCollection, completeArchiveCategoryIndex, validateSpotlightWindow } from "#helpers/archive/archive-curation.js";
 
 test("Archive spotlight windows require a valid future start and a positive bounded duration", () => {
   const now = new Date("2026-11-13T12:00:00.000Z");

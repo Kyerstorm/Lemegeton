@@ -4,7 +4,7 @@ import type { LookupFunction } from "node:net";
 import { isIP } from "node:net";
 import { Agent as UndiciAgent } from "undici";
 import { isPublicUnicastAddress } from "../security/public-address.js";
-import { cacheGet, cacheSet } from "../../src/utility/database/Redis/cache.js";
+import { cacheGet, cacheSet } from "#src/utility/database/Redis/cache.js";
 import { resolveApiProviderId } from "../api/registry.js";
 import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
 import { withTelemetrySpan } from "../runtime/telemetry.js";

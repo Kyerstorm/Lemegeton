@@ -1,14 +1,14 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
   SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canModerateGuild } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canModerateGuild } from "#helpers/commands/permissions.js";
+import { buildTextInputModal, type TextInputModalField } from "#helpers/commands/modal.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
 import {
   addCasebookEntity, addCasebookEvent, addCasebookEvidence, addCasebookHint, addCasebookRelationship,
   addCasebookSolutionPath, closeCasebookCase, createCasebookCase, createCasebookReport,
@@ -16,8 +16,8 @@ import {
   joinCasebookTeam, listCasebookCases, listCasebookEvidenceRevisions, previewCasebookCase,
   publishCasebookCase, requestNextCasebookHint, revealCasebookSolution, reviewCasebookReport,
   rollbackCasebookEvidence, setCasebookStatus, submitCasebookTheory, unlockNextCasebookEvidence,
-} from "../../helpers/community/casebook.js";
-import type { CasebookDetails, CasebookReportTarget, CasebookUnlockMode } from "../../helpers/community/casebook.js";
+} from "#helpers/community/casebook.js";
+import type { CasebookDetails, CasebookReportTarget, CasebookUnlockMode } from "#helpers/community/casebook.js";
 
 function casebookModal(
   customId: string,

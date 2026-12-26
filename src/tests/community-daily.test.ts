@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeDailyPollOptions } from "../../helpers/community/community-daily.js";
+import { normalizeDailyPollOptions } from "#helpers/community/community-daily.js";
 
 test("Daily Drop poll options are normalized, distinct and bounded", () => {
   assert.deepEqual(normalizeDailyPollOptions("  Anime | Manga | anime "), ["Anime", "Manga"]);

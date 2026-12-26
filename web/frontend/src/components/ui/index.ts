@@ -41,6 +41,15 @@ export { TextLoop } from "./TextLoop";
 export type { TextLoopProps } from "./TextLoop";
 export { TextRoll } from "./TextRoll";
 export type { TextRollProps } from "./TextRoll";
+export { TwoFactorMenu, TwoFactorSettings } from "./TwoFactorMenu";
+export type {
+  TwoFactorMenuProps,
+  TwoFactorStatus,
+  TwoFactorEnrollment,
+  TwoFactorStage,
+  TwoFactorVerificationState,
+  TwoFactorMode,
+} from "./TwoFactorMenu";
 export { TextShimmer } from "./TextShimmer";
 export type { TextShimmerProps } from "./TextShimmer";
 export { TextShimmerWave } from "./TextShimmerWave";

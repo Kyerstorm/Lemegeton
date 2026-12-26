@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ReceiptThankYou } from "../../src/components/feedback/ReceiptThankYou";
+import { ReceiptThankYou } from "@/components/feedback/ReceiptThankYou";
 
 describe("ReceiptThankYou", () => {
   it("renders as a dialog and continues without navigating", () => {

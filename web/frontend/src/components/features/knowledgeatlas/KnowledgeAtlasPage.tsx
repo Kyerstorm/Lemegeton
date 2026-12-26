@@ -1,8 +1,8 @@
-import { Icon } from "../../icons";
-import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import { ActivityOrb } from "../../feedback/ActivityOrb";
-import type { PageMetadata } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import { ActivityOrb } from "@/components/feedback/ActivityOrb";
+import type { PageMetadata } from "@/components/layout/navigation";
 import { AtlasFilters } from "./AtlasFilters";
 import { AtlasGraph } from "./AtlasGraph";
 import { AtlasDetailPanel } from "./AtlasDetailPanel";

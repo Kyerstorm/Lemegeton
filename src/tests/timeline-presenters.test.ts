@@ -6,7 +6,7 @@ import {
   searchModal,
   timelineHomePayload,
   timelineReviewQueuePayload,
-} from "../../helpers/embeds/timeline-presenters.js";
+} from "#helpers/embeds/timeline-presenters.js";
 
 test("Timeline home groups category navigation and conditionally exposes review access", () => {
   const memberHome = timelineHomePayload();

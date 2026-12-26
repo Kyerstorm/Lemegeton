@@ -7,9 +7,9 @@ import { ApplicationIntegrationType, InteractionContextType, type Client, type G
 import type { FeatureCommand } from "../commands/command.js";
 import type { BotConfig } from "../runtime/config.js";
 import { FEATURE_NAMES, getFeatureSettings, isFeatureName, setFeatureEnabled, type FeatureName } from "../runtime/settings.js";
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 import { databaseOutboxStats } from "../storage/database-outbox.js";
-import { cacheInvalidateNamespace, cacheStats } from "../../src/utility/database/Redis/cache.js";
+import { cacheInvalidateNamespace, cacheStats } from "#src/utility/database/Redis/cache.js";
 import type { DashboardOutboxEvent } from "../storage/database-outbox.js";
 import { searchDatabaseContent } from "../storage/database-search.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";

@@ -1,5 +1,5 @@
-import { Icon } from "../../icons";
-import { Button, Card } from "../../ui";
+import { Icon } from "@/components/icons";
+import { Button, Card } from "@/components/ui";
 import type { AtlasRelation } from "./types";
 
 export function AtlasDetailPanel({ relationships, loading, onOpenNode }: {

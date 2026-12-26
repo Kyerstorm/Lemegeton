@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseGridSourceUrls,parseGridTitles,renderMediaGrid} from "../../helpers/media/media-grid.js";
+import {parseGridSourceUrls,parseGridTitles,renderMediaGrid} from "#helpers/media/media-grid.js";
 import sharp from "sharp";
 
 test("3x3 grid title parser keeps exactly nine cleaned titles",()=>{

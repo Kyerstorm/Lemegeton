@@ -6,7 +6,7 @@ import {
   archiveHome,
   categorySelect,
   submitModal,
-} from "../../helpers/embeds/archive-presenters.js";
+} from "#helpers/embeds/archive-presenters.js";
 
 test("Archive home keeps its three navigation rows", () => {
   const home = archiveHome();

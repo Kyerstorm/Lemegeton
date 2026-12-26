@@ -4,12 +4,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase, query, queryOne } from "../utility/database/libsql/database.js";
-import { deleteGuildData } from "../../helpers/runtime/guild-retention.js";
+import { deleteGuildData } from "#helpers/runtime/guild-retention.js";
 import {
   canConfigureGuildLeaveAction,
   isGuildLeaveAction,
   isGuildSetupCompleteState,
-} from "../../helpers/runtime/guild-retention.js";
+} from "#helpers/runtime/guild-retention.js";
 
 test("the recorded inviter can configure the guild leave policy without Manage Server", () => {
   assert.equal(

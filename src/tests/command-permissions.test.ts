@@ -5,7 +5,7 @@ import {
   canManageGuild,
   canModerateGuild,
   memberRoleIds,
-} from "../../helpers/commands/permissions.js";
+} from "#helpers/commands/permissions.js";
 
 function context(...permissions: bigint[]) {
   return { memberPermissions: new PermissionsBitField(permissions) };

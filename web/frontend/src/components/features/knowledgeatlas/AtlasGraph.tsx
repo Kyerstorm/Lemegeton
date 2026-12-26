@@ -1,5 +1,5 @@
-import { Icon } from "../../icons";
-import { Empty } from "../../ui";
+import { Icon } from "@/components/icons";
+import { Empty } from "@/components/ui";
 import type { AtlasDisplayNode, AtlasEdge, AtlasResponse } from "./types";
 
 export function AtlasGraph({ result, nodes, edges, positions, zoom, loading, onOpenNode, onSelectCategory }: {

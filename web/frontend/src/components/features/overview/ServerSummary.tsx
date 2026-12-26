@@ -1,4 +1,4 @@
-import { Card } from "../../ui";
+import { Card } from "@/components/ui";
 import type { OverviewGuild, OverviewUser } from "./types";
 
 export function ServerSummary({ currentGuild, guildId, user }: { currentGuild?: OverviewGuild; guildId: string; user: OverviewUser }) {

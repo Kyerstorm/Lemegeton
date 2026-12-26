@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IgdbClient, parseIgdbCompany, parseIgdbCompanyCredits } from "../../helpers/integration/gaming/igdb.js";
+import { IgdbClient, parseIgdbCompany, parseIgdbCompanyCredits } from "#helpers/integration/gaming/igdb.js";
 
 const companyRecord = {
   id: 42,

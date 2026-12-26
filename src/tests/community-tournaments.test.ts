@@ -7,7 +7,7 @@ import {
   tournamentMatchups,
   normalizeSeasonItemType,
   validateSeasonWindow,
-} from "../../helpers/community/community-tournaments.js";
+} from "#helpers/community/community-tournaments.js";
 
 test("single-elimination tournaments require 4, 8 or 16 distinct HTTPS-backed candidates", () => {
   assert.throws(() => normalizeTournamentCandidates([{title:"A",sourceUrl:"https://example.com/a"},{title:"B",sourceUrl:"https://example.com/b"}]), /4, 8 or 16/);

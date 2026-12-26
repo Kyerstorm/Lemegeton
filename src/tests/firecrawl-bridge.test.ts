@@ -5,14 +5,14 @@ import {
   configureFirecrawlBridgeForTests,
   mapWithFirecrawl,
   startBatchScrapeWithFirecrawl,
-} from "../../helpers/integration/firecrawl-bridge.js";
+} from "#helpers/integration/firecrawl-bridge.js";
 import {
   crawlPublicSiteWithFirecrawl,
   fetchMany,
   fetchPublicPage,
   ScrapeBlockedError,
   ScrapeRequestError,
-} from "../../helpers/integration/web-scraper.js";
+} from "#helpers/integration/web-scraper.js";
 
 function response(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {

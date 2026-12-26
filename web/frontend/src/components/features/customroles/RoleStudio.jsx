@@ -2,7 +2,7 @@
 
 import { PickerMarkup } from "./PickerMarkup";
 import { PICKER_STYLES } from "./PickerStyles";
-import { useRoleStudio } from "../../../hooks/role-studio";
+import { useRoleStudio } from "@/hooks/role-studio";
 
 export function RoleStudio() {
   const root = useRoleStudio();

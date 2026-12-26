@@ -9,7 +9,7 @@ import {
   dashboardIssueRequestSchema,
   saveCommandAccessRequestSchema,
   setCommandRequestSchema,
-} from "../../helpers/dashboard/request-schemas.js";
+} from "#helpers/dashboard/request-schemas.js";
 
 const actorId = "12345678901234567";
 const roleId = "22345678901234567";

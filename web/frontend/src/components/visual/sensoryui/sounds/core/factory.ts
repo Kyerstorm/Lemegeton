@@ -7,7 +7,7 @@
 
 
 
-import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "../../config/engine";
+import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "@/components/visual/sensoryui/config/engine";
 import type { BaseTune } from "./tunes";
 import type { InstrumentConfig } from "./instruments";
 import { applyDecayToBuffer } from "./instruments";

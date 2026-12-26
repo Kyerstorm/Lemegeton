@@ -13,7 +13,7 @@ import {
   setIdentifyCaseExternalSharing, searchExternalIdentifyCases, getExternalIdentifyCase,
   reportExternalIdentifyCase, listExternalIdentifyCaseReports, getExternalIdentifyCaseReport,
   reviewExternalIdentifyCaseReport,
-} from "../../helpers/community/identify.js";
+} from "#helpers/community/identify.js";
 
 test("identification cases, candidates and evidence are isolated by guild", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-identify-"));

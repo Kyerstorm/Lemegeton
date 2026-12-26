@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CookieJar } from "tough-cookie";
-import { fetchPublicPage, fetchJson, fetchXml, fetchSitemapUrls, fetchMany, extractStructuredData, ScrapeBlockedError, validatePublicHttpUrl, resolvePublicAddresses } from "../../helpers/integration/web-scraper.js";
-import { parseNovelFireSearch, buildNovelFireSearchUrl, parseNovelFireChapterData, parseNoveliToSearch, parseNoveliToDetail, parseNovelArchiveSearch, parseWuxiaClickPageData, parseNovelUpdatesSearch } from "../../helpers/integration/webnovels/webnovel-discovery.js";
+import { fetchPublicPage, fetchJson, fetchXml, fetchSitemapUrls, fetchMany, extractStructuredData, ScrapeBlockedError, validatePublicHttpUrl, resolvePublicAddresses } from "#helpers/integration/web-scraper.js";
+import { parseNovelFireSearch, buildNovelFireSearchUrl, parseNovelFireChapterData, parseNoveliToSearch, parseNoveliToDetail, parseNovelArchiveSearch, parseWuxiaClickPageData, parseNovelUpdatesSearch } from "#helpers/integration/webnovels/webnovel-discovery.js";
 
 test("URL validation rejects local hosts, non-public IPv4 ranges and unsupported schemes", () => {
 assert.throws(() => validatePublicHttpUrl("http://localhost/admin"));
@@ -176,7 +176,7 @@ assert.equal(results[0]?.genres[0], "Fantasy");
 });
 
 test("ScribbleHub series finder results normalize title, link and cover", async () => {
-const { parseScribbleHubSearch } = await import("../../helpers/integration/webnovels/webnovel-discovery.js");
+const { parseScribbleHubSearch } = await import("#helpers/integration/webnovels/webnovel-discovery.js");
 const html = '<div class="search_main_box"><div class="search_title"><a href="https://www.scribblehub.com/series/123/story-name/">A Safe Story</a></div><div class="search_img"><img src="/covers/story.jpg"></div></div>';
 const results = parseScribbleHubSearch(html);
 assert.equal(results.length, 1);
@@ -307,7 +307,7 @@ test("sitemap indexes recursively collect scoped URLs and deduplicate children",
 });
 
 test("detailed crawling reports failures and continues with reachable pages", async () => {
-  const { crawlPublicSiteDetailed } = await import("../../helpers/integration/web-scraper.js");
+  const { crawlPublicSiteDetailed } = await import("#helpers/integration/web-scraper.js");
   const fetchImpl: typeof fetch = async input => {
     const url = String(input);
     if (url.endsWith("/blocked")) return new Response("<html>challenge</html>", {
@@ -403,8 +403,8 @@ test("fetchMany enforces concurrency and preserves input ordering", async () => 
 
 
 test("scraper requests participate in per-source circuit health", async () => {
-  const { providerHealth } = await import("../../helpers/api/provider-health.js");
-  const { fetchPublicPage: scrapePage } = await import("../../helpers/integration/web-scraper.js");
+  const { providerHealth } = await import("#helpers/api/provider-health.js");
+  const { fetchPublicPage: scrapePage } = await import("#helpers/integration/web-scraper.js");
   providerHealth.reset("novelfire");
   const fetchImpl: typeof fetch = async () => new Response("upstream unavailable", { status: 503 });
 

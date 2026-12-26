@@ -9,7 +9,7 @@ import {
   validatePqcEncryptionConfig,
   wrapPqcSecret,
   type PqcWrappedSecret,
-} from "../../security/pqc.js";
+} from "#helpers/security/pqc.js";
 
 const LEGACY_MAGIC = Buffer.from("LMBACK01");
 const PQC_MAGIC = Buffer.from("LMBACK02");

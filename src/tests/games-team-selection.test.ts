@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chooseBalancedTeam } from "../../helpers/community/games.js";
+import { chooseBalancedTeam } from "#helpers/community/games.js";
 
 test("a new player is assigned to the smaller team", () => {
   const team = chooseBalancedTeam([{ id: "a", member_count: 3, team_number: 1 }, { id: "b", member_count: 1, team_number: 2 }]);

@@ -5,8 +5,8 @@ import {
   normalizeTmdbContentRatings,
   normalizeTmdbMedia,
   normalizeTmdbMovieReleaseDates,
-} from "../../helpers/integration/metadata/tmdb.js";
-import { parseIgdbGame, parseIgdbCompanyCredits } from "../../helpers/integration/gaming/igdb.js";
+} from "#helpers/integration/metadata/tmdb.js";
+import { parseIgdbGame, parseIgdbCompanyCredits } from "#helpers/integration/gaming/igdb.js";
 
 test("IGDB game metadata retains alternate titles returned by the provider", () => {
   const game = parseIgdbGame({

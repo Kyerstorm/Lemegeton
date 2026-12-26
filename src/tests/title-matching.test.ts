@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeTitleSearchValue, scoreTitleSearchMatch, rankTitleSearchResults } from "../../helpers/media/title-matching.js";
+import { normalizeTitleSearchValue, scoreTitleSearchMatch, rankTitleSearchResults } from "#helpers/media/title-matching.js";
 
 test("title normalization handles punctuation, accents and Unicode composition", () => {
   assert.equal(normalizeTitleSearchValue("Björk: Dancer in the Dark!"), "bjork dancer in the dark");

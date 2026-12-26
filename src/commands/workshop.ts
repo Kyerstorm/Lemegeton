@@ -1,13 +1,13 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,SlashCommandBuilder,StringSelectMenuBuilder,type ButtonInteraction,type ChatInputCommandInteraction,type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
-import type {FeatureCommand} from "../../helpers/commands/command.js";
-import { canModerateGuild } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal } from "../../helpers/commands/modal.js";
-import {EMBED_COLOURS} from "../../helpers/embeds/core.js";
-import {submitArchiveEntry} from "../../helpers/archive/archive.js";
+import type {FeatureCommand} from "#helpers/commands/command.js";
+import { canModerateGuild } from "#helpers/commands/permissions.js";
+import { buildTextInputModal } from "#helpers/commands/modal.js";
+import {EMBED_COLOURS} from "#helpers/embeds/core.js";
+import {submitArchiveEntry} from "#helpers/archive/archive.js";
 import {
   acceptWorkshopInvitation,compareWorkshopRevisions,compileWorkshopMarkdown,createWorkshopMilestone,
   createWorkshopProject,createWorkshopSection,failWorkshopArchiveExport,finishWorkshopArchiveExport,
@@ -16,7 +16,7 @@ import {
   reviewWorkshopRevision,reviewWorkshopRevisionReport,setWorkshopMilestoneStatus,
   setWorkshopProjectStatus,setWorkshopSectionDependencies,setWorkshopSectionReviewer,
   submitWorkshopRevision,
-} from "../../helpers/community/workshop.js";
+} from "#helpers/community/workshop.js";
 
 type WorkshopDetails=NonNullable<Awaited<ReturnType<typeof getWorkshopProject>>>;
 

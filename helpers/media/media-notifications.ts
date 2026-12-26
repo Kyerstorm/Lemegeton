@@ -19,7 +19,7 @@ import { IgdbClient } from "../integration/gaming/igdb.js";
 import { upcomingProviderReleases } from "../community/community-sessions.js";
 import { getGuildMediaRegion } from "./media-region.js";
 import type { BotConfig } from "../runtime/config.js";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { isGuildSetupComplete } from "../runtime/guild-retention.js";
 import { isFeatureEnabled } from "../runtime/settings.js";
 import { resolveDeliveryRetry } from "../community/delivery-retries.js";

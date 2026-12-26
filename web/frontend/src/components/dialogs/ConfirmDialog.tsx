@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useDialogFocus } from "../../hooks/ui";
+import { useDialogFocus } from "@/hooks/ui";
 import { Button } from "../ui/Button";
 import { HoldToConfirmButton } from "../ui/HoldToConfirmButton";
 

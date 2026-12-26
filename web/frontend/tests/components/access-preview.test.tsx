@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AccessPreview } from "../../src/components/features/commands/AccessPreview";
-import type { CommandAccessPolicy, CommandAccessResponse } from "../../src/types/dashboard";
+import { AccessPreview } from "@/components/features/commands/AccessPreview";
+import type { CommandAccessPolicy, CommandAccessResponse } from "@/types/dashboard";
 
 const options: CommandAccessResponse = {
   roles: [{ id: "role-1", name: "Moderators" }],

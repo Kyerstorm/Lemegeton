@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { orderCommunityShowcaseEntries, type CommunityShowcaseEntry } from "../../helpers/community/community-showcase.js";
+import { orderCommunityShowcaseEntries, type CommunityShowcaseEntry } from "#helpers/community/community-showcase.js";
 
 function entry(id: string, createdAt: string): CommunityShowcaseEntry {
   return {

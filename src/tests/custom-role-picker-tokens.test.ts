@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { BotConfig } from "../../helpers/runtime/config.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
 import {
   allowPickerCall,
   clearPickerLinksForTests,
@@ -9,7 +9,7 @@ import {
   pickerLinkExpiry,
   pickerTokenCountForTests,
   revokePickerLink,
-} from "../../helpers/custom-roles/custom-role-picker-tokens.js";
+} from "#helpers/custom-roles/custom-role-picker-tokens.js";
 
 const config = {
   customRolePickerIdleTtl: 600,

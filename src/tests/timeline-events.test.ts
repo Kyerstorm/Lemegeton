@@ -6,7 +6,7 @@ import {
   sortTimelineEvents,
   wikidataSequenceEvents,
   timelineDateFromParts,
-} from "../../helpers/media/timeline-events.js";
+} from "#helpers/media/timeline-events.js";
 
 test("timeline dates preserve day, month and year precision", () => {
   assert.deepEqual(normalizeTimelineDate("2024-06-03"), {

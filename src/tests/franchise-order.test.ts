@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aniListReleaseOrder, tmdbCollectionReleaseOrder } from "../../helpers/media/franchise-order.js";
+import { aniListReleaseOrder, tmdbCollectionReleaseOrder } from "#helpers/media/franchise-order.js";
 
 test("AniList franchise release order requires complete dates and sorts provider relationships", () => {
   const order = aniListReleaseOrder(

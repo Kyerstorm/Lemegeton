@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useInView,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+} from "motion/react";
 
 export interface OdometerNumberProps {
   value: number;
@@ -9,158 +14,109 @@ export interface OdometerNumberProps {
   locale?: string;
   prefix?: string;
   suffix?: string;
-   
   maximumFractionDigits?: number;
-   
   minimumFractionDigits?: number;
+  decimalPlaces?: number;
+  startValue?: number;
+  direction?: "up" | "down";
+  delay?: number;
   duration?: number;
 }
 
-type Direction = -1 | 0 | 1;
-type RenderedPart = { key: string; character: string; digit?: number };
-
-function OdometerDigit({
-  digit,
-  direction,
-  reducedMotion,
-  duration,
-}: {
-  digit: number;
-  direction: Direction;
-  reducedMotion: boolean;
-  duration: number;
-}) {
-  const [position, setPosition] = useState(digit + 10);
-  const positionRef = useRef(digit + 10);
-  const [normalizing, setNormalizing] = useState(false);
-
-  useEffect(() => {
-    if (reducedMotion || direction === 0) {
-      const next = digit + 10;
-      positionRef.current = next;
-      setPosition(next);
-      return;
-    }
-
-    const currentDigit = ((positionRef.current % 10) + 10) % 10;
-    const delta = direction > 0
-      ? (digit - currentDigit + 10) % 10
-      : -((currentDigit - digit + 10) % 10);
-    const next = positionRef.current + delta;
-    positionRef.current = next;
-    setPosition(next);
-  }, [digit, direction, reducedMotion]);
-
-  const normalize = () => {
-    if (position >= 10 && position < 20) return;
-    const next = digit + 10;
-    positionRef.current = next;
-    setNormalizing(true);
-    setPosition(next);
-    requestAnimationFrame(() => setNormalizing(false));
-  };
-
-  return (
-    <span className="odometer-digit" aria-hidden="true">
-      <span
-        className="odometer-wheel"
-        onTransitionEnd={event => {
-          if (event.propertyName === "transform") normalize();
-        }}
-        style={{
-          transform: `translate3d(0, -${(position / 30) * 100}%, 0)`,
-          transitionDuration: reducedMotion || normalizing ? "0ms" : `${duration}ms`,
-        }}
-      >
-        {Array.from({ length: 30 }, (_, index) => (
-          <span key={index}>{index % 10}</span>
-        ))}
-      </span>
-    </span>
-  );
-}
-
-export function OdometerNumber({
+/**
+ * Adapted from Magic UI Number Ticker (MIT).
+ * Uses a spring-backed text update instead of rendering a React tree per frame.
+ */
+function NumberTicker({
   value,
   className = "",
   locale = "en-US",
   prefix = "",
   suffix = "",
+  decimalPlaces = 0,
+  startValue = 0,
+  direction = "up",
+  delay = 0,
   duration = 240,
 }: OdometerNumberProps) {
-  const reducedMotion = useReducedMotion();
-  const wholeValue = Math.round(value);
-  const previousValue = useRef(wholeValue);
-  const direction: Direction = wholeValue > previousValue.current
-    ? 1
-    : wholeValue < previousValue.current
-      ? -1
-      : 0;
+  const ref = useRef<HTMLSpanElement>(null);
+  const reduceMotion = useReducedMotion();
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const safeStart = Number.isFinite(startValue) ? startValue : 0;
+  const from = direction === "down" ? safeValue : safeStart;
+  const to = direction === "down" ? safeStart : safeValue;
+  const motionValue = useMotionValue(from);
+  const spring = useSpring(motionValue, {
+    damping: 60,
+    stiffness: Math.max(40, 100 * (240 / Math.max(80, duration))),
+  });
+  const inView = useInView(ref, { once: true, margin: "0px" });
+  const formatter = useMemo(
+    () =>
+      new Intl.NumberFormat(locale, {
+        minimumFractionDigits: decimalPlaces,
+        maximumFractionDigits: decimalPlaces,
+      }),
+    [locale, decimalPlaces],
+  );
+  const format = useCallback(
+    (number: number) =>
+      prefix +
+      formatter.format(Number(number.toFixed(decimalPlaces))) +
+      suffix,
+    [decimalPlaces, formatter, prefix, suffix],
+  );
 
   useEffect(() => {
-    previousValue.current = wholeValue;
-  }, [wholeValue]);
-
-  if (!Number.isFinite(value)) {
-    return <span className={className} aria-label="Unavailable">—</span>;
-  }
-
-  const formatter = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 0,
-    minimumFractionDigits: 0,
-  });
-  const parts = formatter.formatToParts(wholeValue);
-  const label = prefix + formatter.format(wholeValue) + suffix;
-  const digitCountAfter = (index: number) => parts
-    .slice(index + 1)
-    .reduce((count, part) => count + (part.type === "integer"
-      ? [...part.value].filter(character => /\d/.test(character)).length
-      : 0), 0);
-
-  const rendered: RenderedPart[] = parts.flatMap((part, partIndex) => {
-    if (part.type !== "integer") {
-      return [...part.value].map((character, characterIndex) => ({
-        key: `${part.type}-${partIndex}-${characterIndex}`,
-        character,
-      }));
+    if (reduceMotion) {
+      motionValue.jump(to);
+      spring.jump(to);
+      if (ref.current) ref.current.textContent = format(to);
+      return;
     }
 
-    const after = digitCountAfter(partIndex);
-    return [...part.value].map((character, characterIndex) => ({
-      key: `${part.type}-${after + part.value.length - characterIndex - 1}`,
-      character,
-      digit: Number(character),
-    }));
-  });
+    if (!inView) return;
+
+    const timer = window.setTimeout(() => motionValue.set(to), delay * 1000);
+    return () => window.clearTimeout(timer);
+  }, [reduceMotion, inView, delay, to, motionValue, spring, format]);
+
+  useEffect(
+    () =>
+      spring.on("change", latest => {
+        if (ref.current) ref.current.textContent = format(latest);
+      }),
+    [spring, format],
+  );
+
+  if (!Number.isFinite(value)) {
+    return (
+      <span className={className} aria-label="Unavailable">
+        —
+      </span>
+    );
+  }
 
   return (
     <span
-      className={["odometer-number", "font-numeric", className].filter(Boolean).join(" ")}
-      aria-label={label}
-      style={{ "--odometer-duration": `${duration}ms` } as CSSProperties}
+      ref={ref}
+      data-slot="number-ticker"
+      className={["odometer-number", "font-numeric", "tabular-nums", className]
+        .filter(Boolean)
+        .join(" ")}
+      aria-label={format(to)}
     >
-      <span className="sr-only">{label}</span>
-      <span aria-hidden="true">
-        {prefix}
-        {rendered.map(part => (
-          part.digit === undefined
-            ? <span className="odometer-separator" key={part.key}>{part.character}</span>
-            : <OdometerDigit
-                key={part.key}
-                digit={part.digit}
-                direction={direction}
-                reducedMotion={reducedMotion}
-                duration={duration}
-              />
-        ))}
-        {suffix}
-      </span>
+      {format(from)}
     </span>
   );
+}
+
+export function OdometerNumber(props: OdometerNumberProps) {
+  return <NumberTicker {...props} />;
 }
 
 export interface SlidingNumberProps extends OdometerNumberProps {}
 
 export function SlidingNumber(props: SlidingNumberProps) {
-  return <OdometerNumber {...props} />;
+  return <NumberTicker {...props} />;
 }

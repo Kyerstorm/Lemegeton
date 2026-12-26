@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StatusPage } from "../../src/components/features/status/StatusPage";
+import { StatusPage } from "@/components/features/status/StatusPage";
 
 const snapshot = {
   status: "operational",

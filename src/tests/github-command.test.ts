@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GitHubCommand } from "../standalone/github.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
 
 test("registers one /github command with the three tracker actions", () => {
   const command = new GitHubCommand({

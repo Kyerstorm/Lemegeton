@@ -1,8 +1,8 @@
-import { Icon } from "../../icons";
-import { Button, Card, SectionHeading, Skeleton } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import type { SectionLoadState, SystemStatus } from "../../../types/dashboard";
-import type { PageMetadata } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import { Button, Card, SectionHeading, Skeleton } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import type { SectionLoadState, SystemStatus } from "@/types/dashboard";
+import type { PageMetadata } from "@/components/layout/navigation";
 import { HealthSummary } from "./HealthSummary";
 
 export function DiagnosticsPage({ selectedPage, system, state, onLoadSystem }: {

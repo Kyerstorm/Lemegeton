@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRoyalRoadFictionId, parseRoyalRoadFeed, RoyalRoadClient } from "../../helpers/integration/webnovels/royal-road.js";
+import { parseRoyalRoadFictionId, parseRoyalRoadFeed, RoyalRoadClient } from "#helpers/integration/webnovels/royal-road.js";
 
 const feed = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>

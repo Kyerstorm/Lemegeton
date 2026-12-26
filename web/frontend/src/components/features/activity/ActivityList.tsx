@@ -1,6 +1,6 @@
-import { Icon } from "../../icons";
-import { Empty, Skeleton } from "../../ui";
-import { timeAgo } from "../../../lib/format";
+import { Icon } from "@/components/icons";
+import { Empty, Skeleton } from "@/components/ui";
+import { timeAgo } from "@/lib/format";
 
 type AuditEntry = { action?: string; details?: string; actor_name?: string; actor_id?: string; ts?: string };
 

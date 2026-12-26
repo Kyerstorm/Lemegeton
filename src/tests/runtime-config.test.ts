@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadConfig } from "../../helpers/runtime/config.js";
-import { generatePqcKemKeyPair } from "../../helpers/security/pqc.js";
+import { loadConfig } from "#helpers/runtime/config.js";
+import { generatePqcKemKeyPair } from "#helpers/security/pqc.js";
 
 const testPqcKeyPair = generatePqcKemKeyPair();
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TextInputStyle } from "discord.js";
-import { buildTextInputModal } from "../../helpers/commands/modal.js";
+import { buildTextInputModal } from "#helpers/commands/modal.js";
 
 type ModalFieldData = {
   custom_id: string;

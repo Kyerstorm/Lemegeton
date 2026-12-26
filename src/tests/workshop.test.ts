@@ -11,7 +11,7 @@ import {
   reserveWorkshopArchiveExport,reviewWorkshopRevision,reviewWorkshopRevisionReport,
   setWorkshopMilestoneStatus,setWorkshopProjectStatus,setWorkshopSectionDependencies,
   submitWorkshopRevision,finishWorkshopArchiveExport,
-} from "../../helpers/community/workshop.js";
+} from "#helpers/community/workshop.js";
 
 const GUILD="111111111111111111";
 const OTHER_GUILD="999999999999999999";

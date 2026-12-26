@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { cleanText, isDiscordSnowflake, requireCleanText } from "../security/security.js";
 import {
   normalizeOpensAt,

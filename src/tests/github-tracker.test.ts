@@ -5,7 +5,7 @@ import {
   summarizeGitHubActivity,
   type GitHubCommit,
   type GitHubCommitStats,
-} from "../../helpers/runtime/github-tracker.js";
+} from "#helpers/runtime/github-tracker.js";
 
 function commit(sha: string, committedAt: string): GitHubCommit {
   return {

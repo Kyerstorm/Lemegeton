@@ -1,4 +1,4 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { cleanText } from "../security/security.js";
 import { resolveDeliveryRetry } from "./delivery-retries.js";
 

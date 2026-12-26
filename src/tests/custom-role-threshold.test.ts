@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCustomRoleMassArchiveThreshold } from "../../helpers/custom-roles/custom-role-lifecycle.js";
+import { parseCustomRoleMassArchiveThreshold } from "#helpers/custom-roles/custom-role-lifecycle.js";
 
 test("Custom Roles mass-archive threshold preserves default, zero floor and valid overrides", () => {
   assert.equal(parseCustomRoleMassArchiveThreshold(undefined), 10);

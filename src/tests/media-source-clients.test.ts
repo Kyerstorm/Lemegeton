@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadConfig } from "../../helpers/runtime/config.js";
+import { loadConfig } from "#helpers/runtime/config.js";
 import {
   MediaSourceClients,
   parseBookBrainzSearch,
@@ -8,8 +8,8 @@ import {
   parseTvdbSearch,
   parseRedditSearch,
   parseShikimoriResults,
-} from "../../helpers/integration/metadata/media-source-clients.js";
-import { getMediaSourceResearchLinks } from "../../helpers/media/media-source-adapters.js";
+} from "#helpers/integration/metadata/media-source-clients.js";
+import { getMediaSourceResearchLinks } from "#helpers/media/media-source-adapters.js";
 
 test("MyAnimeList parsing keeps only general-audience and teen ratings", () => {
   const results = parseMalResults({

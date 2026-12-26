@@ -5,7 +5,7 @@ import {
   providerConfigurationChecks,
   jobQueueChecks,
   summarizeServerDiagnostics,
-} from "../../helpers/runtime/server-diagnostics.js";
+} from "#helpers/runtime/server-diagnostics.js";
 
 test("channel diagnostics reports missing permissions in stable order", () => {
   assert.deepEqual(missingChannelPermissions({

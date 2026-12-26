@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { commandAccessMatches, type CommandAccessPolicy } from "../../helpers/commands/command-access.js";
+import { commandAccessMatches, type CommandAccessPolicy } from "#helpers/commands/command-access.js";
 
 const policy = (overrides: Partial<Omit<CommandAccessPolicy, "revision">> = {}) => ({
   role_mode: "everyone" as const,

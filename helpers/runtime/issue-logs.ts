@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { queryOne } from "../../src/utility/database/libsql/database.js";
+import { queryOne } from "#src/utility/database/libsql/database.js";
 
 export const ISSUE_REFERENCE_LENGTH = 40;
 const ISSUE_HASH_PATTERN = /^[a-f0-9]{40}$/i;

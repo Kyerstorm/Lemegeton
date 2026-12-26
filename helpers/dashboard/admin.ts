@@ -1,5 +1,5 @@
 import type { Client } from "discord.js";
-import { query } from "../../src/utility/database/libsql/database.js";
+import { query } from "#src/utility/database/libsql/database.js";
 import { isBotAdministrator, isBotDeveloper } from "../commands/moderation.js";
 import { DashboardBridgeError } from "./permissions.js";
 

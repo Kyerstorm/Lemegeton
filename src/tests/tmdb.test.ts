@@ -11,8 +11,8 @@ import {
   normalizeTmdbTvSeason,
   normalizeTmdbVideos,
   normalizeTmdbWatchAvailability,
-} from "../../helpers/integration/metadata/tmdb.js";
-import { normalizeMediaRegion } from "../../helpers/media/media-region.js";
+} from "#helpers/integration/metadata/tmdb.js";
+import { normalizeMediaRegion } from "#helpers/media/media-region.js";
 
 test("TMDB media normalization accepts valid movie and TV records", () => {
   const movie = normalizeTmdbMedia({

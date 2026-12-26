@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   createIssueHash, isIssueHash, sanitizeIssueDetails, serializeIssueError,
   serializeIssueLogRecord, type IssueLogRecord,
-} from "../../helpers/runtime/issue-logs.js";
+} from "#helpers/runtime/issue-logs.js";
 
 test("issue references keep the exact 40-character SHA-512-derived format and remain unique", () => {
   const first = createIssueHash("interaction-1", "user-1", "guild-1");

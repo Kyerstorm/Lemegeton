@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeCommunitySessionNomination } from "../../helpers/community/community-sessions.js";
+import { normalizeCommunitySessionNomination } from "#helpers/community/community-sessions.js";
 
 test("session nominations validate activity, future time, media URL and capacity", () => {
   const normalized = normalizeCommunitySessionNomination({

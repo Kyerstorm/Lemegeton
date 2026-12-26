@@ -4,8 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
-import { searchDatabaseContent } from "../../helpers/storage/database-search.js";
-import { startDatabaseOutboxWorker } from "../../helpers/storage/database-outbox.js";
+import { searchDatabaseContent } from "#helpers/storage/database-search.js";
+import { startDatabaseOutboxWorker } from "#helpers/storage/database-outbox.js";
 
 const GUILD_ONE = "111111111111111111";
 const GUILD_TWO = "222222222222222222";

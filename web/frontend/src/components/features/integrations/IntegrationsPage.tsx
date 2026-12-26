@@ -1,8 +1,8 @@
-import { Icon } from "../../icons";
-import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import type { Integration, SectionLoadState } from "../../../types/dashboard";
-import type { PageMetadata } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import type { Integration, SectionLoadState } from "@/types/dashboard";
+import type { PageMetadata } from "@/components/layout/navigation";
 
 export function IntegrationsPage({ selectedPage, integrations, state, onLoad }: {
   selectedPage: PageMetadata;

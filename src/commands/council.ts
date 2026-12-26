@@ -1,21 +1,21 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, ThreadAutoArchiveDuration, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, FileUploadBuilder, LabelBuilder,
   MessageFlags, type ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction, type Client,
   type ModalSubmitInteraction, type StringSelectMenuInteraction
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canModerateGuild, memberRoleIds } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { logger } from "../../helpers/runtime/logger.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canModerateGuild, memberRoleIds } from "#helpers/commands/permissions.js";
+import { buildTextInputModal, type TextInputModalField } from "#helpers/commands/modal.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { logger } from "#helpers/runtime/logger.js";
 import {
   addCouncilEvidence, advanceCouncilProposal, closeCouncilVoting, createCouncilProposal, getCouncilGuildSettings,
   getCouncilProposal, listCouncilProposals, mergeCouncilAmendments, reopenCouncilProposal,
   reviewCouncilAmendment, setCouncilAnnouncementMessage, setCouncilDiscussionThread, setCouncilEligibleRole, setCouncilGuildSettings,
   submitCouncilAmendment, submitCouncilDiscussion, submitCouncilVote, verifyCouncilReceipt,
-} from "../../helpers/community/council.js";
+} from "#helpers/community/council.js";
 
 function councilModal(
   customId: string,

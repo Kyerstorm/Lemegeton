@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mediaAutomationEventKey, normalizeMediaAutomationCategories } from "../../helpers/community/community-automation.js";
+import { mediaAutomationEventKey, normalizeMediaAutomationCategories } from "#helpers/community/community-automation.js";
 
 test("automation categories are normalized, de-duplicated and bounded to provider-supported release types", () => {
   assert.deepEqual(normalizeMediaAutomationCategories(" Anime, tv,ANIME "), ["anime", "tv"]);

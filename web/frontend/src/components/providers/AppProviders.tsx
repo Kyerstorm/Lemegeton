@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { initializeBrowserTelemetry } from "../../lib/telemetry";
+import { initializeBrowserTelemetry } from "@/lib/telemetry";
 import { SensoryUIProvider } from "../visual/sensoryui/config/provider";
 import { CookieConsentManager } from "../features/consent/CookieConsentManager";
 import { ThemeProvider } from "../visual/ThemeProvider";

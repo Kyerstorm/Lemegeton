@@ -1,4 +1,4 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 
 export type MediaCategory = "ANIME" | "MANGA" | "LIGHT_NOVEL" | "WEBNOVEL" | "BOOK" | "MOVIE" | "TV" | "GAME" | "CREATOR" | "FRANCHISE" | "ARCHIVE_ENTRY" | "ARCHIVE_COLLECTION" | "DISCUSSION" | "ACTIVITY";
 export type RelationshipSource = "provider" | "recommendation" | "community";

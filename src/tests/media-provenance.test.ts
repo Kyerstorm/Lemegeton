@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMetadataSourceReference } from "../../helpers/media/media-provenance.js";
+import { formatMetadataSourceReference } from "#helpers/media/media-provenance.js";
 
 test("metadata provenance exposes the stable provider ID and HTTPS source record", () => {
   assert.equal(formatMetadataSourceReference("AniList", 12345, "https://anilist.co/anime/12345"),

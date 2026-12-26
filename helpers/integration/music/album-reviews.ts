@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { scoreTitleSearchMatch } from "../../media/title-matching.js";
+import { scoreTitleSearchMatch } from "#helpers/media/title-matching.js";
 import { fetchPublicPage, type ScrapeResult } from "../web-scraper.js";
 
 const REQUEST_TIMEOUT_MS = 15_000;

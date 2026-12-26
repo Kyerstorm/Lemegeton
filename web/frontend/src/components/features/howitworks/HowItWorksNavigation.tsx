@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BrandMark } from "../../brand/BrandMark";
-import { Icon } from "../../icons";
-import { cn } from "../../../lib/utils";
-import { useReducedMotion } from "../../../hooks/ui";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { Icon } from "@/components/icons";
+import { cn } from "@/lib/utils";
+import { useReducedMotion } from "@/hooks/ui";
 
 const links = [
   { label: "How it works", href: "/how-it-works", current: true },

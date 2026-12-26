@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -26,26 +26,26 @@ import {
 } from "discord.js";
 import { randomUUID } from "node:crypto";
 import { query } from "../utility/database/libsql/database.js";
-import { logger } from "../../helpers/runtime/logger.js";
-import { emoji, providerEmoji } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { setProviderFooter } from "../../helpers/embeds/discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { MusicDiscovery, type MusicReleaseType } from "../../helpers/integration/music/music-discovery.js";
-import { findAlbumLinks } from "../../helpers/integration/music/album-links.js";
-import { findAlbumReviews } from "../../helpers/integration/music/album-reviews.js";
-import { albumLinkRows, albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
+import { logger } from "#helpers/runtime/logger.js";
+import { emoji, providerEmoji } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { setProviderFooter } from "#helpers/embeds/discord.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { MusicDiscovery, type MusicReleaseType } from "#helpers/integration/music/music-discovery.js";
+import { findAlbumLinks } from "#helpers/integration/music/album-links.js";
+import { findAlbumReviews } from "#helpers/integration/music/album-reviews.js";
+import { albumLinkRows, albumRatingsPayload } from "#helpers/embeds/album-presenter.js";
 import {
   createAlbumLookupSession,
   getAlbumLookupSession,
   saveAlbumLookupReviews,
-} from "../../helpers/media/album-sessions.js";
+} from "#helpers/media/album-sessions.js";
 import {
   classifyArchiveUpload,
   downloadArchiveUpload,
   stripArchiveImageMetadata,
-} from "../../helpers/storage/media-storage.js";
+} from "#helpers/storage/media-storage.js";
 import {
   addMusicTracker,
   cleanMusicText,
@@ -63,7 +63,7 @@ import {
   type MusicTracker,
   type ResolvedMusicArtist,
   type MusicCatalogueArtist,
-} from "../../helpers/integration/music/music.js";
+} from "#helpers/integration/music/music.js";
 
 type MusicPayload = {
   embeds: EmbedBuilder[];

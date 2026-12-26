@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_RATE_LIMIT_KEYS, rateLimitCount, recordRateLimit } from "../../helpers/custom-roles/picker-rate-limit.js";
+import { MAX_RATE_LIMIT_KEYS, rateLimitCount, recordRateLimit } from "#helpers/custom-roles/picker-rate-limit.js";
 
 test("rate-limit identity maps enforce a hard capacity", () => {
   const buckets = new Map<string, number[]>();

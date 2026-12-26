@@ -1,4 +1,4 @@
-import { query } from "../../src/utility/database/libsql/database.js";
+import { query } from "#src/utility/database/libsql/database.js";
 
 export type CommunityShowcaseKind = "collection" | "trail" | "ranking" | "tournament" | "creation" | "session" | "discussion";
 

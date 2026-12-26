@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
+import { albumRatingsPayload } from "#helpers/embeds/album-presenter.js";
 import {
   albumReviewPage,
   parseAllMusicAlbumPage,
   parseAnyDecentMusicAlbumPage,
   parseMetacriticCriticReviewsPage,
   parseRateYourMusicSearchResult,
-} from "../../helpers/integration/music/album-reviews.js";
+} from "#helpers/integration/music/album-reviews.js";
 
 test("AllMusic parser normalizes editorial stars and attributes its short review", () => {
   const html = [

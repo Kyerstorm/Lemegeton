@@ -13,7 +13,7 @@ import {
   normalizeMusicReleaseTypes,
   parseMusicProviderState,
   parseSoundCloudFeed,
-} from "../../helpers/integration/music/music.js";
+} from "#helpers/integration/music/music.js";
 
 test("Spotify artist IDs resolve from direct IDs and canonical artist URLs only", () => {
   const id = "4Z8W4fKeB5YxbusRsdQVPb";

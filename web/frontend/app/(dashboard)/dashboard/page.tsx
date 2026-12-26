@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import App from "../../../src/App";
+import App from "@/App";
 
 export const metadata: Metadata = {
   title: "Dashboard | Lemegeton",

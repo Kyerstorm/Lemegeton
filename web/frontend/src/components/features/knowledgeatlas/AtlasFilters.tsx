@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { parseAsString, useQueryState } from "nuqs";
-import { Button, Input, Select } from "../../ui";
+import { Button, Input, Select } from "@/components/ui";
 import type { AtlasNode, AtlasResponse } from "./types";
 
 const filterParser = parseAsString.withDefault("All");

@@ -1,8 +1,8 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { emoji } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { emoji } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
 
 export class HelpCommand implements FeatureCommand {
   readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.help.name).setDescription("Explore Lemegeton's commands and features");

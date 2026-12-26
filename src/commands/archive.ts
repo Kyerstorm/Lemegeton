@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -24,21 +24,21 @@ import {
   type StringSelectMenuInteraction,
   type RoleSelectMenuInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { findAlbumLinks } from "../../helpers/integration/music/album-links.js";
-import { findAlbumReviews } from "../../helpers/integration/music/album-reviews.js";
-import { emoji } from "../../helpers/emoji.js";
-import { albumRatingsPayload } from "../../helpers/embeds/album-presenter.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "#helpers/commands/command-errors.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { findAlbumLinks } from "#helpers/integration/music/album-links.js";
+import { findAlbumReviews } from "#helpers/integration/music/album-reviews.js";
+import { emoji } from "#helpers/emoji.js";
+import { albumRatingsPayload } from "#helpers/embeds/album-presenter.js";
 import {
   createAlbumLookupSession,
   getAlbumLookupSession,
   saveAlbumLookupReviews,
-} from "../../helpers/media/album-sessions.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
-import { homeEmbed } from "../../helpers/embeds/discord.js";
+} from "#helpers/media/album-sessions.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
+import { homeEmbed } from "#helpers/embeds/discord.js";
 import {
   ARCHIVE_CATEGORIES,
   searchArchiveTags,
@@ -66,7 +66,7 @@ import {
   type ArchiveCategory,
   type ArchiveEntry,
   type ArchiveVisibility
-} from "../../helpers/archive/archive.js";
+} from "#helpers/archive/archive.js";
 import {
   canModerateArchive,
   isGlobalArchiveModerator,
@@ -75,7 +75,7 @@ import {
   addArchiveReport,
   listArchiveReports,
   reviewArchiveReport
-} from "../../helpers/archive/archive-moderation.js";
+} from "#helpers/archive/archive-moderation.js";
 import {
   addEntryToCollection,
   reorderCollectionEntry,
@@ -92,7 +92,7 @@ import {
   saveArchiveTrail,
   changeArchiveCollectionVisibility,
   changeArchiveTrailVisibility
-} from "../../helpers/archive/archive-collections.js";
+} from "#helpers/archive/archive-collections.js";
 import { query, queryOne } from "../utility/database/libsql/database.js";
 import {
   archiveUploadChannelIsPrivate,
@@ -104,11 +104,11 @@ import {
   classifyArchiveUpload,
   stripArchiveImageMetadata,
   getArchiveUploadMaxBytes,
-} from "../../helpers/storage/media-storage.js";
-import { cleanText, isGuildManager, safeDisplay } from "../../helpers/security/security.js";
-import { logger } from "../../helpers/runtime/logger.js";
-import { createArchiveSpotlight, listArchiveSpotlights, cancelArchiveSpotlight, createArchiveCollectionSpotlight, listArchiveCollectionSpotlights, cancelArchiveCollectionSpotlight, listArchiveCategoryIndex } from "../../helpers/archive/archive-curation.js";
-import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "../../helpers/media/atlas-renderer.js";
+} from "#helpers/storage/media-storage.js";
+import { cleanText, isGuildManager, safeDisplay } from "#helpers/security/security.js";
+import { logger } from "#helpers/runtime/logger.js";
+import { createArchiveSpotlight, listArchiveSpotlights, cancelArchiveSpotlight, createArchiveCollectionSpotlight, listArchiveCollectionSpotlights, cancelArchiveCollectionSpotlight, listArchiveCategoryIndex } from "#helpers/archive/archive-curation.js";
+import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "#helpers/media/atlas-renderer.js";
 import {
   albumLinksModal,
   albumLinkRows,
@@ -125,7 +125,7 @@ import {
   reportModal,
   soundtrackSearchModal,
   submitModal,
-} from "../../helpers/embeds/archive-presenters.js";
+} from "#helpers/embeds/archive-presenters.js";
 
 const ACTIONS = [
   { name: "Browse approved entries", value: "browse" },

@@ -6,15 +6,15 @@ import { DashboardPages } from "../layout/DashboardPages";
 import { Sidebar } from "../layout/Sidebar";
 import { Topbar } from "../layout/Topbar";
 import { MobileNavigation } from "../layout/MobileNavigation";
-import { SessionProvider } from "../../hooks/session";
+import { SessionProvider } from "@/hooks/session";
 import { SessionGuard } from "../features/authentication/SessionGuard";
-import { ConsentProvider } from "../../hooks/consent";
+import { ConsentProvider } from "@/hooks/consent";
 import { ConsentGate } from "../features/consent/ConsentGate";
 import { UnsavedChangesDialog } from "../forms/UnsavedChangesDialog";
 import { ReceiptThankYou } from "../feedback/ReceiptThankYou";
 import { DashboardSkeleton } from "../feedback/LoadingState";
-import { useDashboardController } from "../../hooks/dashboard/useDashboardController";
-import { updateDashboardPath } from "../../lib/routes";
+import { useDashboardController } from "@/hooks/dashboard/useDashboardController";
+import { updateDashboardPath } from "@/lib/routes";
 
 export function DashboardView() {
   const {

@@ -1,4 +1,4 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import { deleteArchiveAsset } from "../storage/media-storage.js";
 
 export type GuildLeaveAction = "delete" | "retain";

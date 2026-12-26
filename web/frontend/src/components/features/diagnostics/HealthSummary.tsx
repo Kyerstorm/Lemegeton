@@ -1,5 +1,5 @@
-import { Card, Skeleton, StatusPill, AnimatedNumber } from "../../ui";
-import type { SystemStatus } from "../../../types/dashboard";
+import { Card, Skeleton, StatusPill, AnimatedNumber } from "@/components/ui";
+import type { SystemStatus } from "@/types/dashboard";
 import { duration, gatewayStatusLabel, timestamp } from "../overview/format";
 
 function bytes(value: number | undefined): string {

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { api, errorMessage } from "../../../lib/api";
-import { Badge, Button, Card } from "../../ui";
+import { api, errorMessage } from "@/lib/api";
+import { Badge, Button, Card } from "@/components/ui";
 
 export interface AdminPrincipal {
   discord_id: string;

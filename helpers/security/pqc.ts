@@ -8,7 +8,7 @@ import {
   wrapPqcSecret as wrapNativeSecret,
   type PqcKemKeyPair,
   type PqcWrappedSecret,
-} from "../../src/utility/database/libsql/libsql-client.js";
+} from "#src/utility/database/libsql/libsql-client.js";
 
 export type { PqcKemKeyPair, PqcWrappedSecret };
 

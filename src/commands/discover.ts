@@ -1,5 +1,5 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
-import { secureRandBelow } from "../../helpers/security/crypto-random.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
+import { secureRandBelow } from "#helpers/security/crypto-random.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -20,27 +20,27 @@ import {
   type RoleSelectMenuInteraction,
   type ChannelSelectMenuInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { detailsButtons, safeDescription, toEmbed, type SearchRecord } from "../../helpers/embeds/discover-presenters.js";
-import { AniListClient, type AniListAiring, type AniListAiringFilters, type AniListMedia, type AniListMediaType, type AniListSearchFilters, type AniListCreator } from "../../helpers/integration/anime/anilist.js";
-import { SteamClient } from "../../helpers/integration/gaming/steam.js";
-import { GoogleBooksClient } from "../../helpers/integration/books/google-books.js";
-import { CrossrefClient } from "../../helpers/integration/books/crossref.js";
-import { OpenLibraryClient } from "../../helpers/integration/books/open-library.js";
-import { MangaDexClient } from "../../helpers/integration/manga/mangadex.js";
-import { KitsuClient } from "../../helpers/integration/anime/kitsu.js";
-import { RoyalRoadClient } from "../../helpers/integration/webnovels/royal-road.js";
-import { WebNovelDiscoveryClient, type WebNovelMedia } from "../../helpers/integration/webnovels/webnovel-discovery.js";
-import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
-import { homeEmbed, navigationButtons } from "../../helpers/embeds/discord.js";
-import { TmdbClient, type TmdbTvSeason } from "../../helpers/integration/metadata/tmdb.js";
-import { getGuildMediaRegion } from "../../helpers/media/media-region.js";
-import { rankTitleSearchResults } from "../../helpers/media/title-matching.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { providerFooter, providerEmoji } from "../../helpers/emoji.js";
-import { cleanText, safeDisplay } from "../../helpers/security/security.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { detailsButtons, safeDescription, toEmbed, type SearchRecord } from "#helpers/embeds/discover-presenters.js";
+import { AniListClient, type AniListAiring, type AniListAiringFilters, type AniListMedia, type AniListMediaType, type AniListSearchFilters, type AniListCreator } from "#helpers/integration/anime/anilist.js";
+import { SteamClient } from "#helpers/integration/gaming/steam.js";
+import { GoogleBooksClient } from "#helpers/integration/books/google-books.js";
+import { CrossrefClient } from "#helpers/integration/books/crossref.js";
+import { OpenLibraryClient } from "#helpers/integration/books/open-library.js";
+import { MangaDexClient } from "#helpers/integration/manga/mangadex.js";
+import { KitsuClient } from "#helpers/integration/anime/kitsu.js";
+import { RoyalRoadClient } from "#helpers/integration/webnovels/royal-road.js";
+import { WebNovelDiscoveryClient, type WebNovelMedia } from "#helpers/integration/webnovels/webnovel-discovery.js";
+import { IgdbClient } from "#helpers/integration/gaming/igdb.js";
+import { homeEmbed, navigationButtons } from "#helpers/embeds/discord.js";
+import { TmdbClient, type TmdbTvSeason } from "#helpers/integration/metadata/tmdb.js";
+import { getGuildMediaRegion } from "#helpers/media/media-region.js";
+import { rankTitleSearchResults } from "#helpers/media/title-matching.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { providerFooter, providerEmoji } from "#helpers/emoji.js";
+import { cleanText, safeDisplay } from "#helpers/security/security.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
 import {
   filterAtlasGraph,
   filterAtlasRelations,
@@ -53,24 +53,24 @@ import {
   type AtlasGraphResult,
   recordAtlasRelationship,
   recordProviderRelationships,
-} from "../../helpers/media/atlas.js";
-import { aniListReleaseOrder, tmdbCollectionReleaseOrder } from "../../helpers/media/franchise-order.js";
+} from "#helpers/media/atlas.js";
+import { aniListReleaseOrder, tmdbCollectionReleaseOrder } from "#helpers/media/franchise-order.js";
 import {
   createMediaLinkSuggestion,
   getPendingMediaLinkSuggestion,
   listPendingMediaLinkSuggestions,
   MEDIA_LINK_RELATIONSHIPS,
   reviewMediaLinkSuggestion,
-} from "../../helpers/media/media-link-suggestions.js";
-import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "../../helpers/media/atlas-renderer.js";
-import { logger } from "../../helpers/runtime/logger.js";
-import { emoji, loadingMessage } from "../../helpers/emoji.js";
-import { parseGridSourceUrls, parseGridTitles, renderMediaGrid, type MediaGridSource } from "../../helpers/media/media-grid.js";
-import { formatMediaComparisonSide, parseMediaComparisonEntries, type MediaComparisonCategory } from "../../helpers/media/media-comparison.js";
-import { formatMetadataSourceReference } from "../../helpers/media/media-provenance.js";
-import { auditMetadataSource, type MetadataSourceAuditInput } from "../../helpers/media/metadata-source-audit.js";
-import { upcomingProviderReleases } from "../../helpers/community/community-sessions.js";
-import { rankCrossMediaCandidates, recommendationGenreLabels, type CrossMediaCandidate, type CrossMediaLabels } from "../../helpers/media/cross-media-recommendations.js";
+} from "#helpers/media/media-link-suggestions.js";
+import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "#helpers/media/atlas-renderer.js";
+import { logger } from "#helpers/runtime/logger.js";
+import { emoji, loadingMessage } from "#helpers/emoji.js";
+import { parseGridSourceUrls, parseGridTitles, renderMediaGrid, type MediaGridSource } from "#helpers/media/media-grid.js";
+import { formatMediaComparisonSide, parseMediaComparisonEntries, type MediaComparisonCategory } from "#helpers/media/media-comparison.js";
+import { formatMetadataSourceReference } from "#helpers/media/media-provenance.js";
+import { auditMetadataSource, type MetadataSourceAuditInput } from "#helpers/media/metadata-source-audit.js";
+import { upcomingProviderReleases } from "#helpers/community/community-sessions.js";
+import { rankCrossMediaCandidates, recommendationGenreLabels, type CrossMediaCandidate, type CrossMediaLabels } from "#helpers/media/cross-media-recommendations.js";
 
 
 

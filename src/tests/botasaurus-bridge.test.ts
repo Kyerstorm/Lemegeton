@@ -12,7 +12,7 @@ import {
   cancelBotasaurusJob,
   deleteBotasaurusJob,
   downloadBotasaurusJobExport,
-} from "../../helpers/integration/botasaurus-bridge.js";
+} from "#helpers/integration/botasaurus-bridge.js";
 
 const page = {
   url: "https://example.com/page",

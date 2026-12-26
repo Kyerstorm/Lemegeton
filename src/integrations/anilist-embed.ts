@@ -1,5 +1,5 @@
 import { EmbedBuilder, type Message } from "discord.js";
-import { emoji, providerFooter } from "../../helpers/emoji.js";
+import { emoji, providerFooter } from "#helpers/emoji.js";
 import {
   AniListClient,
   type AniListEntityKind,
@@ -8,7 +8,7 @@ import {
   type AniListPublicEntity,
   type AniListReviewRecord,
   type AniListUserProfile,
-} from "../../helpers/integration/anime/anilist.js";
+} from "#helpers/integration/anime/anilist.js";
 import {
   buildCharactersEmbeds,
   buildMediaEmbed,
@@ -21,8 +21,8 @@ import {
   buildUserProfileEmbed,
   buildUserStatsEmbed,
   EMBED_COLOURS,
-} from "../../helpers/embeds/core.js";
-import { isFeatureEnabled } from "../../helpers/runtime/settings.js";
+} from "#helpers/embeds/core.js";
+import { isFeatureEnabled } from "#helpers/runtime/settings.js";
 
 export type AniListProfileSection = "overview" | "stats" | "favorites" | "activity";
 export type AniListLinkTarget =

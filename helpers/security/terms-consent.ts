@@ -1,5 +1,5 @@
 import {ActionRowBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,type ButtonInteraction,type Interaction} from "discord.js";
-import {query,queryOne} from "../../src/utility/database/libsql/database.js";
+import {query,queryOne} from "#src/utility/database/libsql/database.js";
 import { emoji } from "../emoji.js";
 import {logger} from "../runtime/logger.js";
 

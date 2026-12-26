@@ -65,5 +65,9 @@
     "fast-check": "5.0.1",
     "@biomejs/biome": "2.6.12",
     "recheck": "4.6.2"
+  },
+  "imports": {
+    "#helpers/*": "./dist/helpers/*",
+    "#src/*": "./dist/src/*"
   }
 }

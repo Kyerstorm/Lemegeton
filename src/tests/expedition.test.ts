@@ -9,7 +9,7 @@ import {
   listExpeditionAnnouncements,listExpeditionInvitations,listExpeditionStageRevisions,listExpeditions,publishExpedition,
   releaseDueExpeditionStages,reorderExpeditionStages,respondExpeditionInvitation,reviewExpeditionDispute,
   setExpeditionAnnouncement,submitExpeditionAnswer,updateExpeditionStageContent,
-} from "../../helpers/community/expedition.js";
+} from "#helpers/community/expedition.js";
 
 test("Expedition stages keep answers private and advance participants independently",async()=>{
  const directory=await mkdtemp(join(tmpdir(),"lemegeton-expedition-"));

@@ -12,7 +12,7 @@ import {
   getCommunityTournamentAudit,
   withdrawCommunityTournamentCandidate,
   voteInCommunityTournament,
-} from "../../helpers/community/community-tournaments.js";
+} from "#helpers/community/community-tournaments.js";
 
 const guildId = "987654321098765432";
 const otherGuildId = "987654321098765433";

@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { chmod, mkdir, lstat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { withTelemetrySpan } from "../../../../helpers/runtime/telemetry.js";
+import { withTelemetrySpan } from "#helpers/runtime/telemetry.js";
 import {
   pqcActiveKeyId as activePqcKemKeyId,
   unwrapPqcSecret,

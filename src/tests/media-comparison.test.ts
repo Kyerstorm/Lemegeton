@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMediaComparisonSide, parseMediaComparisonEntries } from "../../helpers/media/media-comparison.js";
+import { formatMediaComparisonSide, parseMediaComparisonEntries } from "#helpers/media/media-comparison.js";
 
 test("comparison input accepts two to four mixed media entries", () => {
   assert.deepEqual(parseMediaComparisonEntries("anime | Your Name\nbook | Dune"), [

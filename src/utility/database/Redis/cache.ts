@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { withTelemetrySpan } from "../../../../helpers/runtime/telemetry.js";
+import { withTelemetrySpan } from "#helpers/runtime/telemetry.js";
 
 interface NativeCache {
   openCache(configJson: string): Promise<void>;

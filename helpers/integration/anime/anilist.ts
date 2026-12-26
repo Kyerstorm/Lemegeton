@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { secureRandBelow } from "../../security/crypto-random.js";
-import { cacheGet, cacheSet } from "../../../src/utility/database/Redis/cache.js";
+import { secureRandBelow } from "#helpers/security/crypto-random.js";
+import { cacheGet, cacheSet } from "#src/utility/database/Redis/cache.js";
 import { fetchProviderResponse } from "../provider-http.js";
 export type AniListMediaType = "ANIME" | "MANGA";
 export interface AniListSearchFilters {genre?:string;yearFrom?:number;yearTo?:number;status?:string;format?:string;season?:string;seasonYear?:number;}

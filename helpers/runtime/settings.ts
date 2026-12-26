@@ -1,4 +1,4 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 
 export const FEATURE_NAMES = [
   "discover",

@@ -3,11 +3,11 @@ import { BotStatusCard } from "./BotStatusCard";
 import { CommandSummary } from "./CommandSummary";
 import { ActivitySummary } from "./ActivitySummary";
 import { ServerSummary } from "./ServerSummary";
-import { Icon } from "../../icons";
-import { Button, InView, Particles, SectionHeading, Skeleton, OdometerNumber } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
+import { Icon } from "@/components/icons";
+import { Button, InView, Particles, SectionHeading, Skeleton, OdometerNumber } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
 import { gatewayStatusDescription } from "./format";
-import type { Page } from "../../layout/navigation";
+import type { Page } from "@/components/layout/navigation";
 
 interface PageHeading {
   eyebrow: string;

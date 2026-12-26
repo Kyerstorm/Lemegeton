@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { Guild } from "../../../types/dashboard";
-import { Empty } from "../../ui";
+import type { Guild } from "@/types/dashboard";
+import { Empty } from "@/components/ui";
 import { GuildCard } from "./GuildCard";
 
 function GuildCardList({

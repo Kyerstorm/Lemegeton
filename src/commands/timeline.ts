@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -12,13 +12,13 @@ import {
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canManageGuild } from "../../helpers/commands/permissions.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
-import { createTimelineDiscovery, dateOf, sourceLabel, sourceOf, titleOf, type SequenceType, type TimelineCategory, type TimelineDiscovery, type TimelineRecord } from "../../helpers/media/timeline-discovery.js";
-import { normalizeTimelineDate, paginateTimelineEvents, type TimelineEvent } from "../../helpers/media/timeline-events.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canManageGuild } from "#helpers/commands/permissions.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { getUserGuildSession, pruneUserGuildSessions } from "#helpers/commands/interaction-sessions.js";
+import { createTimelineDiscovery, dateOf, sourceLabel, sourceOf, titleOf, type SequenceType, type TimelineCategory, type TimelineDiscovery, type TimelineRecord } from "#helpers/media/timeline-discovery.js";
+import { normalizeTimelineDate, paginateTimelineEvents, type TimelineEvent } from "#helpers/media/timeline-events.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
 import {
   saveTimelineEvents,
   listTimelineEvents,
@@ -27,8 +27,8 @@ import {
   getTimelineCorrectionRequest,
   reviewTimelineCorrectionRequest,
   listApprovedTimelineCorrections,
-} from "../../helpers/media/timeline-store.js";
-import { getMediaSourceResearchLinks } from "../../helpers/media/media-source-adapters.js";
+} from "#helpers/media/timeline-store.js";
+import { getMediaSourceResearchLinks } from "#helpers/media/media-source-adapters.js";
 import {
   correctionModal,
   reviewCorrectionModal,
@@ -36,7 +36,7 @@ import {
   timelineHomePayload,
   timelineReviewQueuePayload,
   timelineResultsPayload,
-} from "../../helpers/embeds/timeline-presenters.js";
+} from "#helpers/embeds/timeline-presenters.js";
 
 interface TimelineSession {
   ownerId: string;

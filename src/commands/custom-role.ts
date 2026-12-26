@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -24,17 +24,17 @@ import {
   type Role,
   type RoleSelectMenuInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { loggedCommandErrorMessage } from "../../helpers/commands/command-errors.js";
-import { canManageGuild } from "../../helpers/commands/permissions.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
-import { loadConfig } from "../../helpers/runtime/config.js";
-import { createCustomRolePickerLink } from "../../helpers/custom-roles/custom-role-picker-server.js";
-import {archiveLegacyCustomRole,cancelCustomRolePending,confirmCustomRolePending,getPendingCustomRoleRemoval,withCustomRoleLock} from "../../helpers/custom-roles/custom-role-lifecycle.js";
-import { homeEmbed } from "../../helpers/embeds/discord.js";
-import { emoji, loadingMessage } from "../../helpers/emoji.js";
-import { extractCustomRoleAvatarPalette, processCustomRoleIconImage, type CustomRoleIconCrop } from "../../helpers/custom-roles/custom-role-images.js";
-import { deleteCustomRoleIconSource, readCustomRoleIconSource, storeCustomRoleIconSource } from "../../helpers/storage/media-storage.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { loggedCommandErrorMessage } from "#helpers/commands/command-errors.js";
+import { canManageGuild } from "#helpers/commands/permissions.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
+import { loadConfig } from "#helpers/runtime/config.js";
+import { createCustomRolePickerLink } from "#helpers/custom-roles/custom-role-picker-server.js";
+import {archiveLegacyCustomRole,cancelCustomRolePending,confirmCustomRolePending,getPendingCustomRoleRemoval,withCustomRoleLock} from "#helpers/custom-roles/custom-role-lifecycle.js";
+import { homeEmbed } from "#helpers/embeds/discord.js";
+import { emoji, loadingMessage } from "#helpers/emoji.js";
+import { extractCustomRoleAvatarPalette, processCustomRoleIconImage, type CustomRoleIconCrop } from "#helpers/custom-roles/custom-role-images.js";
+import { deleteCustomRoleIconSource, readCustomRoleIconSource, storeCustomRoleIconSource } from "#helpers/storage/media-storage.js";
 import {
   customRoleChannelAllowed,
   customRoleCooldownMessage,
@@ -63,7 +63,7 @@ import {
   validateCustomRoleName,
   type CustomRoleRecord,
   type CustomRoleSettings,
-} from "../../helpers/custom-roles/custom-roles.js";
+} from "#helpers/custom-roles/custom-roles.js";
 
 type SelectInteraction = RoleSelectMenuInteraction | ChannelSelectMenuInteraction;
 type GuildInteraction = ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInteraction | SelectInteraction;

@@ -28,7 +28,7 @@ import {
 } from "./custom-role-picker-service.js";
 import { processCustomRoleIconImage } from "./custom-role-images.js";
 import { fetchExternalImage } from "./custom-role-picker-image-fetch.js";
-import { cacheAllowRateLimit } from "../../src/utility/database/Redis/cache.js";
+import { cacheAllowRateLimit } from "#src/utility/database/Redis/cache.js";
 import { rateLimitCount, recordRateLimit } from "./picker-rate-limit.js";
 export { isPublicImageAddress } from "./custom-role-picker-image-fetch.js";
 

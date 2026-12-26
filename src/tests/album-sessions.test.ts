@@ -4,7 +4,7 @@ import {
   createAlbumLookupSession,
   getAlbumLookupSession,
   saveAlbumLookupReviews,
-} from "../../helpers/media/album-sessions.js";
+} from "#helpers/media/album-sessions.js";
 
 test("album lookup sessions are scoped to their creator and guild", () => {
   const session = createAlbumLookupSession({

@@ -6,8 +6,8 @@ import {
   sortAniListLeaderboardEntries,
   type AniListLeaderboardEntry,
   type AniListLeaderboardProfile,
-} from "../../helpers/profiles/anilist-leaderboard.js";
-import type { AniListUserStatistics } from "../../helpers/integration/anime/anilist.js";
+} from "#helpers/profiles/anilist-leaderboard.js";
+import type { AniListUserStatistics } from "#helpers/integration/anime/anilist.js";
 
 function stats(overrides: Partial<AniListUserStatistics> = {}): AniListUserStatistics {
   return {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditMetadataSource } from "../../helpers/media/metadata-source-audit.js";
+import { auditMetadataSource } from "#helpers/media/metadata-source-audit.js";
 
 test("metadata source audit reports present and missing provider fields without inferring freshness", () => {
   const audit = auditMetadataSource({

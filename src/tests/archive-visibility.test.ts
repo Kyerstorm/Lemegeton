@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canCollectionShowEntry } from "../../helpers/archive/archive-collections.js";
-import { canChangeArchiveVisibility } from "../../helpers/archive/archive.js";
+import { canCollectionShowEntry } from "#helpers/archive/archive-collections.js";
+import { canChangeArchiveVisibility } from "#helpers/archive/archive.js";
 
 test("global collections and Trails only include globally visible Archive entries", () => {
   assert.equal(canCollectionShowEntry("global", "11111111111111111", "global", "22222222222222222", "33333333333333333"), true);

@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -13,9 +13,9 @@ import {
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { emoji, loadingMessage } from "../../helpers/emoji.js";
-import { isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { emoji, loadingMessage } from "#helpers/emoji.js";
+import { isModeratorCommandGuild } from "#helpers/commands/moderation.js";
 import { query } from "../utility/database/libsql/database.js";
 
 type Moderator = Record<string, unknown> & { discord_id: string; username: string; added_by: string; created_at: Date | string };

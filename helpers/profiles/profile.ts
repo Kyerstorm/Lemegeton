@@ -1,4 +1,4 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "#src/utility/database/libsql/database.js";
 import type { AniListUserInterests, AniListUserProfile } from "../integration/anime/anilist.js";
 import { buildAniListLeaderboardEntry, sortAniListLeaderboardEntries, type AniListLeaderboardEntry, type AniListLeaderboardMode } from "./anilist-leaderboard.js";
 import { AniListClient } from "../integration/anime/anilist.js";

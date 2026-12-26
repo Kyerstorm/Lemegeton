@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Icon } from "../../icons";
-import { ActivityOrb } from "../../feedback/ActivityOrb";
-import { GlowEffect } from "../../ui/GlowEffect";
+import { Icon } from "@/components/icons";
+import { ActivityOrb } from "@/components/feedback/ActivityOrb";
+import { GlowEffect } from "@/components/ui/GlowEffect";
 import { PolicyViewer } from "./PolicyViewer";
-import { useConsent } from "../../../hooks/consent";
+import { useConsent } from "@/hooks/consent";
 
 type PolicyKey = "terms" | "privacy" | "guidelines";
 type PolicySelection = Record<PolicyKey, boolean>;

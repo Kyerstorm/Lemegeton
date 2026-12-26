@@ -7,7 +7,7 @@ import {
   titleOf,
   type TimelineDiscoveryProviders,
   type TimelineRecord,
-} from "../../helpers/media/timeline-discovery.js";
+} from "#helpers/media/timeline-discovery.js";
 
 test("Timeline domain mapping keeps provider titles, canonical links and date precision", () => {
   const record = {

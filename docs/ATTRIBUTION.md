@@ -15,6 +15,14 @@ This page credits the external design, interface, interaction, motion, and docum
 - [ReactVibe](https://reactvibe.com/docs) — motion-first React components, UI blocks, and expressive interaction patterns.
 - [Synsation UI](https://www.youtube.com/@synsation) — UX/UI and product-design commentary used as a design reference.
 
+## Authentication and number motion
+
+- [Ignix UI](https://github.com/mindfiredigital/ignix-ui) — the three-stage authenticator setup progression and restrained step transitions, adapted from its MIT-licensed two-factor setup template.
+- [devl COSS UI Code Entry](https://devl.dev/components/code-entry) — the six-slot OTP interaction, moving focus indicator, invalid-code feedback and verified-state transition, adapted from its MIT-licensed copy-paste component.
+- [Magic UI Number Ticker](https://magicui.design/docs/components/number-ticker) — the spring-driven, reduced-motion-aware number animation adapted for Lemegeton's shared odometer.
+
+These patterns are implemented locally. The referenced UI packages and component kits are not imported as dependencies.
+
 ## Motion and real-time graphics
 
 - [ShaderGradient](https://shadergradient.co) · [source repository](https://github.com/ruucm/shadergradient) — moving 3D gradients and shader-based visual treatments.

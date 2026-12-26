@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   mediaAutomationEventKey,
   normalizeMediaAutomationCategories,
-} from "../../helpers/community/community-automation.js";
+} from "#helpers/community/community-automation.js";
 
 test("media automation categories are normalized, deduplicated and bounded to supported providers", () => {
   assert.deepEqual(normalizeMediaAutomationCategories([" Anime ", "tv", "anime"]), ["anime", "tv"]);

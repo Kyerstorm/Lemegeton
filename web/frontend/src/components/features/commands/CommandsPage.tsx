@@ -1,13 +1,13 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { Command, CommandAccessPolicy, CommandAccessResponse } from "../../../types/dashboard";
-import type { Page } from "../../layout/navigation";
-import { Icon } from "../../icons";
+import type { Command, CommandAccessPolicy, CommandAccessResponse } from "@/types/dashboard";
+import type { Page } from "@/components/layout/navigation";
+import { Icon } from "@/components/icons";
 import { CommandList } from "./CommandList";
 import { CommandSettings } from "./CommandSettings";
 import { CommandAccessEditor } from "./CommandAccessEditor";
-import { Input, Select, SectionHeading } from "../../ui";
-import { SaveChangesBar } from "../../forms/SaveChangesBar";
-import { SectionError } from "../../feedback/SectionError";
+import { Input, Select, SectionHeading } from "@/components/ui";
+import { SaveChangesBar } from "@/components/forms/SaveChangesBar";
+import { SectionError } from "@/components/feedback/SectionError";
 import { ConfigurationNav } from "./ConfigurationNav";
 
 interface CommandsPageProps {

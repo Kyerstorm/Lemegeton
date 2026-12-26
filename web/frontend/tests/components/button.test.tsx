@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { FormEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Button } from "../../src/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 
 describe("Button", () => {
   it("defaults to a non-submitting button inside forms", () => {

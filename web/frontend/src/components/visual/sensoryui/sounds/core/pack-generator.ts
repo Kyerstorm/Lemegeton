@@ -6,8 +6,8 @@
 
 
 
-import type { SoundRole } from "../../config/sound-roles";
-import type { SoundSynthesizer } from "../../config/engine";
+import type { SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
+import type { SoundSynthesizer } from "@/components/visual/sensoryui/config/engine";
 import type { InstrumentConfig } from "./instruments";
 import type { BaseTune } from "./tunes";
 import {

@@ -12,12 +12,12 @@ import {
   inspectDatabase,
   signPqcMessage,
   verifyPqcMessage,
-} from "../../../src/utility/database/libsql/database.js";
-import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "../../../src/utility/database/rocksdb/rocksdb.js";
+} from "#src/utility/database/libsql/database.js";
+import { createRocksCheckpoint, openRocksDb, verifyRocksCheckpoint } from "#src/utility/database/rocksdb/rocksdb.js";
 import { activeBackupEncryptionKeyId, decryptBackupFile, encryptBackupFile } from "./backup-encryption.js";
-import { logger } from "../../runtime/logger.js";
-import { recordSecurityEvent } from "../../runtime/security-audit.js";
-import type { BotConfig } from "../../runtime/config.js";
+import { logger } from "#helpers/runtime/logger.js";
+import { recordSecurityEvent } from "#helpers/runtime/security-audit.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
 
 export interface DatabaseBackupRecord {
   id: string;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LandingPage } from "../../src/components/features/landing/LandingPage";
+import { LandingPage } from "@/components/features/landing/LandingPage";
 
 export const metadata: Metadata = {
   title: "Lemegeton — Media and community for Discord",

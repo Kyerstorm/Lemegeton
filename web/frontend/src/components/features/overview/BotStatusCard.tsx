@@ -1,5 +1,5 @@
-import { Card, Skeleton, StatusPill, AnimatedNumber } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
+import { Card, Skeleton, StatusPill, AnimatedNumber } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
 import { duration, gatewayStatusLabel, timestamp } from "./format";
 import type { OverviewBot, OverviewSystem } from "./types";
 

@@ -1,4 +1,4 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 import { memberRoleIds } from "./permissions.js";
 
 export type RoleAccessMode = "everyone" | "include" | "exclude";

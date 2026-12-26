@@ -1,4 +1,4 @@
-import { query } from "../../src/utility/database/libsql/database.js";
+import { query } from "#src/utility/database/libsql/database.js";
 
 export type DatabaseSearchKind = "archive" | "media" | "workshop" | "community";
 

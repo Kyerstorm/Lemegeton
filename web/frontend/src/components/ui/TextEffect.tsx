@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, type TargetAndTransition, type Transition, type Variant, type Variants } from "motion/react";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { memo } from "react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 export type TextEffectPreset = "blur" | "fade-in-blur" | "scale" | "fade" | "slide";
 export type TextEffectPer = "word" | "char" | "line";

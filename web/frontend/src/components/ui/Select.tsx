@@ -1,5 +1,5 @@
 import { useId, type SelectHTMLAttributes } from "react";
-import { cn } from "../../lib/utils";
+import { cn } from "@/lib/utils";
 
 export interface FormOption {
   value: string;

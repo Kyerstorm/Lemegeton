@@ -1,14 +1,14 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, EmbedBuilder, MessageFlags, ModalBuilder, SlashCommandBuilder,
   TextInputBuilder, TextInputStyle, type ChatInputCommandInteraction, type ModalSubmitInteraction,
 } from "discord.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { AniListClient } from "../../helpers/integration/anime/anilist.js";
-import { loadingMessage } from "../../helpers/emoji.js";
-import { isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
-import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { AniListClient } from "#helpers/integration/anime/anilist.js";
+import { loadingMessage } from "#helpers/emoji.js";
+import { isModeratorCommandGuild } from "#helpers/commands/moderation.js";
+import { createInteractionIssueLog, issueHashNotice } from "#helpers/runtime/issue-logs.js";
 
 function extractLinks(value: string): string[] {
   const found = [...value.matchAll(/https?:\/\/[^\s]+/gi)]

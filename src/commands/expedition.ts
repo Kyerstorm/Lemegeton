@@ -1,22 +1,22 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { z } from "zod";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, type ModalBuilder,
   SlashCommandBuilder, StringSelectMenuBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction, type TextChannel
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canModerateGuild } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal, type TextInputModalField } from "../../helpers/commands/modal.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canModerateGuild } from "#helpers/commands/permissions.js";
+import { buildTextInputModal, type TextInputModalField } from "#helpers/commands/modal.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
 import {
   addExpeditionStage, createExpedition, createExpeditionDispute, createExpeditionInvitation,
   editExpeditionStage, getExpedition, joinExpedition, listExpeditionInvitations, listExpeditions, listExpeditionStageRevisions, publishExpedition, updateExpeditionStageContent,
   reorderExpeditionStages, respondExpeditionInvitation, reviewExpeditionDispute,
   setExpeditionAnnouncement, setExpeditionStatus, submitExpeditionAnswer,
   type ExpeditionDetails, type ExpeditionStage, type ExpeditionStageOptionInput, type ExpeditionStageType,
-} from "../../helpers/community/expedition.js";
+} from "#helpers/community/expedition.js";
 
 function expeditionModal(
   customId: string,

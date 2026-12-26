@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderAtlasGraphSnapshot } from "../../helpers/media/atlas-renderer.js";
-import type { AtlasGraphResult, AtlasGraphPath } from "../../helpers/media/atlas.js";
+import { renderAtlasGraphSnapshot } from "#helpers/media/atlas-renderer.js";
+import type { AtlasGraphResult, AtlasGraphPath } from "#helpers/media/atlas.js";
 
 const graph: AtlasGraphResult = {
   rootId: "root",
@@ -34,14 +34,14 @@ test("Atlas graph export handles a truncated graph without a path", async () => 
 });
 
 test("Atlas graph export also produces a reusable vector SVG", async () => {
-  const { renderAtlasGraphSvgSnapshot } = await import("../../helpers/media/atlas-renderer.js");
+  const { renderAtlasGraphSvgSnapshot } = await import("#helpers/media/atlas-renderer.js");
   const svg = await renderAtlasGraphSvgSnapshot("Root Media", "ANIME", graph, path);
   assert.match(svg.toString("utf8"), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.match(svg.toString("utf8"), /Root Media/);
 });
 
 test("Atlas SVG export exposes canonical provider identity and recorded edge evidence", async () => {
-  const { renderAtlasGraphSvgSnapshot } = await import("../../helpers/media/atlas-renderer.js");
+  const { renderAtlasGraphSvgSnapshot } = await import("#helpers/media/atlas-renderer.js");
   const evidenceGraph: AtlasGraphResult = {
     ...graph,
     nodes: [

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPublicUnicastAddress } from "../../helpers/security/public-address.js";
+import { isPublicUnicastAddress } from "#helpers/security/public-address.js";
 
 test("public IPv4 unicast addresses are accepted", () => {
   for (const address of ["8.8.8.8", "1.1.1.1", "192.0.1.1"]) {

@@ -1,11 +1,11 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import {
   ActionRowBuilder, EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder,
   type ChatInputCommandInteraction, type StringSelectMenuInteraction,
 } from "discord.js";
-import { emoji } from "../../helpers/emoji.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
+import { emoji } from "#helpers/emoji.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
 
 const SECTIONS = [
   { label: "Information processed", icon: emoji.info, description: "Identifiers and feature inputs.", body: "Depending on the feature, Lemegeton may process Discord user, guild, channel, message and interaction IDs; display names and avatars; role and configuration data; search terms and URLs; provider account identifiers; archive submissions; Time Capsule titles, reveal messages, audiences, scheduled times, contributor text, source links and supported attachments; votes, RSVPs and discussions; feedback; and diagnostic records. The bot does not provide personal watch, reading or play-progress tracking." },

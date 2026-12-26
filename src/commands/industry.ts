@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -12,18 +12,18 @@ import {
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canManageGuild } from "../../helpers/commands/permissions.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
-import { AniListClient } from "../../helpers/integration/anime/anilist.js";
-import { IgdbClient } from "../../helpers/integration/gaming/igdb.js";
-import { TmdbClient } from "../../helpers/integration/metadata/tmdb.js";
-import { MusicDiscovery } from "../../helpers/integration/music/music-discovery.js";
-import { WikidataClient } from "../../helpers/integration/metadata/wikidata.js";
-import { MediaSourceClients } from "../../helpers/integration/metadata/media-source-clients.js";
-import { EMBED_COLOURS } from "../../helpers/embeds/core.js";
-import { industryProviderIdentity, nameOf, searchIndustryOrganizations, sourceOf, wikidataRelationRole, type IndustryCategory, type IndustryRecord } from "../../helpers/media/industry-discovery.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canManageGuild } from "#helpers/commands/permissions.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { getUserGuildSession, pruneUserGuildSessions } from "#helpers/commands/interaction-sessions.js";
+import { AniListClient } from "#helpers/integration/anime/anilist.js";
+import { IgdbClient } from "#helpers/integration/gaming/igdb.js";
+import { TmdbClient } from "#helpers/integration/metadata/tmdb.js";
+import { MusicDiscovery } from "#helpers/integration/music/music-discovery.js";
+import { WikidataClient } from "#helpers/integration/metadata/wikidata.js";
+import { MediaSourceClients } from "#helpers/integration/metadata/media-source-clients.js";
+import { EMBED_COLOURS } from "#helpers/embeds/core.js";
+import { industryProviderIdentity, nameOf, searchIndustryOrganizations, sourceOf, wikidataRelationRole, type IndustryCategory, type IndustryRecord } from "#helpers/media/industry-discovery.js";
 import {
   pinIndustryOrganization,
   listIndustryPins,
@@ -38,8 +38,8 @@ import {
   reviewIndustryIdentityLinkRequest,
   listApprovedIndustryCorrections,
   listApprovedIndustryIdentityLinks,
-} from "../../helpers/media/industry-directory.js";
-import { getMediaSourceResearchLinks } from "../../helpers/media/media-source-adapters.js";
+} from "#helpers/media/industry-directory.js";
+import { getMediaSourceResearchLinks } from "#helpers/media/media-source-adapters.js";
 import {
   correctionModal,
   identityLinkModal,
@@ -49,7 +49,7 @@ import {
   industryReviewQueuePayload,
   industryResultsPayload,
   searchModal,
-} from "../../helpers/embeds/industry-presenters.js";
+} from "#helpers/embeds/industry-presenters.js";
 
 interface IndustrySession {
   ownerId: string;

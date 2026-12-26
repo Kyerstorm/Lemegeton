@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveDeliveryRetry } from "../../helpers/community/delivery-retries.js";
+import { resolveDeliveryRetry } from "#helpers/community/delivery-retries.js";
 
 test("delivery retry delay increases from the configured base", () => {
   assert.deepEqual(resolveDeliveryRetry(0, 1), { attempts: 1, status: "pending", delayMinutes: 1 });

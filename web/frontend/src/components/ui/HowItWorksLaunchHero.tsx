@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { Icon } from "../icons";
 import { GlowEffect } from "./GlowEffect";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 import { TextShimmerWave } from "./TextShimmerWave";
 
 export interface LaunchHeroProps {

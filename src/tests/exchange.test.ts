@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
-import { loadConfig } from "../../helpers/runtime/config.js";
+import { loadConfig } from "#helpers/runtime/config.js";
 import { ExchangeCommand } from "../commands/exchange.js";
 import {
   addExchangeCandidate, addExchangeClarification, closeExchangeRequest, createExchangeRequest,
@@ -16,7 +16,7 @@ import {
   getExternalExchangeRequest, getExternalExchangeRequestReport, isExchangeExternalDiscoveryEnabled,
   listExternalExchangeRequests, listExternalExchangeRequestReports, reportExternalExchangeRequest,
   reviewExternalExchangeRequestReport, setExchangeGuildExternalDiscovery, setExchangeRequestExternalSharing,
-} from "../../helpers/community/exchange.js";
+} from "#helpers/community/exchange.js";
 
 test("Exchange categories normalize to a bounded list and closing times require an explicit future offset", () => {
   assert.equal(normalizeExchangeCategories("Anime, manga; ANIME"), "anime,manga");

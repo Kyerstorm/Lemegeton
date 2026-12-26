@@ -13,15 +13,15 @@ import {
   listArchiveTrails,
   saveArchiveCollection,
   saveArchiveTrail,
-} from "../../helpers/archive/archive-collections.js";
-import { configureArchiveAccess } from "../../helpers/archive/archive-access.js";
+} from "#helpers/archive/archive-collections.js";
+import { configureArchiveAccess } from "#helpers/archive/archive-access.js";
 import {
   createArchiveCollectionSpotlight,
   createArchiveSpotlight,
   listArchiveCollectionSpotlights,
   listArchiveSpotlights,
-} from "../../helpers/archive/archive-curation.js";
-import { changeArchiveEntryVisibility, submitArchiveEntry } from "../../helpers/archive/archive.js";
+} from "#helpers/archive/archive-curation.js";
+import { changeArchiveEntryVisibility, submitArchiveEntry } from "#helpers/archive/archive.js";
 
 const guildA = "987654321098765432";
 const guildB = "987654321098765433";

@@ -13,8 +13,8 @@ import {
   validateCouncilVotingClosure,
   validateCouncilVotingDuration,
   type CouncilStatus,
-} from "../../helpers/community/council-domain.js";
-import type { CouncilBallot } from "../../helpers/community/council-tally.js";
+} from "#helpers/community/council-domain.js";
+import type { CouncilBallot } from "#helpers/community/council-tally.js";
 
 const options: CouncilBallot[] = [
   { option_key: "yes", option_label: "Yes", position: 0 },

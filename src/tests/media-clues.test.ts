@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeMediaClues, normalizeQuizPackMode } from "../../helpers/community/games.js";
+import { normalizeMediaClues, normalizeQuizPackMode } from "#helpers/community/games.js";
 
 test("media clues preserve supported categories and clue text", () => {
   assert.deepEqual(normalizeMediaClues(["title: A hidden work", "creator: An acclaimed writer"]), [

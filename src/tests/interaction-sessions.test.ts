@@ -5,7 +5,7 @@ import {
   pruneUserGuildSessions,
   USER_GUILD_SESSION_TTL_MS,
   type UserGuildSession,
-} from "../../helpers/commands/interaction-sessions.js";
+} from "#helpers/commands/interaction-sessions.js";
 
 interface TestSession extends UserGuildSession {
   value: string;

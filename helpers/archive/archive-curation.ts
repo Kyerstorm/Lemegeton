@@ -1,4 +1,4 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne } from "#src/utility/database/libsql/database.js";
 import { cleanText } from "../security/security.js";
 import { isGlobalArchiveModerator } from "./archive-access.js";
 import { ARCHIVE_CATEGORIES, getArchiveEntry, type ArchiveCategory, type ArchiveVisibility } from "./archive.js";

@@ -6,7 +6,7 @@ import {
   configureCustomRoleIconSourceLimit,
   extractCustomRoleAvatarPalette,
   processCustomRoleIconImage,
-} from "../../helpers/custom-roles/custom-role-images.js";
+} from "#helpers/custom-roles/custom-role-images.js";
 
 async function pngFixture(width = 32, height = 24): Promise<Buffer> {
   return sharp({

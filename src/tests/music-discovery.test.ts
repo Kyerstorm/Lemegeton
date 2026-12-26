@@ -10,7 +10,7 @@ import {
   MusicDiscovery,
   parseMusicBrainzReleaseGroups,
   parseSetlistFmSetlists,
-} from "../../helpers/integration/music/music-discovery.js";
+} from "#helpers/integration/music/music-discovery.js";
 
 test("MusicBrainz artist search normalizes identity and origin metadata", () => {
   const artists = parseMusicBrainzArtists({

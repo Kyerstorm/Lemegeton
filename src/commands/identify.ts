@@ -1,4 +1,4 @@
-import { COMMAND_METADATA } from "../../helpers/commands/metadata.js";
+import { COMMAND_METADATA } from "#helpers/commands/metadata.js";
 import { randomUUID } from "node:crypto";
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, FileUploadBuilder, LabelBuilder, MessageFlags, ModalBuilder,
@@ -6,13 +6,13 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
   type StringSelectMenuInteraction
 } from "discord.js";
-import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { canManageGuild, canModerateGuild } from "../../helpers/commands/permissions.js";
-import { buildTextInputModal } from "../../helpers/commands/modal.js";
-import type { BotConfig } from "../../helpers/runtime/config.js";
-import { getUserGuildSession, pruneUserGuildSessions } from "../../helpers/commands/interaction-sessions.js";
-import { downloadIdentifyAttachment, readIdentifyAttachment, storeIdentifyAttachment, IDENTIFY_ATTACHMENT_MAX_BYTES } from "../../helpers/storage/media-storage.js";
-import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "../../helpers/integration/metadata/media-source-clients.js";
+import type { FeatureCommand } from "#helpers/commands/command.js";
+import { canManageGuild, canModerateGuild } from "#helpers/commands/permissions.js";
+import { buildTextInputModal } from "#helpers/commands/modal.js";
+import type { BotConfig } from "#helpers/runtime/config.js";
+import { getUserGuildSession, pruneUserGuildSessions } from "#helpers/commands/interaction-sessions.js";
+import { downloadIdentifyAttachment, readIdentifyAttachment, storeIdentifyAttachment, IDENTIFY_ATTACHMENT_MAX_BYTES } from "#helpers/storage/media-storage.js";
+import { MediaSourceClients, type MediaSourceSearchCategory, type MediaSourceSearchRecord } from "#helpers/integration/metadata/media-source-clients.js";
 import {
   addIdentifyAttachment, addIdentifyCandidate, addIdentifyEvidence, closeIdentifyCase, createIdentifyCase,
   findSimilarIdentifyCases, getExternalIdentifyCase, getExternalIdentifyCaseReport, getIdentifyAttachment, getIdentifyCase, getIdentifyCaseReport,
@@ -21,7 +21,7 @@ import {
   reviewExternalIdentifyCaseReport, reviewIdentifyCaseReport, searchExternalIdentifyCases, searchSolvedIdentifyCases,
   setIdentifyCaseChannels, setIdentifyCaseExternalSharing, setIdentifyGuildExternalDiscovery, solveIdentifyCase, updateIdentifyCaseMetadata,
   voteIdentifyCandidate,
-} from "../../helpers/community/identify.js";
+} from "#helpers/community/identify.js";
 import {
   identifyBrowsePayload,
   identifyCandidatePayload,
@@ -35,7 +35,7 @@ import {
   identifyExternalSearchPayload,
   identifyExternalReportsPayload,
   identifyExternalReportDetailPayload,
-} from "../../helpers/embeds/identify-presenters.js";
+} from "#helpers/embeds/identify-presenters.js";
 
 
 

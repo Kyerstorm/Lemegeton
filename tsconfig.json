@@ -3,7 +3,10 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2022", "DOM"],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
     "rootDir": ".",
     "outDir": "dist",
     "strict": true,
@@ -15,8 +18,25 @@
     "verbatimModuleSyntax": true,
     "noEmitOnError": true,
     "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "baseUrl": ".",
+    "paths": {
+      "#helpers/*": [
+        "./helpers/*"
+      ],
+      "#src/*": [
+        "./src/*"
+      ]
+    }
   },
-  "include": ["bot.ts", "src/**/*.ts", "helpers/**/*.ts"],
-  "exclude": ["dist", "node_modules", "bot"]
+  "include": [
+    "bot.ts",
+    "src/**/*.ts",
+    "helpers/**/*.ts"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "bot"
+  ]
 }

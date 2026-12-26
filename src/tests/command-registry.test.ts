@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCommandRegistry } from "../registry.js";
-import { COMMAND_METADATA, MODERATOR_COMMAND_IDS } from "../../helpers/commands/metadata.js";
-import { loadConfig } from "../../helpers/runtime/config.js";
-import { FEATURE_NAMES, isFeatureName } from "../../helpers/runtime/settings.js";
+import { COMMAND_METADATA, MODERATOR_COMMAND_IDS } from "#helpers/commands/metadata.js";
+import { loadConfig } from "#helpers/runtime/config.js";
+import { FEATURE_NAMES, isFeatureName } from "#helpers/runtime/settings.js";
 
 test("registers the expanded community command entry points", () => {
   const config = loadConfig({
