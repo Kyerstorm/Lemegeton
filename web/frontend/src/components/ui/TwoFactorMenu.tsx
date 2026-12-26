@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type RefObject,
-} from "react";
+import type { FormEvent, RefObject } from "react";
 import {
   AnimatePresence,
   LayoutGroup,
@@ -13,6 +8,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
+import { OTPInput } from "input-otp";
 import { OdometerNumber } from "./SlidingNumber";
 import { Particles } from "./Particles";
 import { Watcher } from "./Eye-Tracker";
@@ -51,7 +47,7 @@ export interface TwoFactorMenuProps {
   mode: TwoFactorMode;
   saved: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
-  onCodeChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onCodeChange: (value: string) => void;
   onRecoveryCodeChange: (value: string) => void;
   onRecoverySubmit: (event: FormEvent<HTMLFormElement>) => void;
   onModeChange: (mode: TwoFactorMode) => void;
@@ -171,12 +167,11 @@ function CodeEntry({
   inputRef,
 }: {
   value: string;
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onChange: (value: string) => void;
   state: TwoFactorVerificationState;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   const reduceMotion = useReducedMotion();
-  const [focused, setFocused] = useState(false);
 
   return (
     <div className="mx-auto mt-8 w-full max-w-[390px]">
@@ -243,53 +238,49 @@ function CodeEntry({
             key="entry"
             initial={reduceMotion ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="relative"
           >
-            <LayoutGroup id="admin-mfa-code">
-              <div className="grid grid-cols-6 gap-2 sm:gap-3">
-                {Array.from({ length: 6 }, (_, index) => (
-                  <span
-                    key={index}
-                    className={[
-                      "relative flex h-[68px] min-w-0 items-center justify-center border-b text-2xl font-medium tabular-nums transition-colors sm:h-[76px] sm:text-3xl",
-                      value[index] ? "border-white/45 text-white" : "border-white/20 text-white/30",
-                    ].join(" ")}
-                    aria-hidden="true"
-                  >
-                    {value[index] || " "}
-                    {focused && Math.min(value.length, 5) === index ? (
-                      <motion.span
-                        layoutId="admin-mfa-caret"
-                        className="absolute inset-x-0 -bottom-px h-[2px] bg-white"
-                        transition={
-                          reduceMotion
-                            ? { duration: 0 }
-                            : { type: "spring", stiffness: 520, damping: 38 }
-                        }
-                      />
-                    ) : null}
-                  </span>
-                ))}
-              </div>
-            </LayoutGroup>
-            <input
+            <OTPInput
               ref={inputRef}
               id="admin-authenticator-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
               maxLength={6}
               value={value}
-              onChange={event => {
-                onChange(event);
-                setFocused(true);
-              }}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              aria-label="Authenticator code"
+              onChange={onChange}
+              pattern="^[0-9]*$"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              spellCheck={false}
               aria-describedby="admin-authenticator-hint"
-              className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+              pasteTransformer={pasted => pasted.replace(/\\D/g, "").slice(0, 6)}
+              containerClassName="group relative w-full"
+              render={({ slots }) => (
+                <LayoutGroup id="admin-mfa-code">
+                  <div className="grid grid-cols-6 gap-2 sm:gap-3">
+                    {slots.map((slot, index) => (
+                      <span
+                        key={index}
+                        className={[
+                          "relative flex h-[68px] min-w-0 items-center justify-center border-b text-2xl font-medium tabular-nums transition-colors sm:h-[76px] sm:text-3xl",
+                          slot.char ? "border-white/45 text-white" : "border-white/20 text-white/30",
+                        ].join(" ")}
+                        aria-hidden="true"
+                      >
+                        {slot.char ?? " "}
+                        {slot.hasFakeCaret ? (
+                          <motion.span
+                            layoutId="admin-mfa-caret"
+                            className="absolute inset-x-0 -bottom-px h-[2px] bg-white"
+                            transition={
+                              reduceMotion
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 520, damping: 38 }
+                            }
+                          />
+                        ) : null}
+                      </span>
+                    ))}
+                  </div>
+                </LayoutGroup>
+              )}
             />
           </motion.div>
         )}
