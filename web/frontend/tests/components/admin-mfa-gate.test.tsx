@@ -10,6 +10,24 @@ vi.mock("@/lib/api", () => ({
     failure instanceof Error ? failure.message : "The request failed.",
 }));
 
+vi.mock("input-otp", async () => {
+  const React = await import("react");
+  return {
+    OTPInput: React.forwardRef<
+      HTMLInputElement,
+      { id?: string; value: string; onChange: (value: string) => void }
+    >(({ id, value, onChange }, ref) => (
+      <input
+        ref={ref}
+        id={id}
+        aria-label="Authenticator code"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+      />
+    )),
+  };
+});
+
 vi.mock("@/components/ui/Particles", () => ({
   Particles: () => null,
 }));
