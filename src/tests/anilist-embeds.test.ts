@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 import { parseAniListUrl } from "../integrations/anilist-embed.js";
 import {
+  buildActivityEmbed,
   buildErrorEmbed,
   buildInfoEmbed,
   buildMediaEmbed,
@@ -29,6 +30,16 @@ test("AniList URL parser recognizes media and supported profile sections", () =>
   assert.equal(parseAniListUrl("https://anilist.co/user/example/statistics")?.kind, "user");
   assert.equal(parseAniListUrl("https://anilist.co/user/example/favorites")?.kind, "user");
   assert.equal(parseAniListUrl("https://anilist.co/user/example/activity")?.kind, "user");
+});
+
+test("activity embed text decodes HTML entities once", () => {
+  const embed = buildActivityEmbed(
+    { recipient: { name: "Example" } },
+    "MessageActivity",
+    { name: "Poster" },
+    "&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;",
+  );
+  assert.match(String(embed.toJSON().description), /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
 test("AniList URL parser recognizes character, staff, studio, review and activity routes", () => {

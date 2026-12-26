@@ -56,6 +56,18 @@ test("SoundCloud RSS releases decode entities and reject non-SoundCloud links", 
   assert.equal(releases[0]?.release_date, "2006-01-02T15:04:05.000Z");
 });
 
+test("SoundCloud feed decoding preserves entity-escaped markup as text", () => {
+  const xml = `<rss><channel><item><title>&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;</title><link>https://soundcloud.com/artist/track</link></item></channel></rss>`;
+  const releases = parseSoundCloudFeed(xml, "Artist");
+  assert.equal(releases[0]?.title, "&lt;script&gt;alert(1)&lt;/script&gt;");
+});
+
+test("SoundCloud feed text removes incomplete markup delimiters", () => {
+  const xml = `<rss><channel><item><title>&lt;script</title><link>https://soundcloud.com/artist/track</link></item></channel></rss>`;
+  const releases = parseSoundCloudFeed(xml, "Artist");
+  assert.equal(releases[0]?.title, "script");
+});
+
 test("music notification IDs are namespaced by provider", () => {
   assert.equal(musicReleaseKey({ provider: "spotify", release_id: "123" }), "spotify:123");
   assert.notEqual(

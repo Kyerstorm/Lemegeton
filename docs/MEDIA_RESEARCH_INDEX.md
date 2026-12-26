@@ -228,7 +228,7 @@ Webnovels need platform-specific source identity and update semantics. A web edi
 
 | Source | Research / source link | Actual repository status |
 |---|---|---|
-| Novel Updates | [Novel Updates](https://www.novelupdates.com/) | Included in the active metadata search-provider list. The registry status is still `needs-review`; active parser code is not a blanket grant of source permission. Mature/adult-labelled entries are filtered and the parser is limited to factual catalogue metadata. |
+| Novel Updates | [Novel Updates](https://www.novelupdates.com/) | Registered but disabled by default because its status is `needs-review`. Enable only after the deployment operator confirms current access terms and explicitly allowlists the source. Mature/adult-labelled entries are filtered and the parser is limited to factual catalogue metadata. |
 | NovelFire | [NovelFire](https://novelfire.net/) | Parser code exists; `terms-review`. Disabled unless the deployment operator confirms current terms and explicitly adds its source ID to `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. |
 | Novel Archive | [Novel Archive](https://novelarchive.cc/) | Parser code exists; `terms-review`, same explicit operator gate. |
 | Wuxia Click | [Wuxia Click](https://wuxia.click/) | Parser code exists; `terms-review`, same explicit operator gate. |

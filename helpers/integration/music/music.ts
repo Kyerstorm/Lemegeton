@@ -342,17 +342,17 @@ function decodeXml(value: string): string {
       const code = Number.parseInt(digits, 10);
       return code <= 0x10ffff ? String.fromCodePoint(code) : "";
     })
-    .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 function readXmlTag(block: string, tag: string): string | null {
   const match = block.match(new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)</" + tag + ">", "i"));
   if (!match?.[1]) return null;
-  return decodeXml(match[1].trim()).replace(/<[^>]+>/g, "").trim() || null;
+  return decodeXml(match[1].trim()).replace(/[<>]/g, "").trim() || null;
 }
 
 export function parseSoundCloudFeed(xml: string, artist: string): MusicRelease[] {

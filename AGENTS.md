@@ -123,7 +123,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 
 - The frontend is Next.js/React/TypeScript under `web/frontend/`; the backend is Actix Web under `web/backend/`, with Hyper 1 + hyper-rustls/Rustls 0.23 for outbound requests.
 - Keep Discord OAuth, session validation, CSRF/origin checks, guild authorization, and privileged mutations on the server side. Never trust client-supplied guild IDs or permission claims.
-- Runtime logs and bot-wide integration status are restricted to `isBotModerator` (the configured `ADMIN_DISCORD_ID` or a registered `bot_moderators` record). Recheck that authority in the Rust API on every request; a frontend bootstrap flag may only hide navigation and must never authorize access.
+- Runtime logs and bot-wide integration status are restricted to the configured bot owner or a registered developer in `bot_developers` (the legacy Rust `isBotModerator` helper is a compatibility check for those privileges). Administrators do not inherit developer-only diagnostics access. Recheck that authority in the Rust API on every request; a frontend bootstrap flag may only hide navigation and must never authorize access.
 - Never expose bot tokens, OAuth secrets, bridge secrets, database credentials, raw environment values, or unbounded logs to the browser.
 - Keep bridge and picker listeners private/loopback; preserve the Rust authorization boundary and proxy contract.
 - Validate external URLs before server-side fetches; reject private/local destinations and unsafe redirects.

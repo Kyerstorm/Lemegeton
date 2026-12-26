@@ -28,7 +28,7 @@ The dashboard Rust service and the TypeScript bot use the same Rust storage crat
 3. `libsql-client.ts` loads the compiled `lemegeton_storage.node` N-API module.
 4. The Rust N-API crate calls the shared `lemegeton_storage` crate.
 5. The storage crate manages local libSQL connections, transactions, integrity inspection, and snapshots.
-6. The dashboard Rust/Axum backend uses that shared Rust crate for the same database file.
+6. The dashboard Rust/Actix Web backend uses that shared Rust crate for the same database file.
 
 The TypeScript facade is the normal bot application API. Feature commands should not load the native addon directly or create another database connection.
 

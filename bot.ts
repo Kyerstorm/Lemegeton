@@ -462,7 +462,7 @@ function commandOpensModal(interaction: Interaction): boolean {
   }
 }
 
-function componentUsesEphemeralLoadingReplyfunction componentUsesEphemeralLoadingReply(interaction: Interaction): boolean {
+function componentUsesEphemeralLoadingReply(interaction: Interaction): boolean {
   if (!interaction.isMessageComponent()) return false;
 
   const [prefix, action, third] = interaction.customId.split(":");

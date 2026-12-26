@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { query, queryOne, transaction, type DatabaseConnection } from "../../src/utility/database/libsql/database.js";
-import { cleanText, requireCleanText } from "../security/security.js";
+import { requireCleanText } from "../security/security.js";
 import { logger } from "../runtime/logger.js";
 import {
   assertCouncilBallotSelection,

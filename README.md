@@ -217,7 +217,7 @@ Lemegeton keeps source identity, access method, readiness and provenance separat
 |:--|:--|
 | Anime and manga | AniList, Kitsu, MangaDex and Shikimori; other catalogue targets have separate credential or review requirements. |
 | Books and novels | Google Books, Open Library, BookBrainz and Crossref ISBN matching. |
-| Webnovels | Novel Updates metadata search is always included, with a targeted Botasaurus Cloudflare-challenge retry; four additional parsers remain `MEDIA_SOURCE_SCRAPE_ALLOWLIST`-gated. Mature-labelled entries are filtered. Royal Road provides story-specific RSS metadata; ScribbleHub remains inactive. |
+| Webnovels | Five registered webnovel metadata adapters are disabled by default and require explicit `MEDIA_SOURCE_SCRAPE_ALLOWLIST` entries after operator review of source terms and access. Mature-labelled entries are filtered. Royal Road provides story-specific RSS metadata; ScribbleHub remains inactive. |
 | Film and television | TMDB, with additional TV/database sources explicitly marked as credential, licence or review dependent. |
 | Video games | IGDB and Steam. |
 | Music | MusicBrainz, plus credentialed Last.fm, setlist.fm, Spotify, YouTube Data API and SoundCloud integrations. |
@@ -236,7 +236,7 @@ See the [Media Sources & Scraping guide](docs/MEDIA_SOURCES.md) for all 64 targe
 </p>
 
 <p align="center">
-  <img src="assets/webnovel-discovery.svg" alt="Novel Updates always-on metadata discovery with Cloudflare retry, four allowlist-gated webnovel parsers, and inactive ScribbleHub helper" width="100%" />
+  <img src="assets/webnovel-discovery.svg" alt="Five allowlist-gated webnovel metadata adapters, an inactive unregistered helper, and separate story-specific Royal Road RSS" width="100%" />
 </p>
 
 <p align="center">

@@ -45,7 +45,7 @@ Verification checks:
 5. the extracted libSQL integrity result and table inspection;
 6. that the extracted RocksDB checkpoint can be opened and closed through a separate native handle.
 
-A rehearsal extracts into a private temporary directory and removes it afterward. This validates that both storage engines can reopen the recovered components. It is not a production cutover, a live Discord integration test, or a full end-to-end application restore. Keep those as deployment acceptance checks.
+Run the repository acceptance command against a real backup record with `BACKUP_ID=<backup-uuid> npm run acceptance:storage-restore`. It builds the current TypeScript runtime, opens the configured libSQL metadata store, verifies the encrypted archive, then extracts the bundle into a private temporary directory and removes it afterward. The verifier checks the restored libSQL integrity and opens/verifies the RocksDB checkpoint through a separate native handle. It records verification and rehearsal outcomes against that backup record; it does not overwrite the active database or object store. It is not a production cutover, a live Discord integration test, or a full end-to-end application restore. Keep those as deployment acceptance checks.
 
 See [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md) for ML-KEM key setup and rotation.
 

@@ -231,7 +231,6 @@ const COMMAND_GUIDES: Record<string, CommandGuideDefinition> = {
   },
   "reading-club": READING_GUIDE,
   "reading-order": READING_GUIDE,
-  "reading-club": READING_GUIDE,
   "media-night": MEDIA_NIGHT_GUIDE,
   "episode-discussion": {
     summary: "Start a spoiler-aware discussion for a TV episode or season in the current server.",

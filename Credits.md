@@ -14,7 +14,7 @@ Lemegeton gives special and substantial credit to **[The Shop](https://github.co
   </a>
 </p>
 
-On **18 December 2026**, [Anthropic announced](https://www.anthropic.com/news/expanding-safeguards-ai-research) that its next Opus model would block work on LLM pretraining data, tokenizers, model architectures, optimizers and scaling for users by default. Anthropic also said that its internal research models would not have those limits. This is concerning because AI development often relies on open-source projects and publicly available work, while public users may not have access to the same research capabilities. It creates an imbalance between the contributions the industry benefits from and the access available to the wider public.
+On **18 December 2026**, [Anthropic announced](https://www.anthropic.com/news/expanding-safeguards-ai-research) that its next Opus model would block work on LLM pretraining data, tokenizers, model architectures, optimizers and scaling for users by default. Anthropic also said that its internal research models would not have those limits. This is concerning because AI development often relies on open-source projects and publicly available work, while public users will not have access to the same research capabilities. It creates an imbalance between the contributions the industry benefits from and the access available to the wider public.
 
 We support The Shop and its work on MITNC. We appreciate the thought and effort behind the project, encourage readers to visit the original repository, use the licence in their own projects, ask projects they value to consider adopting it, and help bring more attention to it. The complete upstream licence text is included in this repository's [LICENSE](LICENSE).
 

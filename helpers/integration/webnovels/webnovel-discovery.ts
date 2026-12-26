@@ -800,11 +800,10 @@ export class WebNovelDiscoveryClient {
     if (normalized.length < 2) return { results: [], unavailableProviders: [], disabledProviders: [] };
 
     const providers = this.providers.filter(provider =>
-      provider.sourceId && (provider.sourceId === "novel-updates" || this.allowedSourceIds.includes(provider.sourceId)),
+      provider.sourceId && this.allowedSourceIds.includes(provider.sourceId),
     );
     const disabledProviders = this.providers
-      .filter(provider => !provider.sourceId
-        || (provider.sourceId !== "novel-updates" && !this.allowedSourceIds.includes(provider.sourceId)))
+      .filter(provider => !provider.sourceId || !this.allowedSourceIds.includes(provider.sourceId))
       .map(provider => provider.name);
     const settled = await Promise.allSettled(providers.map(provider => provider.search(normalized)));
     const unavailableProviders = settled.flatMap((result, index) =>
