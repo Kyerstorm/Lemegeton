@@ -188,7 +188,7 @@ The Music feature has two related but distinct integrations:
 | YouTube Data API | Channel identity, uploads playlist and video metadata | API key and quota required; cache the uploads playlist ID and poll playlist items. |
 | SoundCloud | Artist identity and tracker release updates | API credentials resolve the user; its public RSS feed supplies release metadata. |
 
-MusicBrainz discovery, Last.fm charts and setlist.fm Live are implemented. The per-guild tracker includes guild-scoped polling, management controls, release-type filters (album, EP, single, compilation, track and video) and individual or digest notifications. Release Radar and Community release discussions are planned, not current functionality. Release Radar and Community release discussions are planned, not current functionality.
+MusicBrainz discovery, Last.fm charts and setlist.fm Live are implemented. The per-guild tracker includes guild-scoped polling, management controls, release-type filters (album, EP, single, compilation, track and video) and individual or digest notifications. Release Radar and Community release discussions are planned, not current functionality.
 
 No integration downloads audio or video. Trackers are guild-owned and do not become personal listening histories.
 
