@@ -6,8 +6,9 @@
 
 | Language | Bytes | Share |
 | --- | ---: | ---: |
-| Python | 3,657,096 | 99.4% |
+| Python | 3,657,096 | 99.0% |
 | Batchfile | 17,137 | 0.5% |
+| Rust | 15,067 | 0.4% |
 | TypeScript | 2,334 | 0.1% |
 | Dockerfile | 2,243 | 0.1% |
 | Shell | 899 | 0.0% |
