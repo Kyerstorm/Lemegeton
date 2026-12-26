@@ -5,6 +5,7 @@ import {
   MediaSourceClients,
   parseBookBrainzSearch,
   parseMalResults,
+  parseTvdbSearch,
   parseRedditSearch,
   parseShikimoriResults,
 } from "../../helpers/integration/metadata/media-source-clients.js";
