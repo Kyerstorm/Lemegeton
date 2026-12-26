@@ -53,7 +53,7 @@ The Actix Web backend is the browser-facing security boundary:
 - validates Origin and CSRF for state-changing requests;
 - applies request rate limits;
 - resolves manageable guilds from Discord;
-- checks bot-moderator/owner authority for bot-wide endpoints;
+- checks configured-owner, bot-developer and bot-administrator authority for global routes, with stronger developer/owner checks for operator-only endpoints;
 - applies security headers and consent policy;
 - calls only the configured private bridge.
 
@@ -151,12 +151,24 @@ The diagram follows one request from the edge to private storage, then shows the
 |---|---|---|
 | Ordinary guild member | Member-facing features and records permitted by guild policy | Guild manager writes, bot-wide logs, other guild data |
 | Guild manager/admin | Configuration and management for their current guild | Bot-wide operator authority, other guilds |
-| Bot moderator | Explicit bot-wide moderation and diagnostics | Host shell, CI secrets, database filesystem by default |
+| Configured bot owner | Global administration, developer/administrator registry management, operator diagnostics and security-audit checkpoints | Host shell, CI secrets, database filesystem by default |
+| Bot developer | Global administration, administrator registry management, operator logs/integration diagnostics and security-audit checkpoints | Developer-registry mutation, host shell, CI secrets, database filesystem by default |
+| Bot administrator | MFA-protected global operational, guild, runtime, storage and security-audit read views | Developer/admin registry mutation, developer-only log/integration APIs, audit checkpoint creation |
 | Browser | Authenticated API requests with CSRF | Discord bot token, OAuth client secret, bridge secret, DB credentials |
 | Rust API | OAuth/session authority and allowed bridge calls | Arbitrary SQL or unrestricted worker execution |
 | TypeScript bridge | Narrow bot operations after secret and actor checks | Public listener, generic shell/DB/HTTP proxy |
 | Scraping worker | Bounded public-source extraction task | Bot credentials, full database, arbitrary private network access |
 | Database process | Structured records and private objects through approved APIs | Public network listeners or unrestricted browser access |
+
+### 3.4 Global administrator step-up authentication
+
+The global role registry is separate from Discord guild permissions. The configured owner is resolved from the server-side owner configuration and cannot be changed through the registry. Developers are read from `bot_developers`; administrators are read from `bot_administrators`. Rust resolves the current role on every privileged request and the private TypeScript bridge independently enforces registry-management rules. The legacy `is_bot_moderator` helper is a compatibility operator check for the configured owner or a developer; it is not a fourth role and does not grant administrator users developer-only operations.
+
+Administrative page access is not equivalent to an MFA-verified API session. The bootstrap and MFA setup/recovery endpoints establish the step-up flow; global operational reads, registry access and privileged writes require an active verified grant. TOTP follows RFC 6238 with six-digit SHA-1 codes, a 30-second time step and a one-step clock-skew window. The monotonic counter is updated transactionally so the same accepted code cannot be replayed. Enrollment activation consumes the pending enrollment in the same transaction that installs the encrypted secret, writes recovery-code hashes, clears previous grants and grants the current session. TOTP counter consumption and recovery-code deletion are each atomic with the resulting session grant.
+
+Authenticator secrets use the shared encrypted storage envelope. Recovery codes are high-entropy one-use values stored only as SHA-256 hashes and returned at activation; they cannot be retrieved later. MFA verification grants last at most eight hours and never extend the dashboard session. Login session revocation, MFA disable and global-principal removal invalidate the associated verified grants. Write operations retain the normal exact-Origin, per-session CSRF and rate-limit requirements, with additional per-account MFA attempt limits.
+
+The owner can grant/revoke developers and administrators. Developers can grant/revoke administrators but cannot alter the developer registry. Administrators can use the global operational/read views after MFA but cannot change either registry or invoke developer-only log/integration operations. These boundaries are enforced by Rust handlers and again by the bot bridge where the data mutation occurs; browser visibility is not an authorization boundary.
 
 ## 4. Network and SSRF architecture
 
@@ -239,7 +251,7 @@ The event payload is serialized from a fixed Rust structure with sorted attribut
 
 The audit integrity key ring is dedicated to this purpose. Configure `DASHBOARD_AUDIT_INTEGRITY_KEYS` and `DASHBOARD_AUDIT_INTEGRITY_ACTIVE_KEY_ID` in both the bot and dashboard environments. Generate independent random 256-bit values; do not reuse database encryption, ML-KEM, ML-DSA, backup, OAuth, bridge or other secrets. During rotation, add the new key while retaining every historical key ID, switch the active ID, and restart both processes. Events retain the key ID that signed them, so historical verification continues to work while the old key remains available. A missing historical key makes verification fail closed.
 
-The ledger automatically creates a checkpoint every 100 records; operators may create one through the moderator-only dashboard diagnostics endpoint. Both processes verify the chain at startup and on a 15-minute schedule. A moderator-only API exposes verification status, current sequence, latest checkpoint, duration and bounded failure details. Startup refuses to serve if the ledger cannot be verified. Restoration verification is repeated when a restored database is opened by the services.
+The ledger automatically creates a checkpoint every 100 records; configured owners and developers may also create one through the MFA-protected admin endpoint after the chain verifies successfully. Both processes verify the chain at startup and on a 15-minute schedule. The admin security read endpoint is available to owners, developers and administrators with verified MFA; it exposes verification status, the bounded recent-event window and the latest integrity-key identifier. Checkpoint creation remains owner/developer-only. Startup refuses to serve if the ledger cannot be verified. Restoration verification is repeated when a restored database is opened by the services.
 
 Verification detects invalid HMACs, changed payloads, broken links, sequence gaps/reordering, missing checkpoint targets, invalid checkpoint MACs, and a tail shorter than a persisted checkpoint. A checkpoint stored only in the same local database is not an independent trust anchor. Truncation after the most recent checkpoint may therefore be undetectable until a later checkpoint, and a local ledger cannot guarantee protection when an attacker controls both its records and the integrity key. Stronger truncation guarantees require an independently controlled, off-host checkpoint destination and operational alerting.
 
