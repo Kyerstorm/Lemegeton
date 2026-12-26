@@ -274,6 +274,7 @@ pub async fn totp_confirm(
 
     let (stored_codes, displayed_codes) = recovery_code_batch();
     let stored_codes = Zeroizing::new(stored_codes);
+    let displayed_codes = Zeroizing::new(displayed_codes);
     let verified_until = verified_admin_session_until(session.expires_at)?;
     let activated = state.store.activate_admin_totp(
         &session.user.id,
@@ -293,7 +294,7 @@ pub async fn totp_confirm(
         "enabled": true,
         "verified": true,
         "verified_until": verified_until,
-        "recovery_codes": displayed_codes,
+        "recovery_codes": displayed_codes.as_slice(),
         "recovery_codes_remaining": stored_codes.len(),
     })))
 }
