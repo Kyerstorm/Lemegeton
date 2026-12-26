@@ -130,6 +130,18 @@ fn content_security_policy(nonce: &str, is_picker: bool, is_login: bool, cap_ori
 }
 
 #[derive(Clone)]
+fn policy_consent_exempt(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/bootstrap"
+            | "/api/admin/bootstrap"
+            | "/api/consent"
+            | "/api/cookies"
+            | "/api/logout"
+            | "/api/security/cap"
+    )
+}
+
 pub(crate) struct CspNonce(pub String);
 
 pub async fn security_headers<B>(
@@ -159,8 +171,7 @@ where
     let headers_in = request.headers().clone();
     let peer = request.peer_addr().map(|value| value.ip());
 
-    let consent_exempt = matches!(path.as_str(), "/api/bootstrap" | "/api/consent" | "/api/cookies" | "/api/logout" | "/api/security/cap");
-    let consent_required = (path.starts_with("/api/") && !consent_exempt)
+    let consent_required = (path.starts_with("/api/") && !policy_consent_exempt(&path))
         || path.starts_with("/custom-roles/api/");
 
     let writes = !matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS");
@@ -305,3 +316,17 @@ fn refresh_session_cookie(headers: &mut HeaderMap, session_id: &str, state: &App
     }
 }
 
+
+
+#[cfg(test)]
+mod tests {
+    use super::policy_consent_exempt;
+
+    #[test]
+    fn admin_bootstrap_can_load_the_policy_acceptance_gate() {
+        assert!(policy_consent_exempt("/api/bootstrap"));
+        assert!(policy_consent_exempt("/api/admin/bootstrap"));
+        assert!(!policy_consent_exempt("/api/admin/overview"));
+        assert!(!policy_consent_exempt("/api/admin/2fa/enroll"));
+    }
+}
