@@ -342,11 +342,11 @@ function decodeXml(value: string): string {
       const code = Number.parseInt(digits, 10);
       return code <= 0x10ffff ? String.fromCodePoint(code) : "";
     })
-    .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 function readXmlTag(block: string, tag: string): string | null {
