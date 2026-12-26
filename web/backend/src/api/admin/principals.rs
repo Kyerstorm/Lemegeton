@@ -41,7 +41,7 @@ async fn record_principal_change(
         headers,
         if action == "add" { "admin.principal.added" } else { "admin.principal.removed" },
         "info",
-        if changed { "success" } else { "unchanged" },
+        if changed { "success" } else { "unknown" },
         Some(actor_id.to_string()),
         None,
         Some(format!("bot-{role}")),
@@ -73,23 +73,24 @@ async fn change_principal(
     {
         return Err(ApiError::bad_request("Enter a valid Discord account ID."));
     }
+    let target_id = body.user_id;
     let role = body.role.as_str();
+    if action == "remove" {
+        state.store.revoke_admin_mfa_sessions(&target_id).await
+            .map_err(|_| ApiError::unavailable())?;
+    }
     let result = bridge_json(
         state,
         if action == "add" { Method::POST } else { Method::DELETE },
         "/admin/principals",
         Some(json!({
             "actor_id": session.user.id,
-            "user_id": body.user_id,
+            "user_id": target_id,
             "role": role,
         })),
     ).await?;
     let changed = result.get("changed").and_then(Value::as_bool).unwrap_or(false);
-    if action == "remove" {
-        state.store.revoke_admin_mfa_sessions(&body.user_id).await
-            .map_err(|_| ApiError::unavailable())?;
-    }
-    record_principal_change(state, headers, &session.user.id, &body.user_id, role, action, changed).await;
+    record_principal_change(state, headers, &session.user.id, &target_id, role, action, changed).await;
     Ok(Json(result))
 }
 
