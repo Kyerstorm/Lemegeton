@@ -18,10 +18,11 @@ This page credits the external design, interface, interaction, motion, and docum
 ## Authentication and number motion
 
 - [Ignix UI](https://github.com/mindfiredigital/ignix-ui) — the three-stage authenticator setup progression and restrained step transitions, adapted from its MIT-licensed two-factor setup template.
+- [input-otp](https://github.com/guilhermerodz/input-otp) — MIT-licensed React OTP input engine for accessible single-field semantics, native keyboard and selection handling, paste support and platform autofill; Lemegeton renders its own visual slots.
 - [devl COSS UI Code Entry](https://devl.dev/components/code-entry) — the six-slot OTP interaction, moving focus indicator, invalid-code feedback and verified-state transition, adapted from its MIT-licensed copy-paste component.
 - [Magic UI Number Ticker](https://magicui.design/docs/components/number-ticker) — the spring-driven, reduced-motion-aware number animation adapted for Lemegeton's shared odometer.
 
-These patterns are implemented locally. The referenced UI packages and component kits are not imported as dependencies.
+The referenced visual patterns are implemented locally. The `input-otp` package is the MFA screen's only external OTP input primitive; its MIT licence applies to the package.
 
 ## Motion and real-time graphics
 
