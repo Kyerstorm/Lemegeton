@@ -1,3 +1,4 @@
+pub mod admin;
 use actix_web::HttpRequest;
 use http::{header, HeaderValue, Method, StatusCode};
 use crate::{redirect::Redirect, web_types::{Form, FormRejection, Headers, IntoResponse, Json, Path, Query, Response, State}};
@@ -8,7 +9,7 @@ use serde_json::{json, Value};
 use crate::ui;
 use crate::security::is_discord_snowflake;
 use crate::cap::verify_token;
-use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, security_audit_event, token_response_cookie,
+use crate::state::{access_token, allow_oauth_start, authorized_guild, bridge_json, cookie_value, is_bot_administrator, is_bot_moderator, is_owner, manageable_guilds, new_token, now_secs, session_from_headers, security_audit_event, token_response_cookie,
     expired_cookie, expired_legacy_oauth_state_cookie, expired_legacy_session_cookie, oauth_state_cookie_name, oauth_state_cookie, expired_oauth_state_cookie, oauth_return_cookie, expired_oauth_return_cookie, bounded_json, valid_discord_token_response, ApiError, ApiResult, AppState, DashboardUser, DiscordTokenResponse, DiscordUserResponse, OAuthCallback, OAuthState, Session};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -261,7 +262,11 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Que
         Ok(value) => value,
         Err(error) => { let _ = state.store.remove_session(session_id.as_str()).await; return clear_oauth_state_cookie(error.into_response(), &state); }
     };
-    if guilds.is_empty() && !is_owner(&state, &session.user.id) && !bot_moderator {
+    let bot_administrator = match is_bot_administrator(&state, &session.user.id).await {
+        Ok(value) => value,
+        Err(error) => { let _ = state.store.remove_session(session_id.as_str()).await; return clear_oauth_state_cookie(error.into_response(), &state); }
+    };
+    if guilds.is_empty() && !is_owner(&state, &session.user.id) && !bot_moderator && !bot_administrator {
         let _ = state.store.remove_session(session_id.as_str()).await;
         return clear_oauth_state_cookie(ApiError::new(StatusCode::FORBIDDEN, "No Discord servers were found where your account has Manage Server or Administrator permission, and this account is not a registered bot moderator.").into_response(), &state);
     }
@@ -323,7 +328,9 @@ fn valid_dashboard_return_path(value: &str) -> bool {
         return false;
     }
     let path = raw_path.trim_end_matches('/');
-    if path != "/dashboard" {
+    if path == "/admin" {
+        if !query.is_empty() { return false; }
+    } else if path != "/dashboard" {
         let segments = path.trim_start_matches('/').split('/').collect::<Vec<_>>();
         let offset = if segments.first() == Some(&"dashboard") { 1 } else { 0 };
         let remaining = &segments[offset..];
@@ -361,6 +368,25 @@ fn login_redirect_target(request: &HttpRequest) -> String {
     let return_to = request.uri().path_and_query().map(|value| value.as_str()).unwrap_or("/dashboard");
     let return_to = if valid_dashboard_return_path(return_to) { return_to } else { "/dashboard" };
     format!("/login?return_to={}", urlencoding::encode(return_to))
+}
+
+pub async fn admin_page(State(state): State<AppState>, headers: Headers, request: HttpRequest) -> Response {
+    let (_, session) = match session_from_headers(&state, &headers).await {
+        Ok(session) => session,
+        Err(_) => return Redirect::to(&login_redirect_target(&request)).into_response(),
+    };
+    let developer = match is_bot_moderator(&state, &session.user.id).await {
+        Ok(value) => value,
+        Err(error) => return error.into_response(),
+    };
+    let administrator = match is_bot_administrator(&state, &session.user.id).await {
+        Ok(value) => value,
+        Err(error) => return error.into_response(),
+    };
+    if !is_owner(&state, &session.user.id) && !developer && !administrator {
+        return ui::not_found_html(request).await;
+    }
+    ui::admin_html(request).await
 }
 
 pub async fn guild_section_page(
@@ -414,8 +440,12 @@ pub async fn bootstrap(State(state): State<AppState>, headers: Headers) -> ApiRe
     access_token(&state, &session_id).await?;
     let guilds = manageable_guilds(&state, session_id.as_str(), &session).await?;
     let bot_moderator = is_bot_moderator(&state, &session.user.id).await?;
+    let bot_administrator = is_bot_administrator(&state, &session.user.id).await?;
+    let admin_role = if is_owner(&state, &session.user.id) { Some("owner") }
+        else if bot_moderator { Some("developer") }
+        else if bot_administrator { Some("administrator") } else { None };
     let selected = guilds.iter().find(|guild| guild.bot_installed).map(|guild| guild.id.clone());
-    Ok(Json(json!({"user":session.user,"guilds":guilds,"selected_guild_id":selected,"csrf_token":session.csrf,"bot_moderator":bot_moderator})))
+    Ok(Json(json!({"user":session.user,"guilds":guilds,"selected_guild_id":selected,"csrf_token":session.csrf,"bot_moderator":bot_moderator,"admin_role":admin_role})))
 }
 pub async fn logout(State(state): State<AppState>, headers: Headers) -> ApiResult<Response> {
     let (session_id, session) = crate::state::write_session(&state, &headers).await?;

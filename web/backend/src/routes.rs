@@ -19,6 +19,7 @@ fn legacy_export_target(path: &str) -> Option<&'static str> {
     match path {
         "/index.html" => Some("/"),
         "/login.html" | "/login/index.html" => Some("/login"),
+        "/admin.html" | "/admin/index.html" => Some("/admin"),
         "/custom-roles.html" | "/custom-roles/index.html" => Some("/custom-roles"),
         "/how-it-works.html" | "/how-it-works/index.html" | "/How-it-works" | "/How-it-works/" => Some("/how-it-works"),
         "/status.html" | "/status/index.html" => Some("/status"),
@@ -48,6 +49,8 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .route("/robots.txt", web::get().to(ui::robots_txt))
         .route("/sitemap.xml", web::get().to(ui::sitemap_xml))
         .route("/", web::get().to(auth::home))
+        .route("/admin", web::get().to(auth::admin_page))
+        .route("/admin/", web::get().to(|| async { Redirect::permanent("/admin").into_response() }))
         .route("/dashboard", web::get().to(auth::dashboard_page))
         .route("/dashboard/", web::get().to(|| async { Redirect::permanent("/dashboard").into_response() }))
         .route("/dashboard/{user_id}/{guild_id}", web::get().to(auth::guild_page))
@@ -97,6 +100,23 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .route("/oauth/start", web::post().to(auth::oauth_start))
         .route("/oauth/callback", web::get().to(auth::oauth_callback))
         .route("/api/bootstrap", web::get().to(auth::bootstrap))
+        .route("/api/admin/bootstrap", web::get().to(api::admin::bootstrap))
+        .route("/api/admin/2fa/status", web::get().to(api::admin::totp_status))
+        .route("/api/admin/2fa/enroll", web::post().to(api::admin::totp_enroll))
+        .route("/api/admin/2fa/confirm", web::post().to(api::admin::totp_confirm))
+        .route("/api/admin/2fa/verify", web::post().to(api::admin::totp_verify))
+        .route("/api/admin/2fa/recover", web::post().to(api::admin::totp_recover))
+        .route("/api/admin/2fa", web::delete().to(api::admin::totp_disable))
+        .route("/api/admin/overview", web::get().to(api::admin::overview))
+        .route("/api/admin/guilds", web::get().to(api::admin::guilds))
+        .route("/api/admin/principals", web::get().to(api::admin::principals))
+        .route("/api/admin/principals", web::post().to(api::admin::add_principal))
+        .route("/api/admin/principals", web::delete().to(api::admin::remove_principal))
+        .route("/api/admin/runtime", web::get().to(api::admin::runtime))
+        .route("/api/admin/security", web::get().to(api::admin::security))
+        .route("/api/admin/audit/checkpoint", web::post().to(api::admin::create_checkpoint))
+        .route("/api/admin/storage", web::get().to(api::admin::storage))
+        .route("/api/admin/settings", web::get().to(api::admin::settings))
         .route("/api/security/cap", web::get().to(api::cap_config))
         .service(web::resource("/api/consent")
             .route(web::get().to(api::policy_consent))
@@ -157,6 +177,8 @@ mod tests {
             ("/index.html", "/"),
             ("/login.html", "/login"),
             ("/login/index.html", "/login"),
+            ("/admin.html", "/admin"),
+            ("/admin/index.html", "/admin"),
             ("/custom-roles.html", "/custom-roles"),
             ("/custom-roles/index.html", "/custom-roles"),
             ("/how-it-works.html", "/how-it-works"),

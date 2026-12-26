@@ -15,7 +15,7 @@ import {
 } from "discord.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
 import { emoji, loadingMessage } from "../../helpers/emoji.js";
-import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
+import { isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
 import { query } from "../utility/database/libsql/database.js";
 
 type Moderator = Record<string, unknown> & { discord_id: string; username: string; added_by: string; created_at: Date | string };
@@ -23,16 +23,16 @@ type Moderator = Record<string, unknown> & { discord_id: string; username: strin
 async function getModerators(): Promise<Moderator[]> {
   return query<Moderator>(
     `SELECT discord_id::text, username, added_by::text, created_at
-       FROM bot_moderators ORDER BY created_at ASC, discord_id ASC`,
+       FROM bot_developers ORDER BY created_at ASC, discord_id ASC`,
   );
 }
 
 function panel(rows: Moderator[]): EmbedBuilder {
-  const embed = new EmbedBuilder().setColor(0x5865f2).setTitle(emoji.crown + " Bot moderators")
-    .setDescription("Bot-wide moderators can inspect diagnostic records and manage trusted bot operations.")
-    .setFooter({ text: rows.length + " registered bot moderator" + (rows.length === 1 ? "" : "s") });
+  const embed = new EmbedBuilder().setColor(0x5865f2).setTitle(emoji.crown + " Developers")
+    .setDescription("Developers can inspect diagnostic records and manage trusted bot operations.")
+    .setFooter({ text: rows.length + " registered developer" + (rows.length === 1 ? "" : "s") });
   if (!rows.length) {
-    embed.addFields({ name: "No moderators configured", value: "The configured ADMIN_DISCORD_ID remains an administrator. Use Add to grant another moderator access." });
+    embed.addFields({ name: "No developers configured", value: "The configured ADMIN_DISCORD_ID remains an administrator. Use Add to grant another developer access." });
   } else {
     for (const row of rows.slice(0, 25)) {
       const date = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
@@ -42,7 +42,7 @@ function panel(rows: Moderator[]): EmbedBuilder {
         inline: false,
       });
     }
-    if (rows.length > 25) embed.setDescription("Showing 25 of " + rows.length + " bot moderators.");
+    if (rows.length > 25) embed.setDescription("Showing 25 of " + rows.length + " developers.");
   }
   return embed;
 }
@@ -51,8 +51,8 @@ function controls(): ActionRowBuilder<ButtonBuilder>[] {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("moderators:refresh").setLabel("Refresh").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId("moderators:add").setLabel("Add moderator").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId("moderators:remove").setLabel("Remove moderator").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId("moderators:add").setLabel("Add developer").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId("moderators:remove").setLabel("Remove developer").setStyle(ButtonStyle.Danger),
     ),
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("moderators:about").setLabel("About permissions").setStyle(ButtonStyle.Secondary),
@@ -62,7 +62,7 @@ function controls(): ActionRowBuilder<ButtonBuilder>[] {
 
 function moderatorModal(action: "add" | "remove"): ModalBuilder {
   return new ModalBuilder().setCustomId("moderators:" + action)
-    .setTitle(action === "add" ? "Add bot moderator" : "Remove bot moderator")
+    .setTitle(action === "add" ? "Add developer" : "Remove developer")
     .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(
       new TextInputBuilder().setCustomId("user_id").setLabel("Discord user ID or mention")
         .setPlaceholder("123456789012345678 or @user").setStyle(TextInputStyle.Short)
@@ -84,19 +84,19 @@ export class BotModeratorsCommand implements FeatureCommand {
       await interaction.reply({ content: "This command is available only in the configured bot operations server.", flags: MessageFlags.Ephemeral });
       return false;
     }
-    if (!await isBotModerator(interaction.user.id, this.administratorId)) {
-      await interaction.reply({ content: "Only existing bot moderators can manage this list.", flags: MessageFlags.Ephemeral });
+    if (!this.administratorId || interaction.user.id !== this.administratorId) {
+      await interaction.reply({ content: "Only the configured owner can manage developers.", flags: MessageFlags.Ephemeral });
       return false;
     }
     return true;
   }
 
   readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.moderators.name)
-    .setDescription("Manage bot-wide moderators (bot moderators only)");
+    .setDescription("Manage global developers (developers only)");
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     if (!await this.authorize(interaction)) return;
-    await interaction.reply({ content: loadingMessage("Loading bot moderators…"), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: loadingMessage("Loading developers…"), flags: MessageFlags.Ephemeral });
     await interaction.editReply({ content: null, embeds: [panel(await getModerators())], components: controls() });
   }
 
@@ -109,15 +109,15 @@ export class BotModeratorsCommand implements FeatureCommand {
       return true;
     }
     if (action === "refresh") {
-      await interaction.update({ content: loadingMessage("Refreshing bot moderators…"), embeds: [], components: [] });
+      await interaction.update({ content: loadingMessage("Refreshing developers…"), embeds: [], components: [] });
       await interaction.editReply({ content: null, embeds: [panel(await getModerators())], components: controls() });
       return true;
     }
     if (action === "about") {
-      const embed = new EmbedBuilder().setColor(0x5865f2).setTitle("About bot moderators")
-        .setDescription("Bot moderators have global permissions across all guilds.")
+      const embed = new EmbedBuilder().setColor(0x5865f2).setTitle("About developers")
+        .setDescription("Developers have global permissions across all guilds.")
         .addFields(
-          { name: "Access", value: "Inspect issue records from any connected server using /log in the dedicated operations server, and manage the bot moderator list.", inline: false },
+          { name: "Access", value: "Inspect issue records from any connected server using /log in the dedicated operations server, and manage the developer list.", inline: false },
           { name: "Security", value: "Grant this access only to highly trusted people. Lookups require this configured operations server and bot-moderator authorization; each result shows the server where the issue occurred.", inline: false },
         );
       await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
@@ -139,17 +139,17 @@ export class BotModeratorsCommand implements FeatureCommand {
       await interaction.reply({ content: loadingMessage("Verifying the Discord account…"), flags: MessageFlags.Ephemeral });
       const user = await interaction.client.users.fetch(userId).catch(() => null);
       if (!user || user.bot) {
-        await interaction.editReply(user ? "Bots cannot be added as bot moderators." : "That Discord user could not be found.");
+        await interaction.editReply(user ? "Bots cannot be added as developers." : "That Discord user could not be found.");
         return true;
       }
       const inserted = await query<{ discord_id: string }>(
-        `INSERT INTO bot_moderators (discord_id, username, added_by)
+        `INSERT INTO bot_developers (discord_id, username, added_by)
          VALUES ($1, $2, $3) ON CONFLICT (discord_id) DO NOTHING RETURNING discord_id::text`,
         [user.id, user.globalName ?? user.username, interaction.user.id],
       );
       await interaction.editReply(inserted.length
-        ? "Added **" + (user.globalName ?? user.username) + "** as a bot moderator."
-        : "That user is already a bot moderator.");
+        ? "Added **" + (user.globalName ?? user.username) + "** as a developer."
+        : "That user is already a developer.");
       return true;
     }
 
@@ -157,12 +157,12 @@ export class BotModeratorsCommand implements FeatureCommand {
       await interaction.reply({ content: "The configured bot administrator cannot be removed from ADMIN_DISCORD_ID.", flags: MessageFlags.Ephemeral });
       return true;
     }
-    await interaction.reply({ content: loadingMessage("Updating bot moderators…"), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: loadingMessage("Updating developers…"), flags: MessageFlags.Ephemeral });
     const removed = await query<{ discord_id: string }>(
-      "DELETE FROM bot_moderators WHERE discord_id = $1 RETURNING discord_id::text",
+      "DELETE FROM bot_developers WHERE discord_id = $1 RETURNING discord_id::text",
       [userId],
     );
-    await interaction.editReply(removed.length ? "Removed <@" + userId + "> from bot moderators." : "That user is not a registered bot moderator.");
+    await interaction.editReply(removed.length ? "Removed <@" + userId + "> from developers." : "That user is not a registered developer.");
     return true;
   }
 }

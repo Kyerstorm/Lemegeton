@@ -109,7 +109,33 @@ impl DashboardStore {
                         name TEXT NOT NULL,
                         checksum TEXT NOT NULL,
                         applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    );"
+                    );
+                    CREATE TABLE IF NOT EXISTS dashboard_admin_totp (
+                        discord_id TEXT PRIMARY KEY,
+                        encrypted_secret TEXT NOT NULL,
+                        enabled_at INTEGER NOT NULL,
+                        last_counter INTEGER NOT NULL DEFAULT -1
+                    );
+                    CREATE TABLE IF NOT EXISTS dashboard_admin_totp_pending (
+                        discord_id TEXT PRIMARY KEY,
+                        encrypted_secret TEXT NOT NULL,
+                        expires_at INTEGER NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS dashboard_admin_totp_pending_expiry_idx
+                        ON dashboard_admin_totp_pending (expires_at);
+                    CREATE TABLE IF NOT EXISTS dashboard_admin_recovery_codes (
+                        discord_id TEXT NOT NULL,
+                        code_hash TEXT NOT NULL,
+                        created_at INTEGER NOT NULL,
+                        PRIMARY KEY (discord_id,code_hash)
+                    );
+                    CREATE TABLE IF NOT EXISTS dashboard_admin_sessions (
+                        session_id TEXT PRIMARY KEY,
+                        discord_id TEXT NOT NULL,
+                        verified_until INTEGER NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS dashboard_admin_sessions_expiry_idx
+                        ON dashboard_admin_sessions (verified_until);"
                 ).await?;
 
                  
@@ -482,6 +508,8 @@ pub(super) fn integer_field(row: &serde_json::Map<String, JsonValue>, name: &str
         .ok_or_else(|| format!("Dashboard libSQL result is missing integer column '{name}'."))
 }
 
+mod admin_audit;
+mod admin_mfa;
 mod cookies;
 mod oauth;
 mod rate_limit;

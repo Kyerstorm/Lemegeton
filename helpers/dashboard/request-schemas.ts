@@ -50,3 +50,9 @@ export const dashboardIssueRequestSchema = z.object({
 export const consentRequestSchema = z.object({
   accepted: z.literal(true),
 });
+
+export const adminPrincipalRequestSchema = z.object({
+  actor_id: discordSnowflake,
+  user_id: discordSnowflake,
+  role: z.enum(["developer", "administrator"]),
+});

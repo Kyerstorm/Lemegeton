@@ -43,12 +43,15 @@ These source-visible controls reflect the implementation after the 30 November 2
 
 - [x] Dashboard guild access is resolved against current Discord membership and guild permission data.
 - [x] First-run server-setup routes independently verify current guild membership and bot installation in Rust while preserving the recorded-inviter exception.
-- [x] Bot-wide moderator authority is resolved server-side by the Rust API.
+- [x] Global owner, developer and administrator roles are resolved server-side; the owner is protected from registry mutation and the bot bridge independently enforces who may change each registry.
 - [x] TypeScript bridge bearer authentication uses constant-time comparison.
 - [x] The shared Rust HTTP client refuses automatic redirects for Discord and private bridge requests, preventing bearer credential forwarding.
 - [x] Rust refuses to call the bridge when its configured bridge secret is shorter than 32 characters.
 - [x] Bridge URLs are restricted to loopback by the Rust configuration helper.
 - [x] Bridge routes perform additional actor/guild checks before protected operations.
+- [x] Global admin writes use the normal session, Origin, CSRF and write-rate-limit guard; operational reads and registry operations require a verified MFA grant.
+- [x] Administrator TOTP enrollment, replay-counter consumption, recovery-code use and verified-session grants are committed atomically.
+- [x] MFA secrets are encrypted at rest; recovery codes are one-use hashes; logout, MFA disable and principal removal revoke verified grants.
 - [x] Bridge JSON body parsing has a fixed upper bound.
 
 ### Picker, network and workers
@@ -105,6 +108,10 @@ These source-visible controls reflect the implementation after the 30 November 2
 ### Authentication and sessions
 
 - [x] PKCE S256 is implemented and covered by the RFC 7636 test vector plus a mocked authorization/token-exchange integration test.
+- [x] The admin step-up flow uses six-digit RFC 6238 TOTP, a bounded clock-skew window, replay prevention, per-account attempt limits and one-use recovery codes.
+- [ ] Run the new TOTP and atomic-store unit tests through a completed CI run; exercise enrollment, recovery, disable and role revocation against the built dashboard.
+- [x] Implement the protected `/admin` Next.js route and administrator UI using the existing dashboard session, policy-consent and CSRF helpers.
+- [ ] Run the frontend static export and browser acceptance for one-time-code autofill/paste, responsive behaviour, role-specific navigation and administrative mutations.
 - [ ] Verify the registered Discord OAuth client and exact production callback in the provider console and a live acceptance environment.
 - [ ] Redirect URI exactly matches the provider registration; no wildcard callback.
 - [x] OAuth state is single-use, time-bounded and bound to the initiating browser; callback failure paths clear current and legacy state cookies.

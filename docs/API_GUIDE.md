@@ -33,14 +33,15 @@ The HTTP router is registered in `web/backend/src/routes.rs`; request handling l
 | `GET` | `/health/ready` | Service readiness response for the deployment health check. |
 | `GET` | `/api/status` | Public dashboard status payload. |
 | `GET` | `/` | Dashboard home page. |
-| `GET` | `/login` | Discord sign-in page. |
+| `GET` | `/login` | Discord sign-in page; the public URL is extensionless even though the static export file is `login.html`. |
+| `GET` | `/admin` | Protected global admin page for the configured owner, bot developers and bot administrators. The Next.js route exports the page internally as `admin.html`; the public URL stays extensionless. |
 | `GET` | `/how-it-works` | Public product explanation page. |
 | `GET` | `/status` | Public status page. |
 | `GET` | `/terms-of-service`, `/privacy-policy`, `/community-guidelines`, `/copyright-complaints`, `/dmca` | Public policy pages. |
 | `GET` | `/{user_id}/{guild_id}` | Dashboard guild page; the subsequent API operations still perform their own authorization checks. |
 | `GET` | `/robots.txt`, `/sitemap.xml` | Crawler metadata. |
 
-The router also registers redirect aliases for a small number of public pages. Those aliases are navigation conveniences, not separate API resources.
+The router redirects legacy static-export filenames to extensionless public paths (for example, `/login.html` → `/login` and `/admin.html` → `/admin`). These aliases are navigation conveniences, not separate API resources.
 
 ### 2.2 OAuth, session, and consent
 
@@ -62,10 +63,30 @@ The session cookie name depends on secure-cookie configuration. Production uses 
 | Method | Path | Access / behavior |
 |---|---|---|
 | `GET` | `/api/system` | Requires a valid dashboard session. |
-| `GET` | `/api/integrations` | Requires a valid session and registered bot-moderator authority; exposes bot-wide integration status. |
-| `GET` | `/api/logs` | Requires a valid session and registered bot-moderator authority; only the supported `bot.log` and `dashboard.log` files are selectable. |
+| `GET` | `/api/integrations` | Requires a valid session and configured-owner or registered bot-developer authority; exposes bot-wide integration status. |
+| `GET` | `/api/logs` | Requires a valid session and configured-owner or registered bot-developer authority; only the supported `bot.log` and `dashboard.log` files are selectable. |
 
-Bot-moderator access is checked by the backend against the bot's current moderator registry. It is not inferred from a frontend toggle or guild role claim.
+Operator access is checked by the backend against the configured owner identity or current `bot_developers` registry. The legacy Rust `is_bot_moderator` helper grants owner/developer operator access; `bot_moderators` is no longer a distinct authority registry. Administrators do not inherit developer-only logs/integration access. Authority is never inferred from a frontend toggle or guild role claim.
+
+#### 2.3.1 Global admin control plane
+
+The admin backend recognises three global principals: the configured owner, registered developers in `bot_developers`, and registered administrators in `bot_administrators`. The owner is configured through `DASHBOARD_OWNER_IDS` and the existing `ADMIN_DISCORD_ID` owner setting; the configured owner cannot be changed through the registry. Developers can manage administrators, while only the owner can grant or revoke developer access. Admin registry reads and writes are checked by both Rust and the TypeScript bridge.
+
+| Method | Path | Access / behavior |
+|---|---|---|
+| `GET` | `/api/admin/bootstrap` | Requires a valid session and global admin role; returns role, permissions, CSRF token, session expiry and MFA state. It is exempt from the policy-consent gate so the UI can present that gate. |
+| `GET` | `/api/admin/2fa/status` | Requires a valid session and global admin role; returns MFA state and remaining recovery-code count. |
+| `POST` | `/api/admin/2fa/enroll` | Requires admin role, current consent, Origin and CSRF validation; starts a time-limited enrollment and returns the authenticator secret/URI. |
+| `POST` | `/api/admin/2fa/confirm` | Confirms enrollment with a TOTP code; enables MFA and returns one-use recovery codes once. |
+| `POST` | `/api/admin/2fa/verify` | Verifies a TOTP code and grants the current session an MFA step-up window. Replayed counters are rejected. |
+| `POST` | `/api/admin/2fa/recover` | Consumes one recovery code and grants the current session an MFA step-up window. |
+| `DELETE` | `/api/admin/2fa` | Disables MFA only from a session with a current verified MFA grant. |
+| `GET` | `/api/admin/overview`, `/api/admin/guilds`, `/api/admin/runtime`, `/api/admin/security`, `/api/admin/storage`, `/api/admin/settings` | Require an owner, developer or administrator session with verified MFA; return bounded operational information. |
+| `GET` | `/api/admin/principals` | Requires owner or developer authority and verified MFA; returns the developer and administrator registries. |
+| `POST`, `DELETE` | `/api/admin/principals` | Require owner or developer authority, verified MFA, Origin and CSRF; the bridge restricts developer registry changes to the owner. |
+| `POST` | `/api/admin/audit/checkpoint` | Requires owner or developer authority and verified MFA; verifies the ledger before creating a checkpoint. |
+
+Authenticator codes use RFC 6238 TOTP (six digits, 30-second period, one-step clock-skew allowance). Enrollment secrets are encrypted through the shared storage cipher; recovery codes are stored as SHA-256 hashes and consumed once. MFA grants are capped at eight hours or the dashboard session expiry, whichever comes first. Logout, MFA disable and principal removal revoke the relevant grants. State-changing admin endpoints use the normal Origin/CSRF/write-rate-limit guard; the MFA endpoints also apply per-account attempt limits.
 
 ### 2.4 Guild-scoped endpoints
 

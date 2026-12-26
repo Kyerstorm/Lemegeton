@@ -62,6 +62,10 @@ pub async fn dashboard_html(request: HttpRequest) -> HttpResponse {
     export_page("web/frontend/out/dashboard.html", page_nonce(&request)).await
 }
 
+pub async fn admin_html(request: HttpRequest) -> HttpResponse {
+    export_page("web/frontend/out/admin.html", page_nonce(&request)).await
+}
+
 pub async fn login_html(request: HttpRequest) -> HttpResponse {
     export_page("web/frontend/out/login.html", page_nonce(&request)).await
 }
