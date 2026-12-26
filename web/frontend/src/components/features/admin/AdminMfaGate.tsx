@@ -5,7 +5,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
 import { api, errorMessage } from "@/lib/api";
@@ -207,8 +206,8 @@ export function AdminMfaGate({
     void submitAuthenticatorCode(code);
   }, [stage, mode, code, busy, verificationState, submitAuthenticatorCode]);
 
-  const handleCodeChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.value.replace(/\D/g, "").slice(0, 6);
+  const handleCodeChange = (value: string) => {
+    const next = value.replace(/\D/g, "").slice(0, 6);
     setError("");
     setCode(next);
   };
