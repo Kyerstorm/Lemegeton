@@ -68,7 +68,7 @@ function record(
   title: string,
   url: string | null,
   category: MediaSourceSearchRecord["category"],
-  values: { summary?: string | null; date?: string | null; attribution?: string | null; ageRating?: string | null; organizationType?: string } = {},
+  values: { summary?: unknown; date?: unknown; attribution?: unknown; ageRating?: unknown; organizationType?: string } = {},
 ): MediaSourceSearchRecord | null {
   const source = getMediaSource(sourceId);
   if (!source || !title.trim() || !url) return null;
@@ -104,7 +104,7 @@ export function parseMalResults(payload: unknown, category: "anime" | "manga"): 
       title,
       "https://myanimelist.net/" + category + "/" + id,
       category,
-      { date: text(item.start_date, 40), ageRating },
+      { date: item.start_date, ageRating },
     );
     const people = category === "manga" && Array.isArray(item.authors) ? item.authors : [];
     const studios = category === "anime" && Array.isArray(item.studios) ? item.studios : [];
@@ -156,7 +156,7 @@ export function parseShikimoriResults(payload: unknown, category: "anime" | "man
       "https://shikimori.one/" + (category === "anime" ? "animes/" : "mangas/") + id,
       category,
       {
-        date: text(item.aired_on ?? item.released_on, 40),
+        date: item.aired_on ?? item.released_on,
         ageRating,
       },
     );
@@ -183,10 +183,10 @@ export function parseTvMazeResults(payload: unknown): MediaSourceSearchRecord[] 
     const name = text(show.name, 240);
     const url = safeProviderUrl(show.url, ["tvmaze.com"]);
     if (!Number.isSafeInteger(id) || !name || !url) return [];
-    const summary = text(show.summary, 600);
+    const summary = show.summary;
     const result = record("tvmaze", String(id), name, url, "screen", {
       summary,
-      date: text(show.premiered, 40),
+      date: show.premiered,
       attribution: "TVmaze data — CC BY-SA; retain attribution and ShareAlike terms.",
     });
     const network = object(show.network) ?? object(show.webChannel);
@@ -229,8 +229,8 @@ export function parseTvdbSearch(payload: unknown): MediaSourceSearchRecord[] {
     if ((typeof id !== "number" && typeof id !== "string") || !title) return [];
     const url = "https://thetvdb.com/" + (item?.type === "movie" ? "movies/" : "series/") + encodeURIComponent(String(id));
     const result = record("thetvdb", String(id), title, url, "screen", {
-      summary: text(item?.overview, 600),
-      date: text(item?.year ?? item?.firstAired, 40),
+      summary: item?.overview,
+      date: item?.year ?? item?.firstAired,
       attribution: "Metadata provided by TheTVDB.com",
     });
     return result ? [result] : [];
@@ -285,8 +285,8 @@ export function parseHardcoverSearch(payload: unknown): MediaSourceSearchRecord[
     const slug = text(item?.slug, 180);
     const url = slug ? "https://hardcover.app/books/" + encodeURIComponent(slug) : "https://hardcover.app/search?q=" + encodeURIComponent(title);
     const result = record("hardcover", String(id), title, url, "book", {
-      summary: text(item?.description, 600),
-      date: text(item?.release_date ?? item?.release_year, 40),
+      summary: item?.description,
+      date: item?.release_date ?? item?.release_year,
     });
     return result ? [result] : [];
   }).slice(0, 10);
@@ -301,7 +301,7 @@ export function parseComicVineSearch(payload: unknown): MediaSourceSearchRecord[
     const title = text(item?.name, 240);
     const url = safeProviderUrl(item?.site_detail_url, ["comicvine.gamespot.com"]);
     if (!Number.isSafeInteger(id) || !title || !url) return [];
-    const result = record("comic-vine", String(id), title, url, "book", { summary: text(item?.deck, 500) });
+    const result = record("comic-vine", String(id), title, url, "book", { summary: item?.deck });
     return result ? [result] : [];
   }).slice(0, 10);
 }
@@ -316,7 +316,7 @@ export function parseLastFmArtists(payload: unknown): MediaSourceSearchRecord[] 
     const id = text(item?.mbid, 80) ?? name;
     if (!name || !url || !id) return [];
     const result = record("last-fm", id, name, url, "music", {
-      summary: text(item?.listeners, 100) ? "Listeners: " + text(item?.listeners, 100) : null,
+      summary: typeof item?.listeners === "string" && item.listeners.trim() ? "Listeners: " + item.listeners : null,
     });
     return result ? [result] : [];
   }).slice(0, 10);
