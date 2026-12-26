@@ -23,16 +23,16 @@ type Moderator = Record<string, unknown> & { discord_id: string; username: strin
 async function getModerators(): Promise<Moderator[]> {
   return query<Moderator>(
     `SELECT discord_id::text, username, added_by::text, created_at
-       FROM bot_moderators ORDER BY created_at ASC, discord_id ASC`,
+       FROM bot_developers ORDER BY created_at ASC, discord_id ASC`,
   );
 }
 
 function panel(rows: Moderator[]): EmbedBuilder {
-  const embed = new EmbedBuilder().setColor(0x5865f2).setTitle(emoji.crown + " Bot moderators")
+  const embed = new EmbedBuilder().setColor(0x5865f2).setTitle(emoji.crown + " Developers")
     .setDescription("Bot-wide moderators can inspect diagnostic records and manage trusted bot operations.")
-    .setFooter({ text: rows.length + " registered bot moderator" + (rows.length === 1 ? "" : "s") });
+    .setFooter({ text: rows.length + " registered developer" + (rows.length === 1 ? "" : "s") });
   if (!rows.length) {
-    embed.addFields({ name: "No moderators configured", value: "The configured ADMIN_DISCORD_ID remains an administrator. Use Add to grant another moderator access." });
+    embed.addFields({ name: "No developers configured", value: "The configured ADMIN_DISCORD_ID remains an administrator. Use Add to grant another moderator access." });
   } else {
     for (const row of rows.slice(0, 25)) {
       const date = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
@@ -42,7 +42,7 @@ function panel(rows: Moderator[]): EmbedBuilder {
         inline: false,
       });
     }
-    if (rows.length > 25) embed.setDescription("Showing 25 of " + rows.length + " bot moderators.");
+    if (rows.length > 25) embed.setDescription("Showing 25 of " + rows.length + " developers.");
   }
   return embed;
 }
@@ -51,8 +51,8 @@ function controls(): ActionRowBuilder<ButtonBuilder>[] {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("moderators:refresh").setLabel("Refresh").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId("moderators:add").setLabel("Add moderator").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId("moderators:remove").setLabel("Remove moderator").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId("moderators:add").setLabel("Add developer").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId("moderators:remove").setLabel("Remove developer").setStyle(ButtonStyle.Danger),
     ),
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId("moderators:about").setLabel("About permissions").setStyle(ButtonStyle.Secondary),
@@ -84,15 +84,15 @@ export class BotModeratorsCommand implements FeatureCommand {
       await interaction.reply({ content: "This command is available only in the configured bot operations server.", flags: MessageFlags.Ephemeral });
       return false;
     }
-    if (!await isBotModerator(interaction.user.id, this.administratorId)) {
-      await interaction.reply({ content: "Only existing bot moderators can manage this list.", flags: MessageFlags.Ephemeral });
+    if (!this.administratorId || interaction.user.id !== this.administratorId) {
+      await interaction.reply({ content: "Only the configured owner can manage developers.", flags: MessageFlags.Ephemeral });
       return false;
     }
     return true;
   }
 
   readonly data = new SlashCommandBuilder().setName(COMMAND_METADATA.moderators.name)
-    .setDescription("Manage bot-wide moderators (bot moderators only)");
+    .setDescription("Manage global developers (bot moderators only)");
 
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     if (!await this.authorize(interaction)) return;
@@ -114,7 +114,7 @@ export class BotModeratorsCommand implements FeatureCommand {
       return true;
     }
     if (action === "about") {
-      const embed = new EmbedBuilder().setColor(0x5865f2).setTitle("About bot moderators")
+      const embed = new EmbedBuilder().setColor(0x5865f2).setTitle("About developers")
         .setDescription("Bot moderators have global permissions across all guilds.")
         .addFields(
           { name: "Access", value: "Inspect issue records from any connected server using /log in the dedicated operations server, and manage the bot moderator list.", inline: false },

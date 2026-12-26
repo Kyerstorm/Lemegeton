@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import type { BotConfig } from "../../helpers/runtime/config.js";
 import type { FeatureCommand } from "../../helpers/commands/command.js";
-import { isBotModerator, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
+import { isBotDeveloper, isModeratorCommandGuild } from "../../helpers/commands/moderation.js";
 import { linkAniListAccount } from "../../helpers/profiles/profile.js";
 import { createInteractionIssueLog, issueHashNotice } from "../../helpers/runtime/issue-logs.js";
 import { safeInteractionErrorMessage } from "../../helpers/commands/command-errors.js";
@@ -36,7 +36,7 @@ export class AdminLoginCommand implements FeatureCommand {
       await interaction.reply({ content: "This command is available only in the configured bot operations server.", flags: MessageFlags.Ephemeral });
       return false;
     }
-    if (!await isBotModerator(interaction.user.id, this.config.adminDiscordId)) {
+    if (!await isBotDeveloper(interaction.user.id, this.config.adminDiscordId)) {
       await interaction.reply({ content: "Only bot moderators can connect another member's AniList account.", flags: MessageFlags.Ephemeral });
       return false;
     }
