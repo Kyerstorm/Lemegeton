@@ -26,7 +26,7 @@
     "clean": "node scripts/clean.mjs",
     "release:preflight": "node scripts/release-preflight.mjs",
     "acceptance:workers": "node scripts/acceptance/workers.mjs",
-    "acceptance:storage-restore": "node scripts/acceptance/storage-restore.mjs",
+    "acceptance:storage-restore": "npm run build && node --env-file-if-exists=.env scripts/acceptance/storage-restore.mjs",
     "test:scripts": "node --test src/tests/scripts-tooling.test.mjs",
     "performance:bench": "npm run build && node scripts/performance/bench.mjs",
     "quality:biome": "biome ci web/frontend/src/hooks scripts/audit-dependencies.mjs scripts/audit-regex.mjs",
