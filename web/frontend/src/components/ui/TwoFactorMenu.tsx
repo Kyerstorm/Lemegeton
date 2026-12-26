@@ -250,7 +250,7 @@ function CodeEntry({
               autoComplete="one-time-code"
               spellCheck={false}
               aria-describedby="admin-authenticator-hint"
-              pasteTransformer={pasted => pasted.replace(/\\D/g, "").slice(0, 6)}
+              pasteTransformer={pasted => pasted.replace(/\D/g, "").slice(0, 6)}
               containerClassName="group relative w-full"
               render={({ slots }) => (
                 <LayoutGroup id="admin-mfa-code">
