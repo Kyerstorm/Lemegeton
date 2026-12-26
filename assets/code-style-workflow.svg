@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" role="img" aria-labelledby="title desc" focusable="false">
+  <title id="title">Lemegeton code boundaries and review path</title>
+  <desc id="desc">Discord and dashboard requests enter through their own boundary handlers, converge on reusable domain helpers, and reach provider or persistence adapters through explicit interfaces. A final verification rail checks scope, authorization, error handling, and tests.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#252a27" opacity=".055"/></pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#777e78"/></marker>
+    <marker id="accentArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ad563f"/></marker>
+    <style>
+      text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:#222824}
+      .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.04em}
+      .eyebrow{font-size:12px;font-weight:700;letter-spacing:.14em;fill:#747b75}
+      .heading{font-size:34px;font-weight:650;letter-spacing:-.04em}
+      .sub{font-size:15px;fill:#69716a}
+      .node-title{font-size:19px;font-weight:650;letter-spacing:-.02em}
+      .body{font-size:14px;fill:#59615b}
+      .tag{font-size:10px;font-weight:700;letter-spacing:.1em;fill:#6c746e}
+      .line{fill:none;stroke:#8b928c;stroke-width:1.6;marker-end:url(#arrow)}
+      .flow{stroke-dasharray:7 7;animation:travel 18s linear infinite}
+      .accent-line{fill:none;stroke:#ad563f;stroke-width:2;marker-end:url(#accentArrow)}
+      .card{fill:#fff;stroke:#d9ddd7;stroke-width:1.2}
+      .soft{fill:#f0f1ed;stroke:#d9ddd7;stroke-width:1.1}
+      .accent-card{fill:#f8efeb;stroke:#bd7967;stroke-width:1.5}
+      .rule{stroke:#d6dad4;stroke-width:1}
+      @keyframes travel{to{stroke-dashoffset:-112}}
+      @media(prefers-reduced-motion:reduce){.flow{animation:none}}
+    </style>
+  </defs>
+  <rect width="1440" height="760" fill="#f7f7f3"/>
+  <rect width="1440" height="760" fill="url(#grid)"/>
+  <text x="72" y="66" class="eyebrow">ENGINEERING STANDARD / 01</text>
+  <text x="72" y="112" class="heading">Keep each boundary honest.</text>
+  <text x="72" y="143" class="sub">Entry points translate requests. Domain code owns decisions. Adapters own the outside world.</text>
+  <g transform="translate(72 188)">
+    <text x="0" y="0" class="eyebrow">ENTRY SURFACES</text>
+    <rect x="0" y="22" width="252" height="108" rx="8" class="card"/>
+    <text x="22" y="54" class="tag mono">DISCORD</text>
+    <text x="22" y="82" class="node-title">Feature command</text>
+    <text x="22" y="107" class="body">Slash · button · modal</text>
+    <rect x="0" y="148" width="252" height="108" rx="8" class="card"/>
+    <text x="22" y="180" class="tag mono">DASHBOARD</text>
+    <text x="22" y="208" class="node-title">Axum route</text>
+    <text x="22" y="233" class="body">Session · CSRF · guild gate</text>
+  </g>
+  <g transform="translate(392 242)">
+    <text x="0" y="-54" class="eyebrow">TRANSLATE AT THE EDGE</text>
+    <rect x="0" y="-32" width="252" height="170" rx="8" class="soft"/>
+    <text x="22" y="4" class="tag mono">HANDLER</text>
+    <text x="22" y="38" class="node-title">Validate &amp; route</text>
+    <text x="22" y="69" class="body">Parse external input</text>
+    <text x="22" y="92" class="body">Resolve actor and guild</text>
+    <text x="22" y="115" class="body">Acknowledge / respond</text>
+  </g>
+  <g transform="translate(722 242)">
+    <text x="0" y="-54" class="eyebrow">REUSABLE BEHAVIOUR</text>
+    <rect x="0" y="-32" width="252" height="170" rx="8" class="accent-card"/>
+    <text x="22" y="4" class="tag mono" style="fill:#a55440">DOMAIN HELPERS</text>
+    <text x="22" y="38" class="node-title">Make the decision</text>
+    <text x="22" y="69" class="body">Media · archive · community</text>
+    <text x="22" y="92" class="body">Permissions · policy · matching</text>
+    <text x="22" y="115" class="body">Guild-aware operations</text>
+  </g>
+  <g transform="translate(1052 242)">
+    <text x="0" y="-54" class="eyebrow">EXTERNAL / DURABLE PORTS</text>
+    <rect x="0" y="-32" width="316" height="76" rx="8" class="card"/>
+    <text x="22" y="0" class="tag mono">PROVIDER ADAPTERS</text>
+    <text x="22" y="25" class="body">Authentication · HTTP · parsing · provenance</text>
+    <rect x="0" y="62" width="316" height="76" rx="8" class="card"/>
+    <text x="22" y="94" class="tag mono">PERSISTENCE ADAPTERS</text>
+    <text x="22" y="119" class="body">libSQL · RocksDB · bounded file I/O</text>
+  </g>
+  <path d="M324 242H378V294H392" class="line"/>
+  <path d="M324 390H360V346H392" class="line"/>
+  <path d="M644 294H722" class="accent-line flow"/>
+  <path d="M974 294H1028V248H1052" class="line"/>
+  <path d="M974 346H1028V342H1052" class="line"/>
+  <text x="681" y="262" class="tag mono" text-anchor="middle" style="fill:#ad563f">DOMAIN CONTRACT</text>
+  <g transform="translate(72 506)">
+    <path d="M0 0H1296" class="rule"/>
+    <text x="0" y="38" class="eyebrow">REVIEW GATE / EVERY CHANGE</text>
+    <g transform="translate(0 62)">
+      <rect x="0" y="0" width="306" height="94" rx="7" class="card"/>
+      <text x="18" y="30" class="tag mono">01 / SCOPE</text>
+      <text x="18" y="58" class="node-title" style="font-size:16px">Who owns this data?</text>
+      <text x="18" y="78" class="body" style="font-size:12px">Guild · user · global</text>
+      <rect x="330" y="0" width="306" height="94" rx="7" class="card"/>
+      <text x="348" y="30" class="tag mono">02 / AUTHORITY</text>
+      <text x="348" y="58" class="node-title" style="font-size:16px">Can this actor do it?</text>
+      <text x="348" y="78" class="body" style="font-size:12px">Re-check at execution</text>
+      <rect x="660" y="0" width="306" height="94" rx="7" class="card"/>
+      <text x="678" y="30" class="tag mono">03 / FAILURE</text>
+      <text x="678" y="58" class="node-title" style="font-size:16px">Can it fail safely?</text>
+      <text x="678" y="78" class="body" style="font-size:12px">Bound · validate · diagnose</text>
+      <rect x="990" y="0" width="306" height="94" rx="7" class="card"/>
+      <text x="1008" y="30" class="tag mono">04 / EVIDENCE</text>
+      <text x="1008" y="58" class="node-title" style="font-size:16px">What proves it?</text>
+      <text x="1008" y="78" class="body" style="font-size:12px">Focused tests · diff review</text>
+    </g>
+  </g>
+  <text x="1368" y="724" class="tag mono" text-anchor="end">LEMEGETON / V3</text>
+</svg>

@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1120" viewBox="0 0 1440 1120" role="img" aria-labelledby="title desc">
+  <title id="title">Lemegeton v3 security and release-integrity flow</title>
+  <desc id="desc">Discord and browser requests enter the Rust authentication boundary, pass through the private bot bridge, and reach guild-scoped data stores. Network requests are validated and sent through isolated workers. Security events enter a keyed audit chain. The separate release pipeline runs pinned actions and checks, produces a container SBOM and checksum, then publishes build provenance for the SBOM on trusted pushes.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0 0L9 4.5L0 9Z" fill="#a5a5a5"/>
+    </marker>
+    <style>
+      *{box-sizing:border-box}
+      text{font-family:"Geist","Inter","DejaVu Sans",Arial,sans-serif}
+      .bg{fill:#070707}
+      .boundary{fill:#090909;stroke:#555;stroke-width:1.2;stroke-dasharray:6 6}
+      .card{fill:#101010;stroke:#555;stroke-width:1.2}
+      .subcard{fill:#151515;stroke:#414141;stroke-width:1}
+      .divider{stroke:#333;stroke-width:1}
+      .arrow{fill:none;stroke:#aaa;stroke-width:1.7;marker-end:url(#arrow)}
+      .dashed{fill:none;stroke:#777;stroke-width:1.5;stroke-dasharray:5 6;marker-end:url(#arrow)}
+      .eyebrow{fill:#999;font:500 12px "DejaVu Sans Mono",monospace;letter-spacing:1.8px}
+      .title{fill:#f4f4f4;font-size:38px;font-weight:600;letter-spacing:-.8px}
+      .heading{fill:#eee;font-size:19px;font-weight:600}
+      .body{fill:#c4c4c4;font-size:14px}
+      .small{fill:#999;font-size:12px}
+      .mono{fill:#e2e2e2;font:500 12px "DejaVu Sans Mono",monospace}
+      @media(prefers-reduced-motion:reduce){.arrow,.dashed{marker-end:url(#arrow)}}
+    </style>
+  </defs>
+
+  <rect class="bg" width="1440" height="1120"/>
+  <text class="eyebrow" x="64" y="58">LEMEGETON / SECURITY SERIES</text>
+  <text class="title" x="64" y="112">TRUST, DATA &amp; RELEASE INTEGRITY</text>
+  <text class="eyebrow" x="1376" y="60" text-anchor="end">V3 / FINAL HARDENING STAGE</text>
+  <path class="divider" d="M64 140H1376"/>
+  <text class="small" x="64" y="174">Each boundary checks identity, scope and input before it hands work to the next service.</text>
+
+  <text class="eyebrow" x="64" y="218">01 / REQUEST AND AUTHORITY</text>
+  <rect class="boundary" x="64" y="240" width="250" height="302" rx="8"/>
+  <text class="eyebrow" x="84" y="270">EXTERNAL ACTORS</text>
+  <g transform="translate(84 292)">
+    <rect class="card" width="210" height="94" rx="6"/>
+    <text class="heading" x="16" y="32">Discord</text>
+    <text class="body" x="16" y="58">Gateway interactions</text>
+    <text class="small" x="16" y="78">Signed-in actor and guild</text>
+  </g>
+  <g transform="translate(84 410)">
+    <rect class="card" width="210" height="94" rx="6"/>
+    <text class="heading" x="16" y="32">Browser</text>
+    <text class="body" x="16" y="58">Dashboard requests</text>
+    <text class="small" x="16" y="78">Session cookie and CSRF</text>
+  </g>
+
+  <rect class="boundary" x="358" y="240" width="370" height="302" rx="8"/>
+  <text class="eyebrow" x="380" y="270">IDENTITY BOUNDARY / RUST API</text>
+  <g transform="translate(380 292)">
+    <rect class="card" width="326" height="94" rx="6"/>
+    <text class="heading" x="16" y="32">OAuth transaction</text>
+    <text class="body" x="16" y="58">PKCE S256 · browser-bound nonce</text>
+    <text class="small" x="16" y="78">Short-lived, single-use state</text>
+  </g>
+  <g transform="translate(380 410)">
+    <rect class="card" width="326" height="94" rx="6"/>
+    <text class="heading" x="16" y="32">Session and policy gate</text>
+    <text class="body" x="16" y="58">Encrypted tokens · expiry · refresh lease</text>
+    <text class="small" x="16" y="78">CSRF · Origin · live guild permission checks</text>
+  </g>
+
+  <rect class="boundary" x="772" y="240" width="264" height="302" rx="8"/>
+  <text class="eyebrow" x="794" y="270">APPLICATION AUTHORITY</text>
+  <g transform="translate(794 292)">
+    <rect class="card" width="220" height="94" rx="6"/>
+    <text class="heading" x="16" y="32">TypeScript bot</text>
+    <text class="body" x="16" y="58">Commands and services</text>
+    <text class="small" x="16" y="78">Current actor and guild scope</text>
+  </g>
+  <g transform="translate(794 410)">
+    <rect class="card" width="220" height="94" rx="6"/>
+    <text class="heading" x="16" y="32">Private bridge</text>
+    <text class="body" x="16" y="58">Loopback · bearer secret</text>
+    <text class="small" x="16" y="78">Narrow routes; recheck authority</text>
+  </g>
+
+  <rect class="boundary" x="1080" y="240" width="296" height="302" rx="8"/>
+  <text class="eyebrow" x="1102" y="270">PRIVATE DATA PLANE</text>
+  <g transform="translate(1102 292)">
+    <rect class="card" width="252" height="64" rx="6"/>
+    <text class="heading" x="16" y="27">libSQL</text>
+    <text class="small" x="16" y="48">Guild records · encrypted sessions</text>
+  </g>
+  <g transform="translate(1102 372)">
+    <rect class="card" width="252" height="64" rx="6"/>
+    <text class="heading" x="16" y="27">RocksDB</text>
+    <text class="small" x="16" y="48">Private, authenticated objects</text>
+  </g>
+  <g transform="translate(1102 452)">
+    <rect class="card" width="252" height="64" rx="6"/>
+    <text class="heading" x="16" y="27">Encrypted backups</text>
+    <text class="small" x="16" y="48">Signed manifest · isolated restore</text>
+  </g>
+
+  <path class="arrow" d="M314 340H378"/>
+  <path class="arrow" d="M314 458H378"/>
+  <path class="arrow" d="M728 340H792"/>
+  <path class="arrow" d="M728 458H792"/>
+  <path class="arrow" d="M1036 420H1100"/>
+  <text class="small" x="346" y="325" text-anchor="middle">identity</text>
+  <text class="small" x="758" y="325" text-anchor="middle">authorised</text>
+  <text class="small" x="1058" y="402" text-anchor="middle">scoped</text>
+
+  <path class="divider" d="M64 580H1376"/>
+  <text class="eyebrow" x="64" y="620">02 / NETWORK, WORKERS AND AUDIT</text>
+
+  <rect class="boundary" x="64" y="644" width="408" height="214" rx="8"/>
+  <text class="eyebrow" x="86" y="674">OUTBOUND REQUEST CONTROL</text>
+  <text class="heading" x="86" y="712">Validate before connecting</text>
+  <text class="body" x="86" y="742">URL and public IPv4/IPv6 address checks</text>
+  <text class="body" x="86" y="768">Resolve once, pin the validated destination</text>
+  <text class="body" x="86" y="794">Recheck every redirect; stop after five hops</text>
+  <text class="mono" x="86" y="830">RESPONSE CEILING / 5 MiB</text>
+
+  <rect class="boundary" x="516" y="644" width="408" height="214" rx="8"/>
+  <text class="eyebrow" x="538" y="674">RESTRICTED EXECUTION</text>
+  <text class="heading" x="538" y="712">Isolated workers</text>
+  <text class="body" x="538" y="742">Botasaurus · Firecrawl Local</text>
+  <text class="body" x="538" y="768">Allowlisted environment and private service routes</text>
+  <text class="body" x="538" y="794">Validate public targets; treat all output as untrusted</text>
+  <text class="mono" x="538" y="830">BOUNDED JOBS / NO BOT CREDENTIALS</text>
+
+  <rect class="boundary" x="968" y="644" width="408" height="214" rx="8"/>
+  <text class="eyebrow" x="990" y="674">TAMPER-EVIDENT AUDIT</text>
+  <text class="heading" x="990" y="712">Record and verify security events</text>
+  <text class="body" x="990" y="742">Typed event · actor · guild · correlation ID</text>
+  <text class="body" x="990" y="768">Sequence and previous HMAC are committed</text>
+  <text class="body" x="990" y="794">Retained key ring · checkpoints · verification</text>
+  <text class="mono" x="990" y="830">OFF-HOST ANCHORING STILL REQUIRED</text>
+
+  <path class="dashed" d="M904 542V604H268V642"/>
+  <path class="arrow" d="M472 750H514"/>
+  <path class="dashed" d="M924 750H966"/>
+  <path class="dashed" d="M904 502H1048V644"/>
+  <text class="small" x="490" y="733" text-anchor="middle">public fetch</text>
+
+  <path class="divider" d="M64 892H1376"/>
+  <text class="eyebrow" x="64" y="932">03 / BUILD AND RELEASE INTEGRITY</text>
+
+  <rect class="boundary" x="64" y="954" width="1312" height="126" rx="8"/>
+  <g transform="translate(86 976)">
+    <rect class="subcard" width="260" height="80" rx="6"/>
+    <text class="heading" x="16" y="29">GitHub Actions</text>
+    <text class="small" x="16" y="52">SHA-pinned actions · read-only default</text>
+    <text class="small" x="16" y="70">Untrusted PRs do not get attest permissions</text>
+  </g>
+  <g transform="translate(392 976)">
+    <rect class="subcard" width="260" height="80" rx="6"/>
+    <text class="heading" x="16" y="29">Required checks</text>
+    <text class="small" x="16" y="52">Tests · audits · scans · container build</text>
+    <text class="small" x="16" y="70">Aggregate result fails closed</text>
+  </g>
+  <g transform="translate(698 976)">
+    <rect class="subcard" width="260" height="80" rx="6"/>
+    <text class="heading" x="16" y="29">Image SBOM + SHA-256</text>
+    <text class="small" x="16" y="52">CycloneDX inventory and checksum</text>
+    <text class="small" x="16" y="70">Checksum detects changes; it is not identity</text>
+  </g>
+  <g transform="translate(1004 976)">
+    <rect class="subcard" width="348" height="80" rx="6"/>
+    <text class="heading" x="16" y="29">GitHub build provenance</text>
+    <text class="small" x="16" y="52">Attests the SBOM digest to the workflow</text>
+    <text class="small" x="16" y="70">Not a reproducible-build or safety guarantee</text>
+  </g>
+  <path class="arrow" d="M346 1016H390"/>
+  <path class="arrow" d="M652 1016H696"/>
+  <path class="arrow" d="M958 1016H1002"/>
+  <text class="small" x="64" y="1104">The audit chain protects event integrity only while its key and host remain trusted; use off-host checkpoints for stronger recovery evidence.</text>
+</svg>

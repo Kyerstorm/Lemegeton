@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 300" role="img" aria-labelledby="cap-flow-title cap-flow-desc">
+  <title id="cap-flow-title">Cap sign-in verification flow</title>
+  <desc id="cap-flow-desc">The login form sends a solved Cap token to Rust. Rust verifies it with capd. Only a successful verification permits creation of Discord OAuth state.</desc>
+  <defs>
+    <marker id="cap-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0 0 L6 3 L0 6" fill="none" stroke="#a3a3a3" stroke-width="1.2"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1038" height="298" rx="12" fill="#0b0b0b" stroke="#353535"/>
+  <g fill="#f3f3f3" font-family="Geist,Arial,sans-serif">
+    <text x="32" y="38" font-size="11" letter-spacing="2.2" fill="#969696">PUBLIC SIGN-IN / SERVER VERIFICATION</text>
+    <text x="32" y="65" font-size="18" font-weight="600">A token is not an authorization decision.</text>
+  </g>
+  <g stroke="#484848" stroke-width="1" fill="#111">
+    <rect x="32" y="104" width="210" height="116" rx="8"/>
+    <rect x="300" y="104" width="210" height="116" rx="8"/>
+    <rect x="570" y="104" width="210" height="116" rx="8"/>
+    <rect x="838" y="104" width="170" height="116" rx="8"/>
+  </g>
+  <g fill="#f4f4f4" font-family="Geist,Arial,sans-serif">
+    <text x="50" y="132" font-size="10" letter-spacing="1.5" fill="#9a9a9a">01 / BROWSER</text>
+    <text x="50" y="160" font-size="15" font-weight="600">Login form</text>
+    <text x="50" y="183" font-size="11" fill="#b0b0b0">cap-widget</text>
+    <text x="50" y="200" font-size="11" fill="#b0b0b0">hidden cap-token</text>
+    <text x="318" y="132" font-size="10" letter-spacing="1.5" fill="#9a9a9a">02 / AXUM</text>
+    <text x="318" y="160" font-size="15" font-weight="600">OAuth start</text>
+    <text x="318" y="183" font-size="11" fill="#b0b0b0">Origin + rate limit</text>
+    <text x="318" y="200" font-size="11" fill="#b0b0b0">verify before state</text>
+    <text x="588" y="132" font-size="10" letter-spacing="1.5" fill="#9a9a9a">03 / CAPD</text>
+    <text x="588" y="160" font-size="15" font-weight="600">Site verification</text>
+    <text x="588" y="183" font-size="11" fill="#b0b0b0">private secret</text>
+    <text x="588" y="200" font-size="11" fill="#b0b0b0">single-use token</text>
+    <text x="856" y="132" font-size="10" letter-spacing="1.5" fill="#9a9a9a">04 / DISCORD</text>
+    <text x="856" y="160" font-size="15" font-weight="600">OAuth redirect</text>
+    <text x="856" y="183" font-size="11" fill="#b0b0b0">only on success</text>
+  </g>
+  <g fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#cap-arrow)">
+    <path d="M244 162 H292"/>
+    <path d="M512 162 H562"/>
+    <path d="M782 162 H830"/>
+  </g>
+  <g fill="#a3a3a3" font-family="Geist Mono,monospace" font-size="9">
+    <text x="254" y="147">POST</text>
+    <text x="520" y="147">verify</text>
+    <text x="790" y="147">success</text>
+  </g>
+  <text x="32" y="264" font-family="Geist,Arial,sans-serif" font-size="11" fill="#a0a0a0">Rejected token · replay · timeout · misconfiguration → no OAuth state and no redirect.</text>
+</svg>

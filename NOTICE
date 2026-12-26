@@ -1,0 +1,43 @@
+Lemegeton
+Copyright 2025-2026 Kyerstorm
+
+PROJECT LICENCE
+
+Original Lemegeton project source code in this distribution is licensed under
+the MIT + No Capture License, version 1.1 (MITNC-1.1). The complete, unmodified
+licence text is provided in the LICENSE file at the repository root.
+
+UPSTREAM LICENCE CREDIT AND SUPPORT
+
+MITNC-1.1 is published by The Shop:
+https://github.com/the-shop/mitnc
+
+Copyright (c) 2026 The Shop.
+
+Lemegeton gives The Shop and the MITNC project substantial credit and
+expressly supports their work. We are grateful for the licence and its
+continued stewardship, and encourage users to visit and support the original
+project. The upstream licence is reproduced verbatim; this acknowledgement
+does not claim a formal partnership, sponsorship, endorsement or affiliation.
+
+PROJECT ATTRIBUTION AND SCOPE
+
+Lemegeton — https://github.com/Kyerstorm/Lemegeton
+Copyright 2025-2026 Kyerstorm.
+
+This notice applies only to original Lemegeton project material within the
+scope of MITNC-1.1. Third-party dependencies, fonts, icons, media, trademarks,
+provider data, generated assets and user submissions are not relicensed by
+this notice. They remain subject to their respective rights, licences,
+notices and terms. See docs/legal/OPEN_SOURCE_LICENSES.md for the project and
+third-party licence register.
+
+Earlier revisions or releases of Lemegeton that were distributed under
+Apache-2.0 remain subject to the terms that accompanied those versions. This
+notice does not purport to revoke rights already granted under earlier
+distributions.
+
+MITNC-1.1 requires copies and substantial portions of covered work to retain
+the upstream copyright notice, the complete licence, its SPDX identifier and
+any linked attribution or rights-management identifiers. Keep the LICENSE
+file intact when redistributing covered material.

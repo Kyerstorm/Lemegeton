@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="920" viewBox="0 0 1600 920" role="img" aria-labelledby="sr-title sr-desc">
+  <title id="sr-title">Lemegeton security requirements lifecycle</title>
+  <desc id="sr-desc">A five-stage security lifecycle: define assets and invariants, model threats, enforce controls, verify evidence, and operate and improve. A continuous governance rail connects the stages.</desc>
+  <defs>
+    <marker id="sr-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#bcbcbc"/></marker>
+    <style>
+      text{font-family:"Geist","DejaVu Sans",Arial,sans-serif}
+      .bg{fill:#050505}.panel{fill:#0b0b0b;stroke:#414141;stroke-width:1.2}.inner{fill:#111;stroke:#363636;stroke-width:1}
+      .rule{stroke:#343434;stroke-width:1}.eyebrow{fill:#969696;font:500 13px "Geist Mono","DejaVu Sans Mono",monospace;letter-spacing:2px}
+      .title{fill:#f3f3f3;font-size:42px;font-weight:600;letter-spacing:-1px}.heading{fill:#ededed;font-size:22px;font-weight:600}
+      .body{fill:#bdbdbd;font-size:16px}.small{fill:#929292;font-size:13px}.mono{fill:#ededed;font:500 13px "Geist Mono","DejaVu Sans Mono",monospace}
+      .number{fill:#f1f1f1;font:500 18px "Geist Mono","DejaVu Sans Mono",monospace}
+      .connector{fill:none;stroke:#777;stroke-width:1.5;marker-end:url(#sr-arrow)}
+      .trace{fill:none;stroke:#c7c7c7;stroke-width:2;stroke-dasharray:5 10;animation:sr-dash 3.4s linear infinite}
+      .dot{fill:#f1f1f1;opacity:.8}
+      @keyframes sr-dash{to{stroke-dashoffset:-60}}
+      @media(prefers-reduced-motion:reduce){.trace{animation:none;stroke-dasharray:none}.dot{display:none}}
+    </style>
+  </defs>
+  <rect class="bg" width="1600" height="920"/>
+  <text class="eyebrow" x="72" y="66">LEMEGETON / SECURITY SERIES</text>
+  <text class="title" x="72" y="124">SECURITY REQUIREMENTS</text>
+  <text class="eyebrow" x="1528" y="68" text-anchor="end">01 / CONTROL LIFECYCLE</text>
+  <path class="rule" d="M72 154H1528"/>
+  <text class="small" x="72" y="202">Security is a release property. Every requirement has an owner, enforcement point and verifiable evidence.</text>
+  <path class="connector" d="M340 420H382"/><path class="connector" d="M640 420H682"/><path class="connector" d="M940 420H982"/><path class="connector" d="M1240 420H1282"/>
+  <g transform="translate(72 268)"><rect class="panel" width="268" height="304" rx="10"/><text class="eyebrow" x="24" y="38">01 / DEFINE</text><text class="number" x="24" y="82">01</text><text class="heading" x="24" y="124">Assets &amp; invariants</text><path class="rule" d="M24 148H244"/><text class="body" x="24" y="184">Classify data</text><text class="body" x="24" y="216">Name trust boundaries</text><text class="body" x="24" y="248">Set tenant invariants</text><text class="small" x="24" y="281">Owner · scope · consequence</text></g>
+  <g transform="translate(382 268)"><rect class="panel" width="258" height="304" rx="10"/><text class="eyebrow" x="24" y="38">02 / MODEL</text><text class="number" x="24" y="82">02</text><text class="heading" x="24" y="124">Threats &amp; abuse</text><path class="rule" d="M24 148H234"/><text class="body" x="24" y="184">Actors and entry points</text><text class="body" x="24" y="216">STRIDE and misuse cases</text><text class="body" x="24" y="248">Prioritised risk register</text><text class="small" x="24" y="281">Likelihood · impact · evidence</text></g>
+  <g transform="translate(682 268)"><rect class="panel" width="258" height="304" rx="10"/><text class="eyebrow" x="24" y="38">03 / ENFORCE</text><text class="number" x="24" y="82">03</text><text class="heading" x="24" y="124">Controls at boundaries</text><path class="rule" d="M24 148H234"/><text class="body" x="24" y="184">Authenticate and authorise</text><text class="body" x="24" y="216">Scope and bound data</text><text class="body" x="24" y="248">Fail closed on uncertainty</text><text class="small" x="24" y="281">Server authority · least privilege</text></g>
+  <g transform="translate(982 268)"><rect class="panel" width="258" height="304" rx="10"/><text class="eyebrow" x="24" y="38">04 / VERIFY</text><text class="number" x="24" y="82">04</text><text class="heading" x="24" y="124">Tests &amp; proof</text><path class="rule" d="M24 148H234"/><text class="body" x="24" y="184">Negative security tests</text><text class="body" x="24" y="216">CI and artifact checks</text><text class="body" x="24" y="248">Deployment evidence</text><text class="small" x="24" y="281">Source ≠ runtime proof</text></g>
+  <g transform="translate(1282 268)"><rect class="panel" width="246" height="304" rx="10"/><text class="eyebrow" x="24" y="38">05 / OPERATE</text><text class="number" x="24" y="82">05</text><text class="heading" x="24" y="124">Observe &amp; recover</text><path class="rule" d="M24 148H222"/><text class="body" x="24" y="184">Detect and contain</text><text class="body" x="24" y="216">Restore verified data</text><text class="body" x="24" y="248">Feed lessons back</text><text class="small" x="24" y="281">Owner · runbook · review</text></g>
+  <path class="trace" d="M92 626H1508"/><circle class="dot" r="5"><animateMotion dur="5.6s" repeatCount="indefinite" path="M92 626H1508"/></circle>
+  <text class="eyebrow" x="72" y="674">CONTINUOUS GOVERNANCE / NIST CSF 2.0</text>
+  <g transform="translate(72 704)"><rect class="inner" width="1456" height="116" rx="8"/><g class="mono"><text x="34" y="46">GOVERN</text><text x="276" y="46">IDENTIFY</text><text x="518" y="46">PROTECT</text><text x="760" y="46">DETECT</text><text x="1002" y="46">RESPOND</text><text x="1244" y="46">RECOVER</text></g><path class="rule" d="M34 68H1422"/><text class="small" x="34" y="94">No stage is complete without a named control owner and evidence that can be reviewed again.</text></g>
+  <text class="small" x="72" y="876">Lemegeton v3 · OWASP ASVS 5.0.0 · NIST SSDF 1.1 · RFC 9700</text>
+</svg>

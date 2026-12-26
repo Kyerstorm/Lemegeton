@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="mark-dark-title mark-dark-description" color-interpolation="sRGB" shape-rendering="geometricPrecision">
+  <title id="mark-dark-title">Lemegeton mark for dark surfaces</title>
+  <desc id="mark-dark-description">The original Lemegeton sigil, inverted for the dark monochrome surface.</desc>
+  <image href="/brand/lemegeton.svg" x="8" y="8" width="240" height="240" preserveAspectRatio="xMidYMid meet" filter="invert(1)"/>
+</svg>

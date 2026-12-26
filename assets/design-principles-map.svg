@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1260" viewBox="0 0 1800 1260" role="img" aria-labelledby="title desc">
+  <title id="title">Lemegeton design principles map</title>
+  <desc id="desc">A six-domain design principle map covering visual foundations, interaction, information architecture, accessibility, responsive layout, and trust and engineering.</desc>
+  <defs>
+    <style>
+      text{font-family:Geist,"DejaVu Sans",Arial,sans-serif;fill:#e8e8e8}
+      .bg{fill:#050505}.panel{fill:#0c0c0c;stroke:#444;stroke-width:1.2}.rule{stroke:#333;stroke-width:1}
+      .eyebrow{font:12px "Geist Mono","DejaVu Sans Mono",monospace;letter-spacing:2px;fill:#999}
+      .title{font-size:38px;font-weight:600;letter-spacing:-1px}.head{font-size:20px;font-weight:600}
+      .body{font-size:15px;fill:#c6c6c6}.small{font-size:12px;fill:#929292}
+      .num{font:13px "Geist Mono","DejaVu Sans Mono",monospace;fill:#888}
+      .item{font-size:14px;fill:#ddd}.tag{fill:#151515;stroke:#555;stroke-width:1}
+    </style>
+  </defs>
+  <rect class="bg" width="1800" height="1260"/>
+  <text class="eyebrow" x="64" y="58">LEMEGETON / PRINCIPLE INDEX</text>
+  <text class="title" x="64" y="112">Design decisions, organized by responsibility.</text>
+  <text class="small" x="1736" y="60" text-anchor="end">QUICK REFERENCE / FULL EXPLANATIONS IN DESIGN.MD</text>
+  <path class="rule" d="M64 142H1736"/>
+  <g transform="translate(64 176)">
+    <rect class="panel" width="536" height="286" rx="12"/>
+    <text class="num" x="28" y="40">01</text><text class="head" x="72" y="40">Visual foundations</text>
+    <text class="item" x="28" y="86">Purpose · clarity · simplicity · consistency</text>
+    <text class="item" x="28" y="118">Hierarchy · contrast · alignment · proximity</text>
+    <text class="item" x="28" y="150">Balance · proportion · unity · emphasis</text>
+    <text class="item" x="28" y="182">Repetition · rhythm · whitespace · scale</text>
+    <text class="item" x="28" y="214">Figure/ground · Gestalt grouping · restraint</text>
+    <text class="small" x="28" y="258">Every visual element earns its place.</text>
+  </g>
+  <g transform="translate(632 176)">
+    <rect class="panel" width="536" height="286" rx="12"/>
+    <text class="num" x="28" y="40">02</text><text class="head" x="72" y="40">Interaction and usability</text>
+    <text class="item" x="28" y="86">Visibility · real-world match · user control</text>
+    <text class="item" x="28" y="118">Standards · prevention · recognition · efficiency</text>
+    <text class="item" x="28" y="150">Error recovery · affordance · signifiers · mapping</text>
+    <text class="item" x="28" y="182">Feedback · constraints · discoverability</text>
+    <text class="item" x="28" y="214">Predictability · reversibility · honest loading</text>
+    <text class="small" x="28" y="258">Make actions understandable and recoverable.</text>
+  </g>
+  <g transform="translate(1200 176)">
+    <rect class="panel" width="536" height="286" rx="12"/>
+    <text class="num" x="28" y="40">03</text><text class="head" x="72" y="40">Information and content</text>
+    <text class="item" x="28" y="86">User-centred · task-oriented · structured</text>
+    <text class="item" x="28" y="118">Information scent · plain language · scannability</text>
+    <text class="item" x="28" y="150">Content hierarchy · relevance · provenance</text>
+    <text class="item" x="28" y="182">Data integrity · freshness · empty-state honesty</text>
+    <text class="item" x="28" y="214">Context · terminology · localization readiness</text>
+    <text class="small" x="28" y="258">Show the right information at the right time.</text>
+  </g>
+  <g transform="translate(64 492)">
+    <rect class="panel" width="536" height="286" rx="12"/>
+    <text class="num" x="28" y="40">04</text><text class="head" x="72" y="40">Layout and responsiveness</text>
+    <text class="item" x="28" y="86">Grid · spacing rhythm · fluid sizing</text>
+    <text class="item" x="28" y="118">Responsive composition · intrinsic resilience</text>
+    <text class="item" x="28" y="150">Reading order · density · safe areas</text>
+    <text class="item" x="28" y="182">Content-first · viewport awareness · alignment</text>
+    <text class="item" x="28" y="214">No forced grid fill · no horizontal overflow</text>
+    <text class="small" x="28" y="258">Recompose instead of shrinking everything.</text>
+  </g>
+  <g transform="translate(632 492)">
+    <rect class="panel" width="536" height="286" rx="12"/>
+    <text class="num" x="28" y="40">05</text><text class="head" x="72" y="40">Accessibility and inclusion</text>
+    <text class="item" x="28" y="86">Perceivable · operable · understandable · robust</text>
+    <text class="item" x="28" y="118">Keyboard · visible focus · semantic structure</text>
+    <text class="item" x="28" y="150">Accessible names · alternatives · target sizing</text>
+    <text class="item" x="28" y="182">Text resizing · reduced motion · input assistance</text>
+    <text class="item" x="28" y="214">Cognitive access · inclusive defaults · focus flow</text>
+    <text class="small" x="28" y="258">Accessibility is part of the design baseline.</text>
+  </g>
+  <g transform="translate(1200 492)">
+    <rect class="panel" width="536" height="286" rx="12"/>
+    <text class="num" x="28" y="40">06</text><text class="head" x="72" y="40">Trust and engineering</text>
+    <text class="item" x="28" y="86">Privacy · security · least privilege · server authority</text>
+    <text class="item" x="28" y="118">Multi-guild isolation · data minimization</text>
+    <text class="item" x="28" y="150">Graceful degradation · resilience · containment</text>
+    <text class="item" x="28" y="182">Single source · tokens · composition · contracts</text>
+    <text class="item" x="28" y="214">Maintainability · testability · performance budgets</text>
+    <text class="small" x="28" y="258">Trust and reliability are visible product qualities.</text>
+  </g>
+  <rect class="panel" x="64" y="812" width="1672" height="250" rx="12"/>
+  <text class="eyebrow" x="96" y="852">THE DECISION ORDER</text>
+  <text class="head" x="96" y="902">Safety and accessibility</text>
+  <path class="rule" d="M390 894H450"/>
+  <text class="head" x="474" y="902">Clarity and truth</text>
+  <path class="rule" d="M720 894H780"/>
+  <text class="head" x="804" y="902">Task completion</text>
+  <path class="rule" d="M1030 894H1090"/>
+  <text class="head" x="1114" y="902">Consistency</text>
+  <path class="rule" d="M1290 894H1350"/>
+  <text class="head" x="1374" y="902">Polish</text>
+  <text class="body" x="96" y="970">When principles conflict, resolve the decision from left to right; visual novelty never outranks user safety or comprehension.</text>
+  <text class="small" x="96" y="1024">The complete principle catalogue includes concise explanations and implementation guidance in docs/DESIGN.md.</text>
+  <path class="rule" d="M64 1092H1736"/>
+  <text class="small" x="64" y="1124">LEMEGETON / DESIGN SYSTEM / V3</text>
+</svg>

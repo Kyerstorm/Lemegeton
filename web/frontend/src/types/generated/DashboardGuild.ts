@@ -1,0 +1,1 @@
+export type DashboardGuild = { id: string, name: string, icon: string | null, administrator: boolean, can_manage_server: boolean, member_count: number | null, bot_installed: boolean, invite_url: string | null, };
