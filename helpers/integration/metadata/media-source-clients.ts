@@ -38,8 +38,8 @@ function object(value: unknown): JsonObject | null {
 function text(value: unknown, maximum = 1_000): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
   return value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'").replace(/\s+/g, " ").trim().slice(0, maximum);
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim().slice(0, maximum);
 }
 
 function safeProviderUrl(value: unknown, hosts: string[]): string | null {
