@@ -24,7 +24,7 @@ This guide defines the conventions for new and changed code in Lemegeton v3. It 
 | TypeScript safety | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `noEmitOnError` |
 | TypeScript imports | Relative runtime imports use `.js` extensions in source; use `import type` for type-only dependencies |
 | Dashboard frontend | Next.js App Router, React, TypeScript under `web/frontend/` |
-| Dashboard backend | Rust/Axum under `web/backend/`; use the crate's existing dependency and error patterns |
+| Dashboard backend | Rust/Actix Web under `web/backend/`; use the crate's existing dependency and error patterns |
 | Native storage | Rust + napi-rs for libSQL; C++ + node-addon-api for RocksDB |
 | Tests | Node's built-in `node:test` and `node:assert/strict`; Rust tests use the crate's established test modules |
 
