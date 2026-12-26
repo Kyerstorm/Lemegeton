@@ -52,6 +52,15 @@ describe("dashboard API request coordination", () => {
     ]);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, request] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe("/api/guilds/123/commands");
+    expect(request).toMatchObject({
+      method: "PUT",
+      body: "{}",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    expect(new Headers(request?.headers).get("X-CSRF-Token")).toBe("csrf");
   });
   it("keeps server diagnostics out of the UI and returns a real issue reference", async () => {
     const reference = "a".repeat(40);
