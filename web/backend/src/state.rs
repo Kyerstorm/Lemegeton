@@ -98,13 +98,26 @@ pub fn security_audit_event(headers: &HeaderMap, event_type: &str, severity: &st
 pub fn now_secs() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() }
 pub fn new_token() -> String { format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()) }
 pub fn is_owner(state: &AppState, user_id: &str) -> bool { state.config.owner_ids.contains(user_id) }
-pub async fn is_bot_moderator(state: &AppState, user_id: &str) -> ApiResult<bool> {
+pub async fn is_bot_developer(state: &AppState, user_id: &str) -> ApiResult<bool> {
     if !is_discord_snowflake(user_id) {
         return Ok(false);
     }
-    let result = bridge_json(state, Method::GET, &format!("/moderators/{user_id}"), None).await?;
-    Ok(result.get("moderator").and_then(Value::as_bool).unwrap_or(false))
+    let result = bridge_json(state, Method::GET, &format!("/admin/access/{user_id}"), None).await?;
+    Ok(result.get("developer").and_then(Value::as_bool).unwrap_or(false))
 }
+
+pub async fn is_bot_administrator(state: &AppState, user_id: &str) -> ApiResult<bool> {
+    if !is_discord_snowflake(user_id) {
+        return Ok(false);
+    }
+    let result = bridge_json(state, Method::GET, &format!("/admin/access/{user_id}"), None).await?;
+    Ok(result.get("administrator").and_then(Value::as_bool).unwrap_or(false))
+}
+
+pub async fn is_bot_moderator(state: &AppState, user_id: &str) -> ApiResult<bool> {
+    is_bot_developer(state, user_id).await
+}
+
 pub fn can_manage_guild(permissions: u64) -> bool { permissions & (MANAGE_GUILD | ADMINISTRATOR) != 0 }
 pub fn protected_command(name: &str) -> bool { matches!(name, "help" | "feedback" | "dashboard" | "privacy" | "language") }
 
