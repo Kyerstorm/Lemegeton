@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { AniListClient } from "../../helpers/integration/anime/anilist.js";
 import { parseAniListUrl } from "../integrations/anilist-embed.js";
 import {
+  buildActivityEmbed,
   buildErrorEmbed,
   buildInfoEmbed,
   buildMediaEmbed,
