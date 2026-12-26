@@ -22,6 +22,16 @@ test("MediaWiki pages accept only source-host HTTPS canonical URLs", () => {
   }]);
 });
 
+test("MediaWiki excerpts decode only one entity layer", () => {
+  const pages = parseMediaWikiPages({ query: { pages: [{
+    pageid: 46,
+    title: "Encoded text",
+    fullurl: "https://starwars.fandom.com/wiki/Encoded_text",
+    extract: "&amp;quot;quoted&amp;quot;",
+  }] } }, "https://starwars.fandom.com/api.php");
+  assert.equal(pages[0]?.excerpt, "&quot;quoted&quot;");
+});
+
 test("MediaWiki endpoint lookup is restricted to the reviewed source map", () => {
   assert.equal(getMediaWikiEndpoint("wookieepedia"), "https://starwars.fandom.com/api.php");
   assert.equal(getMediaWikiEndpoint("unlisted-wiki"), null);
