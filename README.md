@@ -55,16 +55,16 @@ The figures below are generated from repository files and are refreshed automati
 <!-- REPO-STATS:START -->
 | Metric | Current total |
 |:--|--:|
-| Tracked files | 216 |
-| Text files scanned | 213 |
-| Source code files | 172 |
-| Source lines (including blank lines) | 83,662 |
-| Non-blank source lines | 72,444 |
-| Text lines (code, docs, and configuration) | 90,235 |
-| Characters (excluding line breaks) | 4,001,644 |
+| Tracked files | 217 |
+| Text files scanned | 214 |
+| Source code files | 173 |
+| Source lines (including blank lines) | 84,064 |
+| Non-blank source lines | 72,811 |
+| Text lines (code, docs, and configuration) | 90,637 |
+| Characters (excluding line breaks) | 4,016,326 |
 | Text file size | 3.9 MB |
-| Source line breakdown | Python: 82,858 lines; Shell: 749 lines; JavaScript / TypeScript: 51 lines; HTML / SVG: 4 lines |
-| Last refreshed (UTC) | 2026-12-21 11:51 UTC |
+| Source line breakdown | Python: 82,858 lines; Shell: 749 lines; Rust: 402 lines; JavaScript / TypeScript: 51 lines; HTML / SVG: 4 lines |
+| Last refreshed (UTC) | 2026-12-26 15:15 UTC |
 <!-- REPO-STATS:END -->
 
 ## ✦ What Lemegeton does
