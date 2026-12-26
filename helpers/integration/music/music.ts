@@ -352,7 +352,7 @@ function decodeXml(value: string): string {
 function readXmlTag(block: string, tag: string): string | null {
   const match = block.match(new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)</" + tag + ">", "i"));
   if (!match?.[1]) return null;
-  return decodeXml(match[1].trim()).replace(/<[^>]+>/g, "").trim() || null;
+  return decodeXml(match[1].trim()).replace(/[<>]/g, "").trim() || null;
 }
 
 export function parseSoundCloudFeed(xml: string, artist: string): MusicRelease[] {
