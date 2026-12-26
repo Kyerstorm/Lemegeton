@@ -5,8 +5,10 @@ ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_BASE_URL=${NEXT_PUBLIC_BASE_URL} \
     NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 COPY web/frontend/package.json web/frontend/tsconfig.json web/frontend/next.config.ts web/frontend/next-env.d.ts ./
+COPY web/frontend/postcss.config.mjs ./postcss.config.mjs
 COPY web/frontend/app ./app
 COPY web/frontend/src ./src
+COPY web/frontend/public ./public
 COPY web/frontend/scripts ./scripts
 COPY docs/legal /src/docs/legal
 RUN npm install --no-audit --no-fund \
