@@ -19,6 +19,7 @@ fn legacy_export_target(path: &str) -> Option<&'static str> {
     match path {
         "/index.html" => Some("/"),
         "/login.html" | "/login/index.html" => Some("/login"),
+        "/admin.html" | "/admin/index.html" => Some("/admin"),
         "/custom-roles.html" | "/custom-roles/index.html" => Some("/custom-roles"),
         "/how-it-works.html" | "/how-it-works/index.html" | "/How-it-works" | "/How-it-works/" => Some("/how-it-works"),
         "/status.html" | "/status/index.html" => Some("/status"),
@@ -105,6 +106,7 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .route("/api/admin/2fa/confirm", web::post().to(api::admin::totp_confirm))
         .route("/api/admin/2fa/verify", web::post().to(api::admin::totp_verify))
         .route("/api/admin/2fa/recover", web::post().to(api::admin::totp_recover))
+        .route("/api/admin/2fa", web::delete().to(api::admin::totp_disable))
         .route("/api/admin/overview", web::get().to(api::admin::overview))
         .route("/api/admin/guilds", web::get().to(api::admin::guilds))
         .route("/api/admin/principals", web::get().to(api::admin::principals))
@@ -175,6 +177,8 @@ mod tests {
             ("/index.html", "/"),
             ("/login.html", "/login"),
             ("/login/index.html", "/login"),
+            ("/admin.html", "/admin"),
+            ("/admin/index.html", "/admin"),
             ("/custom-roles.html", "/custom-roles"),
             ("/custom-roles/index.html", "/custom-roles"),
             ("/how-it-works.html", "/how-it-works"),
