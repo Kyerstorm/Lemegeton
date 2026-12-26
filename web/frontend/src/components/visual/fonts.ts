@@ -19,6 +19,7 @@ export const geistPixel = localFont({
   variable: "--font-geist-pixel",
   weight: "100 900",
   display: "swap",
+  preload: false,
 });
 
 export const geistPixelCircle = localFont({
@@ -26,6 +27,7 @@ export const geistPixelCircle = localFont({
   variable: "--font-geist-pixel-circle",
   weight: "400",
   display: "swap",
+  preload: false,
 });
 
 export const geistPixelGrid = localFont({
@@ -33,6 +35,7 @@ export const geistPixelGrid = localFont({
   variable: "--font-geist-pixel-grid",
   weight: "400",
   display: "swap",
+  preload: false,
 });
 
 export const geistPixelLine = localFont({
@@ -40,6 +43,7 @@ export const geistPixelLine = localFont({
   variable: "--font-geist-pixel-line",
   weight: "400",
   display: "swap",
+  preload: false,
 });
 
 export const geistPixelSquare = localFont({
@@ -47,6 +51,7 @@ export const geistPixelSquare = localFont({
   variable: "--font-geist-pixel-square",
   weight: "400",
   display: "swap",
+  preload: false,
 });
 
 export const geistPixelTriangle = localFont({
@@ -54,6 +59,7 @@ export const geistPixelTriangle = localFont({
   variable: "--font-geist-pixel-triangle",
   weight: "400",
   display: "swap",
+  preload: false,
 });
 
 export const dejavuSans = localFont({
