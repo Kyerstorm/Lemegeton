@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { UnsavedChangesDialog } from "../../src/components/forms/UnsavedChangesDialog";
+import { UnsavedChangesDialog } from "@/components/forms/UnsavedChangesDialog";
 
 describe("UnsavedChangesDialog", () => {
   it("explains the pending changes and routes both user choices", () => {

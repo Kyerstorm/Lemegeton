@@ -259,6 +259,19 @@ Every interactive component must define the states that apply to it:
 - **Forms:** explain constraints before submission and preserve recoverable user input.
 - **Destructive actions:** explain impact and require confirmation when consequential.
 
+### Administrator MFA surface
+
+The global administrator MFA gate is a full-viewport page state, not a dashboard card, modal or nested settings panel.
+
+- Keep the surface flat and monochrome, with no dashboard navigation shell, sidebar or layered card containers.
+- Use the reusable `TwoFactorMenu` UI component for presentation. `AdminMfaGate` owns the enrollment, verification, recovery and server-request state; the Rust API remains authoritative for identity and verification.
+- Keep the three steps explicit: authenticator setup, code verification and one-time recovery-code saving. Use the shared odometer for the step number.
+- Render the QR code from the server-provided `otpauth_uri`; keep the manual setup key available as an accessible fallback.
+- Reuse the existing `Particles` pointer-reactive dot field as a decorative, full-screen background. Reuse `Watcher` only in its quiet pointer-following mode; decorative elements must not intercept input or obscure content.
+- When six digits are entered, roll the complete code into a single `TextRoll` processing state. The animation is feedback only: show the verified mark only after the server confirms the code. A rejected or unavailable request must never display a success mark.
+- Recovery codes are shown once after confirmed enrollment. Provide copy/download actions and an explicit acknowledgement before moving into the admin dashboard.
+- Respect reduced motion, keep the single real OTP input accessible for paste and browser autofill, and preserve keyboard focus and readable error states.
+
 ### Discord-specific presentation
 
 - Discord owns the geometry and typography of native components; optimize labels, grouping and ordering within its constraints.

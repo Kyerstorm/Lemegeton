@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ReactNode } from "react";
-import { Icon } from "../../icons/Icon";
+import { Icon } from "@/components/icons/Icon";
 
 type PolicyFilename =
   | "TERMS_OF_SERVICE.md"
@@ -130,7 +130,7 @@ function renderMarkdown(markdown: string): ReactNode[] {
 }
 
 export async function PolicyPage({ filename }: { filename: PolicyFilename }) {
-  const documentPath = path.resolve(process.cwd(), "../../docs/legal", filename);
+  const documentPath = path.resolve(process.cwd(), "@/components/docs/legal", filename);
   const markdown = await readFile(documentPath, "utf8");
 
   return (

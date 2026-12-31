@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dashboardPagePath, dashboardRoutes, parseDashboardPath } from "../../src/lib/routes";
+import { dashboardPagePath, dashboardRoutes, parseDashboardPath } from "@/lib/routes";
 import {
   isDiscordSnowflake,
   previewCommandAccess,
   validateArchiveSettings,
   validateServerSettingsUpdate,
-} from "../../src/lib/validation";
-import type { ArchiveSettings, CommandAccessPolicy } from "../../src/types/dashboard";
-import { PAGE_LINK_PATTERN } from "../../src/lib/utils";
+} from "@/lib/validation";
+import type { ArchiveSettings, CommandAccessPolicy } from "@/types/dashboard";
+import { PAGE_LINK_PATTERN } from "@/lib/utils";
 
 const guildId = "123456789012345678";
 const roleId = "234567890123456789";

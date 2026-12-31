@@ -1,7 +1,7 @@
-import { RolePreview } from "./RolePreview";
-import { ColorPicker } from "./ColorPicker";
-import { RoleIconEditor } from "./RoleIconEditor";
-import { RoleNameEditor } from "./RoleNameEditor";
+import { RolePreview } from "@/components/features/customroles/RolePreview";
+import { ColorPicker } from "@/components/features/customroles/ColorPicker";
+import { RoleIconEditor } from "@/components/features/customroles/RoleIconEditor";
+import { RoleNameEditor } from "@/components/features/customroles/RoleNameEditor";
 
 export function PickerMarkup() {
   return (

@@ -1,6 +1,6 @@
-import { Icon } from "../../icons";
-import { Empty } from "../../ui";
-import type { AtlasDisplayNode, AtlasEdge, AtlasResponse } from "./types";
+import { Icon } from "@/components/icons";
+import { Empty } from "@/components/ui";
+import type { AtlasDisplayNode, AtlasEdge, AtlasResponse } from "@/components/features/knowledgeatlas/types";
 
 export function AtlasGraph({ result, nodes, edges, positions, zoom, loading, onOpenNode, onSelectCategory }: {
   result: AtlasResponse;

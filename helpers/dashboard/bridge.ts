@@ -4,19 +4,19 @@ import type { Dirent } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { isIP } from "node:net";
 import { ApplicationIntegrationType, InteractionContextType, type Client, type Guild } from "discord.js";
-import type { FeatureCommand } from "../commands/command.js";
-import type { BotConfig } from "../runtime/config.js";
-import { FEATURE_NAMES, getFeatureSettings, isFeatureName, setFeatureEnabled, type FeatureName } from "../runtime/settings.js";
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import { databaseOutboxStats } from "../storage/database-outbox.js";
-import { cacheInvalidateNamespace, cacheStats } from "../../src/utility/database/Redis/cache.js";
-import type { DashboardOutboxEvent } from "../storage/database-outbox.js";
-import { searchDatabaseContent } from "../storage/database-search.js";
-import { isGuildSetupComplete } from "../runtime/guild-retention.js";
+import type { FeatureCommand } from "@/helpers/commands/command.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
+import { FEATURE_NAMES, getFeatureSettings, isFeatureName, setFeatureEnabled, type FeatureName } from "@/helpers/runtime/settings.js";
+import { query, queryOne } from "@/src/utility/database/libsql/database.js";
+import { databaseOutboxStats } from "@/helpers/storage/database-outbox.js";
+import { cacheInvalidateNamespace, cacheStats } from "@/src/utility/database/Redis/cache.js";
+import type { DashboardOutboxEvent } from "@/helpers/storage/database-outbox.js";
+import { searchDatabaseContent } from "@/helpers/storage/database-search.js";
+import { isGuildSetupComplete } from "@/helpers/runtime/guild-retention.js";
 
 
-import { logger } from "../runtime/logger.js";
-import { runWithTraceParent, withTelemetrySpan } from "../runtime/telemetry.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { runWithTraceParent, withTelemetrySpan } from "@/helpers/runtime/telemetry.js";
 import {
   actorRequestSchema,
   consentRequestSchema,
@@ -25,11 +25,11 @@ import {
   adminPrincipalRequestSchema,
   saveCommandAccessRequestSchema,
   setCommandRequestSchema,
-} from "./request-schemas.js";
-import { createIssueLog } from "../runtime/issue-logs.js";
-import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "../commands/command-access.js";
-import { changeGlobalAdminPrincipal, getGlobalAdminAccess, listGlobalAdminPrincipals } from "./admin.js";
-import { dashboardConsentStatus, saveCurrentConsent } from "../security/terms-consent.js";
+} from "@/helpers/dashboard/request-schemas.js";
+import { createIssueLog } from "@/helpers/runtime/issue-logs.js";
+import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "@/helpers/commands/command-access.js";
+import { changeGlobalAdminPrincipal, getGlobalAdminAccess, listGlobalAdminPrincipals } from "@/helpers/dashboard/admin.js";
+import { dashboardConsentStatus, saveCurrentConsent } from "@/helpers/security/terms-consent.js";
 import {
   atlasProviderReference,
   clusterAtlasGraph,
@@ -40,11 +40,11 @@ import {
   normalizeAtlasProviderReference,
   safeAtlasUrl,
   type RelationshipSource,
-} from "../media/atlas.js";
-import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "../media/atlas-renderer.js";
-import { DashboardBridgeError, isDashboardActorId } from "./permissions.js";
-import { getDashboardServerSettings, saveDashboardServerSettings, invitedDashboardGuildIds } from "./server-settings.js";
-import { getDashboardArchiveSettings, saveDashboardArchiveSettings } from "./archive-settings.js";
+} from "@/helpers/media/atlas.js";
+import { renderAtlasGraphSnapshot, renderAtlasGraphSvgSnapshot } from "@/helpers/media/atlas-renderer.js";
+import { DashboardBridgeError, isDashboardActorId } from "@/helpers/dashboard/permissions.js";
+import { getDashboardServerSettings, saveDashboardServerSettings, invitedDashboardGuildIds } from "@/helpers/dashboard/server-settings.js";
+import { getDashboardArchiveSettings, saveDashboardArchiveSettings } from "@/helpers/dashboard/archive-settings.js";
 
 
 const MAX_BODY_BYTES = 64 * 1024;

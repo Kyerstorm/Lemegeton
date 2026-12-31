@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Icon, type IconName } from "../icons";
-import { useReducedMotion } from "../../hooks/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface ConvergeSource {
   id: string;

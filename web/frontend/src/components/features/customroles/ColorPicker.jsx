@@ -1,4 +1,4 @@
-import { GradientEditor } from "./GradientEditor";
+import { GradientEditor } from "@/components/features/customroles/GradientEditor";
 
 export function ColorPicker() {
   return (

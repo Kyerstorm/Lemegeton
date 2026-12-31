@@ -1,5 +1,5 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import { memberRoleIds } from "./permissions.js";
+import { query, queryOne } from "@/src/utility/database/libsql/database.js";
+import { memberRoleIds } from "@/helpers/commands/permissions.js";
 
 export type RoleAccessMode = "everyone" | "include" | "exclude";
 export type ChannelAccessMode = "all" | "include" | "exclude";

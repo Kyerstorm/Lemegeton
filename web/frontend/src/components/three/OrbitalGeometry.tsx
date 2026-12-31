@@ -1,4 +1,4 @@
-import { SCENE_CONFIG } from "./SceneConfig";
+import { SCENE_CONFIG } from "@/components/three/SceneConfig";
 
 export function OrbitalGeometry() {
   return (

@@ -1,7 +1,7 @@
 "use client";
 
-import { BrandMark } from "../brand/BrandMark";
-import { Icon } from "../icons";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { Icon } from "@/components/icons";
 
 export interface SignatureProps {
   year?: number;

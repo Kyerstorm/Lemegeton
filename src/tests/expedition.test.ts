@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase } from "@/src/utility/database/libsql/database.js";
 import {
   addExpeditionStage,createExpedition,createExpeditionDispute,createExpeditionInvitation,editExpeditionStage,getExpedition,joinExpedition,
   listExpeditionAnnouncements,listExpeditionInvitations,listExpeditionStageRevisions,listExpeditions,publishExpedition,
   releaseDueExpeditionStages,reorderExpeditionStages,respondExpeditionInvitation,reviewExpeditionDispute,
   setExpeditionAnnouncement,submitExpeditionAnswer,updateExpeditionStageContent,
-} from "../../helpers/community/expedition.js";
+} from "@/helpers/community/expedition.js";
 
 test("Expedition stages keep answers private and advance participants independently",async()=>{
  const directory=await mkdtemp(join(tmpdir(),"lemegeton-expedition-"));

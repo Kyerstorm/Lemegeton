@@ -1,7 +1,7 @@
 import {ActionRowBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,type ButtonInteraction,type Interaction} from "discord.js";
-import {query,queryOne} from "../../src/utility/database/libsql/database.js";
-import { emoji } from "../emoji.js";
-import {logger} from "../runtime/logger.js";
+import {query,queryOne} from "@/src/utility/database/libsql/database.js";
+import { emoji } from "@/helpers/emoji.js";
+import {logger} from "@/helpers/runtime/logger.js";
 
 export const CONSENT_POLICY_VERSIONS={
  terms:"2026-11-24-uploads-v2",

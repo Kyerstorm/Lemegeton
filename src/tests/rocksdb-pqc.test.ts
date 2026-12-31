@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generatePqcKemKeyPair } from "../../helpers/security/pqc.js";
+import { generatePqcKemKeyPair } from "@/helpers/security/pqc.js";
 import {
   closeRocksDb,
   getRocksObject,
@@ -11,7 +11,7 @@ import {
   openRocksDb,
   putRocksObject,
   putRocksObjectStream,
-} from "../utility/database/rocksdb/rocksdb.js";
+} from "@/src/utility/database/rocksdb/rocksdb.js";
 
 test("RocksDB objects encrypt chunks and metadata with ML-KEM-wrapped data keys", async () => {
   const previous = {

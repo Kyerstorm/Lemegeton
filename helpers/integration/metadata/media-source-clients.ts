@@ -1,15 +1,15 @@
-import type { BotConfig } from "../../runtime/config.js";
-import { executeApiFallback, type ApiFallbackAdapter } from "../../api/fallback.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
+import { executeApiFallback, type ApiFallbackAdapter } from "@/helpers/api/fallback.js";
 import {
   fetchJson,
   fetchXml,
-} from "../web-scraper.js";
-import { MEDIA_SOURCES, getMediaSource } from "../../media/media-source-registry.js";
-import { MediaWikiClient, MEDIA_WIKI_SOURCE_IDS } from "./mediawiki.js";
-import { getMusicRuntime } from "../music/music.js";
-import { GoogleBooksClient } from "../books/google-books.js";
-import { OpenLibraryClient } from "../books/open-library.js";
-import { TmdbClient } from "./tmdb.js";
+} from "@/helpers/integration/web-scraper.js";
+import { MEDIA_SOURCES, getMediaSource } from "@/helpers/media/media-source-registry.js";
+import { MediaWikiClient, MEDIA_WIKI_SOURCE_IDS } from "@/helpers/integration/metadata/mediawiki.js";
+import { getMusicRuntime } from "@/helpers/integration/music/music.js";
+import { GoogleBooksClient } from "@/helpers/integration/books/google-books.js";
+import { OpenLibraryClient } from "@/helpers/integration/books/open-library.js";
+import { TmdbClient } from "@/helpers/integration/metadata/tmdb.js";
 
 export type MediaSourceSearchCategory = "anime" | "manga" | "screen" | "book" | "music" | "community";
 

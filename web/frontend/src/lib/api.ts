@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { context, propagation, trace, SpanKind, SpanStatusCode } from "@opentelemetry/api";
-import { initializeBrowserTelemetry } from "./telemetry";
-import { apiUrl } from "./api-url";
-import { baseUrl } from "./base-url";
-import { DashboardApiError } from "./errors.js";
-export { DashboardApiError, errorMessage, requestErrorStatus } from "./errors.js";
+import { initializeBrowserTelemetry } from "@/lib/telemetry";
+import { apiUrl } from "@/lib/api-url";
+import { baseUrl } from "@/lib/base-url";
+import { DashboardApiError } from "@/lib/errors.js";
+export { DashboardApiError, errorMessage, requestErrorStatus } from "@/lib/errors.js";
 
 export const ACTION_FEEDBACK_EVENT = "lemegeton:action-feedback";
 

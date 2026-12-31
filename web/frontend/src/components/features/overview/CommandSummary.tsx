@@ -1,4 +1,4 @@
-import { Card, AnimatedNumber } from "../../ui";
+import { Card, AnimatedNumber } from "@/components/ui";
 
 export function CommandSummary({ enabled, disabled, percent, unavailable }: { enabled: number; disabled: number; percent: number; unavailable: boolean }) {
   return (

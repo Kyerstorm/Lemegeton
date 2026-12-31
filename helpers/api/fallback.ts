@@ -1,9 +1,9 @@
-import { ProviderCircuitOpenError, providerHealth } from "./provider-health.js";
+import { ProviderCircuitOpenError, providerHealth } from "@/helpers/api/provider-health.js";
 import {
   getApiFallbackRoute,
   isApiFallbackEligible,
   type ApiAccessMethod,
-} from "./registry.js";
+} from "@/helpers/api/registry.js";
 
 export interface ApiFallbackAdapter<T> {
   providerId: string;

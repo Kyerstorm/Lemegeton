@@ -1,8 +1,8 @@
-import { MODERATOR_COMMAND_IDS } from "../helpers/commands/metadata.js";
+import { MODERATOR_COMMAND_IDS } from "@/helpers/commands/metadata.js";
 import {ApplicationIntegrationType,InteractionContextType,REST,Routes} from "discord.js";
-import {loadConfig} from "../helpers/runtime/config.js";
-import {configureLogger,logger} from "../helpers/runtime/logger.js";
-import {createCommandRegistry} from "./registry.js";
+import {loadConfig} from "@/helpers/runtime/config.js";
+import {configureLogger,logger} from "@/helpers/runtime/logger.js";
+import {createCommandRegistry} from "@/src/registry.js";
 
 async function deploy():Promise<void>{
  const config=loadConfig();

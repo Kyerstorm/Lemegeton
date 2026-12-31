@@ -11,8 +11,8 @@
 
 
 
-export * from "./tunes";
-export * from "./instruments";
-export * from "./effects";
-export * from "./factory";
-export { generateSoundPack } from "./pack-generator";
+export * from "@/components/visual/sensoryui/sounds/core/tunes";
+export * from "@/components/visual/sensoryui/sounds/core/instruments";
+export * from "@/components/visual/sensoryui/sounds/core/effects";
+export * from "@/components/visual/sensoryui/sounds/core/factory";
+export { generateSoundPack } from "@/components/visual/sensoryui/sounds/core/pack-generator";

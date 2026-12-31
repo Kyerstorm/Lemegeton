@@ -1,6 +1,6 @@
-import { Card, Skeleton, StatusPill, AnimatedNumber } from "../../ui";
-import type { SystemStatus } from "../../../types/dashboard";
-import { duration, gatewayStatusLabel, timestamp } from "../overview/format";
+import { Card, Skeleton, StatusPill, AnimatedNumber } from "@/components/ui";
+import type { SystemStatus } from "@/types/dashboard";
+import { duration, gatewayStatusLabel, timestamp } from "@/components/features/overview/format";
 
 function bytes(value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value) || value < 0) return "Unavailable";

@@ -5,7 +5,7 @@ import {
   EmbedBuilder,
   StringSelectMenuBuilder,
 } from "discord.js";
-import type { MediaSourceSearchRecord } from "../integration/metadata/media-source-clients.js";
+import type { MediaSourceSearchRecord } from "@/helpers/integration/metadata/media-source-clients.js";
 import type {
   IdentifyExternalCase,
   IdentifyExternalCaseReport,
@@ -14,8 +14,8 @@ import type {
   listIdentifyCases,
   listIdentifyCaseReports,
   searchSolvedIdentifyCases,
-} from "../community/identify.js";
-import { EMBED_COLOURS } from "./core.js";
+} from "@/helpers/community/identify.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
 
 export function identifyHomePayload(canModerate = false, canManage = false, externalEnabled = false) {
   const embed = new EmbedBuilder().setColor(EMBED_COLOURS.primary)

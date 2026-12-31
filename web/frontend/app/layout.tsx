@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import "../src/components/visual/styles.css";
-import { geist, geistMono, geistPixel, geistPixelCircle, geistPixelGrid, geistPixelLine, geistPixelSquare, geistPixelTriangle, dejavuSans } from "../src/components/visual/fonts";
-import { AppProviders } from "../src/components/providers/AppProviders";
-import { BASE_URL } from "../src/lib/base-url";
+import "@/components/visual/styles.css";
+import { geist, geistMono, geistPixel, geistPixelCircle, geistPixelGrid, geistPixelLine, geistPixelSquare, geistPixelTriangle, dejavuSans } from "@/components/visual/fonts";
+import { AppProviders } from "@/components/providers/AppProviders";
+import { BASE_URL } from "@/lib/base-url";
 
 export const metadata: Metadata = {
   metadataBase: BASE_URL ? new URL(BASE_URL) : undefined,

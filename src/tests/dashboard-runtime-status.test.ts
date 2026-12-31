@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   gatewayStatusDescription,
   gatewayStatusLabel,
-} from "../../web/frontend/src/Components/Features/Overview/format.js";
+} from "@/web/frontend/src/Components/Features/Overview/format.js";
 
 test("gateway status labels distinguish every reported health state", () => {
   assert.equal(gatewayStatusLabel("online", true), "Connected");

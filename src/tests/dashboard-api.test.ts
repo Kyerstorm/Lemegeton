@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   api,
   DashboardApiError,
-} from "../../web/frontend/src/Lib/api.ts";
+} from "@/web/frontend/src/Lib/api.ts";
 
 const originalFetch = globalThis.fetch;
 const originalWindow = Reflect.get(globalThis, "window");

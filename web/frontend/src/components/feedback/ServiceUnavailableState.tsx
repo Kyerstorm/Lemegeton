@@ -1,4 +1,4 @@
-import { FeedbackState } from "./FeedbackState";
+import { FeedbackState } from "@/components/feedback/FeedbackState";
 
 export function ServiceUnavailableState({ message, onRetry, reportHref }: {
   message: string;

@@ -10,12 +10,12 @@ import {
   normalizeHex,
   rgbToHex,
   rgbToHsv,
-} from "../../src/components/features/customroles/picker-utils";
+} from "@/components/features/customroles/picker-utils";
 import {
   isValidRoleIconCrop,
   roleIconDimensionError,
   validateRoleIconImageHeader,
-} from "../../src/components/features/customroles/UploadValidation";
+} from "@/components/features/customroles/UploadValidation";
 
 function pngHeader(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(24);

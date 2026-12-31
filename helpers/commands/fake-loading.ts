@@ -1,5 +1,5 @@
 import { MessageFlags } from "discord.js";
-import { loadingMessage } from "../emoji.js";
+import { loadingMessage } from "@/helpers/emoji.js";
 
 type LoadingMode = "reply" | "update";
 

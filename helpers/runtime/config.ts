@@ -1,4 +1,4 @@
-import { validateBackupEncryptionConfig } from "../storage/backup/backup-encryption.js";
+import { validateBackupEncryptionConfig } from "@/helpers/storage/backup/backup-encryption.js";
 import { z } from "zod";
 
 export interface DatabaseConfig {

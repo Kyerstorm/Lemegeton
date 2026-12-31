@@ -1,16 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
 import { AttachmentBuilder, ChannelType, PermissionFlagsBits, type Client, type TextChannel } from "discord.js";
-import type { BotConfig } from "../runtime/config.js";
-import { logger } from "../runtime/logger.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
+import { logger } from "@/helpers/runtime/logger.js";
 import {
   deleteRocksObject,
   getRocksObject,
   getRocksObjectInfo,
   openRocksDb,
   putRocksObject,
-} from "../../src/utility/database/rocksdb/rocksdb.js";
+} from "@/src/utility/database/rocksdb/rocksdb.js";
 
 type MediaStorageConfig = Pick<BotConfig, "archiveUploadMaxBytes" | "rocksDbPath">;
 let runtimeConfig: MediaStorageConfig = {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACTION_FEEDBACK_EVENT, api, errorMessage, reportRuntimeIssue, type ActionFeedbackDetail, type DashboardApiError } from "../../src/lib/api";
+import { ACTION_FEEDBACK_EVENT, api, errorMessage, reportRuntimeIssue, type ActionFeedbackDetail, type DashboardApiError } from "@/lib/api";
 
 function jsonResponse(value: unknown, status = 200): Response {
   return {

@@ -14,7 +14,7 @@ Environment=NODE_ENV=production
 Environment=HOME=/opt/lemegeton/runtime-home
 Environment=XDG_CACHE_HOME=/opt/lemegeton/runtime-home/.cache
 Environment=TMPDIR=/tmp
-ExecStart=/usr/bin/node /opt/lemegeton/dist/bot.js
+ExecStart=/usr/bin/node --import=/opt/lemegeton/scripts/register-aliases.mjs /opt/lemegeton/dist/bot.js
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=45s

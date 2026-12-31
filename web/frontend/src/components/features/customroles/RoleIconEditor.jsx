@@ -1,5 +1,5 @@
-import { ImageUploader } from "./ImageUploader";
-import { ImageCropper } from "./ImageCropper";
+import { ImageUploader } from "@/components/features/customroles/ImageUploader";
+import { ImageCropper } from "@/components/features/customroles/ImageCropper";
 
 export function RoleIconEditor() {
   return (

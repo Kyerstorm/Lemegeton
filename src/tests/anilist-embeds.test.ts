@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AniListClient } from "../../helpers/integration/anime/anilist.js";
-import { parseAniListUrl } from "../integrations/anilist-embed.js";
+import { AniListClient } from "@/helpers/integration/anime/anilist.js";
+import { parseAniListUrl } from "@/src/integrations/anilist-embed.js";
 import {
   buildActivityEmbed,
   buildErrorEmbed,
@@ -14,7 +14,7 @@ import {
   buildTrendingEmbed,
   buildUserFavoritesEmbed,
   buildUserProfileEmbed,
-} from "../../helpers/embeds/core.js";
+} from "@/helpers/embeds/core.js";
 
 test("AniList URL parser recognizes media and supported profile sections", () => {
   assert.deepEqual(parseAniListUrl("https://anilist.co/anime/123/example-title"), {

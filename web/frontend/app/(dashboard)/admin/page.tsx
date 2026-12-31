@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AdminScreen } from "../../../src/components/features/admin/AdminScreen";
+import { AdminScreen } from "@/components/features/admin/AdminScreen";
 
 export const metadata: Metadata = {
   title: "Administration | Lemegeton",

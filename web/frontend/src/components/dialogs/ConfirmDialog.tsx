@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { useDialogFocus } from "../../hooks/ui";
-import { Button } from "../ui/Button";
-import { HoldToConfirmButton } from "../ui/HoldToConfirmButton";
+import { useDialogFocus } from "@/hooks/ui";
+import { Button } from "@/components/ui/Button";
+import { HoldToConfirmButton } from "@/components/ui/HoldToConfirmButton";
 
 export interface ConfirmDialogProps {
   open: boolean;

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dashboardFixture, installDashboardMocks } from "./dashboard-fixture";
+import { dashboardFixture, installDashboardMocks } from "@/../tests/e2e/dashboard-fixture";
 
 test("a command change stays local until explicitly saved", async ({ page }) => {
   const fixture = await installDashboardMocks(page);

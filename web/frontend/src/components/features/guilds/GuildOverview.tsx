@@ -1,4 +1,4 @@
-import type { Guild } from "../../../types/dashboard";
+import type { Guild } from "@/types/dashboard";
 
 export function GuildOverview({ guilds }: { guilds: Guild[] }) {
   const connected = guilds.filter(guild => guild.bot_installed).length;

@@ -1,7 +1,7 @@
 "use client";
 
-import { durationOdometerMs } from "../visual/Motion";
-import { OdometerNumber } from "./SlidingNumber";
+import { durationOdometerMs } from "@/components/visual/Motion";
+import { OdometerNumber } from "@/components/ui/SlidingNumber";
 
 export interface AnimatedNumberProps {
   value: number | null | undefined;

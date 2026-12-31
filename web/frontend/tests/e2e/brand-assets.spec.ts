@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dashboardFixture, installDashboardMocks } from "./dashboard-fixture";
+import { dashboardFixture, installDashboardMocks } from "@/../tests/e2e/dashboard-fixture";
 
 test("the former Garden route redirects and its wordmark lives in Overview", async ({ page, request }) => {
   const response = await request.get("/garden/", { maxRedirects: 0 });

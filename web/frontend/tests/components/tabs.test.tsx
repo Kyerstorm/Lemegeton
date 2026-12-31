@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Tabs } from "../../src/components/ui/Tabs";
+import { Tabs } from "@/components/ui/Tabs";
 
 describe("Tabs", () => {
   const options = [

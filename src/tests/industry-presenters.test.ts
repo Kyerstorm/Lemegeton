@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { componentCustomId, modalComponents, modalInput } from "./helpers/discord-components.js";
+import { componentCustomId, modalComponents, modalInput } from "@/src/tests/helpers/discord-components.js";
 import {
   correctionModal,
   identityLinkModal,
@@ -9,7 +9,7 @@ import {
   industryReviewModal,
   industryReviewQueuePayload,
   searchModal,
-} from "../../helpers/embeds/industry-presenters.js";
+} from "@/helpers/embeds/industry-presenters.js";
 
 test("Industry home keeps category navigation separate from server and review actions", () => {
   const memberHome = industryHomePayload();

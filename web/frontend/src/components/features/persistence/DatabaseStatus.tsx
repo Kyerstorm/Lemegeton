@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { Icon } from "../../icons";
-import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "../../ui";
-import { Input } from "../../ui/Input";
-import { SectionError } from "../../feedback/SectionError";
-import { api, errorMessage } from "../../../lib/api";
-import type { DatabaseSearchResult, Resource, SectionLoadState } from "../../../types/dashboard";
-import type { PageMetadata } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { SectionError } from "@/components/feedback/SectionError";
+import { api, errorMessage } from "@/lib/api";
+import type { DatabaseSearchResult, Resource, SectionLoadState } from "@/types/dashboard";
+import type { PageMetadata } from "@/components/layout/navigation";
 
 export function DatabaseStatus({ selectedPage, resources, state, onLoad, guildId, csrf }: {
   selectedPage: PageMetadata;

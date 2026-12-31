@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase } from "@/src/utility/database/libsql/database.js";
 import {
   addIdentifyCandidate, addIdentifyEvidence, closeIdentifyCase, createIdentifyCase,
   findSimilarIdentifyCases, getIdentifyCase, getIdentifyCaseReport, listIdentifyCaseReports,
@@ -13,7 +13,7 @@ import {
   setIdentifyCaseExternalSharing, searchExternalIdentifyCases, getExternalIdentifyCase,
   reportExternalIdentifyCase, listExternalIdentifyCaseReports, getExternalIdentifyCaseReport,
   reviewExternalIdentifyCaseReport,
-} from "../../helpers/community/identify.js";
+} from "@/helpers/community/identify.js";
 
 test("identification cases, candidates and evidence are isolated by guild", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-identify-"));

@@ -8,13 +8,13 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
-import { nameOf, sourceOf, type IndustryCategory, type IndustryRecord } from "../media/industry-discovery.js";
+import { nameOf, sourceOf, type IndustryCategory, type IndustryRecord } from "@/helpers/media/industry-discovery.js";
 import type {
   IndustryCorrectionRequest,
   IndustryIdentityLinkRequest,
   IndustryPin,
-} from "../media/industry-directory.js";
-import { EMBED_COLOURS } from "./core.js";
+} from "@/helpers/media/industry-directory.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
 
 function categoryTitle(category: IndustryCategory): string {
   const labels: Record<IndustryCategory, string> = {

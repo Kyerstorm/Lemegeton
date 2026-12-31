@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Skeleton } from "./LoadingState";
+import { Skeleton } from "@/components/feedback/LoadingState";
 
 export interface EmptyStateProps {
   children: ReactNode;

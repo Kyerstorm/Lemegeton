@@ -2,11 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { SCENE_CONFIG, type SceneRenderer } from "./SceneConfig";
-import { WebGLFallback } from "./WebGLFallback";
+import { SCENE_CONFIG, type SceneRenderer } from "@/components/three/SceneConfig";
+import { WebGLFallback } from "@/components/three/WebGLFallback";
 
 const SceneCanvas = dynamic(
-  () => import("./SceneCanvas").then(module => module.SceneCanvas),
+  () => import("@/components/three/SceneCanvas").then(module => module.SceneCanvas),
   { ssr: false, loading: () => <WebGLFallback /> },
 );
 

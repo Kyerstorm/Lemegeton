@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type APIEmbedField } from "discord.js";
-import { EMBED_COLOURS } from "./core.js";
-import { emoji, providerFooter } from "../emoji.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
+import { emoji, providerFooter } from "@/helpers/emoji.js";
 
 export const COLOUR = EMBED_COLOURS.primary;
 

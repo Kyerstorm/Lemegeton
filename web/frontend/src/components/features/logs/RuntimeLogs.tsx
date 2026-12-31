@@ -1,8 +1,8 @@
-import { Icon } from "../../icons";
-import { Button, Card, SectionHeading, Skeleton, Tabs } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import type { SectionLoadState } from "../../../types/dashboard";
-import type { PageMetadata } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import { Button, Card, SectionHeading, Skeleton, Tabs } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import type { SectionLoadState } from "@/types/dashboard";
+import type { PageMetadata } from "@/components/layout/navigation";
 
 type RuntimeLogFile = "bot.log" | "dashboard.log";
 

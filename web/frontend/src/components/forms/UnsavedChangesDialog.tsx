@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "../dialogs/ConfirmDialog";
+import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
 
 export function UnsavedChangesDialog({ open, description, confirmLabel = "Discard changes", destructive = true, onKeepEditing, onDiscard }: {
   open: boolean;

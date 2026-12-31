@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Icon } from "../icons";
-import { useDialogFocus, useReducedMotion } from "../../hooks/ui";
-import { ActivityOrb } from "../feedback/ActivityOrb";
-import { IconButton } from "../ui/IconButton";
-import { ConfirmDialog } from "../dialogs/ConfirmDialog";
-import { GuildGrid } from "../features/guilds/GuildGrid";
-import { GuildSearch } from "../features/guilds/GuildSearch";
-import { GuildOverview } from "../features/guilds/GuildOverview";
-import type { Guild } from "../../types/dashboard";
+import { Icon } from "@/components/icons";
+import { useDialogFocus, useReducedMotion } from "@/hooks/ui";
+import { ActivityOrb } from "@/components/feedback/ActivityOrb";
+import { IconButton } from "@/components/ui/IconButton";
+import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
+import { GuildGrid } from "@/components/features/guilds/GuildGrid";
+import { GuildSearch } from "@/components/features/guilds/GuildSearch";
+import { GuildOverview } from "@/components/features/guilds/GuildOverview";
+import type { Guild } from "@/types/dashboard";
 
 interface ToastItem {
   id: number;

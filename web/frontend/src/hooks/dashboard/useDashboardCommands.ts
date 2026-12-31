@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { api, errorMessage, requestErrorStatus } from "../../lib/api";
-import type { Command, CommandAccessPolicy, CommandAccessResponse } from "../../types/dashboard";
-import type { Page } from "../../components/layout/navigation";
+import { api, errorMessage, requestErrorStatus } from "@/lib/api";
+import type { Command, CommandAccessPolicy, CommandAccessResponse } from "@/types/dashboard";
+import type { Page } from "@/components/layout/navigation";
 
 export type PendingNavigation =
   | { type: "guild"; guildId: string }

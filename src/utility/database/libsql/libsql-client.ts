@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { toLibSqlSql } from "./sql.js";
+import { toLibSqlSql } from "@/src/utility/database/libsql/sql.js";
 
 interface NativeResult {
   rows: Record<string, unknown>[];

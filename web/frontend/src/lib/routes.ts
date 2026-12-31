@@ -1,4 +1,4 @@
-import { isDiscordSnowflake } from "./validation";
+import { isDiscordSnowflake } from "@/lib/validation";
 
 function guildPath(guildId: string): string {
   if (!isDiscordSnowflake(guildId)) throw new TypeError("A valid Discord server ID is required.");

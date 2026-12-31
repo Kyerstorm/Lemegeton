@@ -1,7 +1,7 @@
 import { MeshPhysicalMaterial } from "three";
 import { MeshPhysicalNodeMaterial } from "three/webgpu";
 import { normalLocal, time, wgslFn } from "three/tsl";
-import monochromeShader from "./monochrome.wgsl";
+import monochromeShader from "@/components/three/monochrome.wgsl";
 
 const monochromeColor = wgslFn(monochromeShader);
 

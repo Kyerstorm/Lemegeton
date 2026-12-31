@@ -1,5 +1,5 @@
-import { query, queryOne, transaction, type DatabaseConnection } from "../../src/utility/database/libsql/database.js";
-import { cleanText } from "../security/security.js";
+import { query, queryOne, transaction, type DatabaseConnection } from "@/src/utility/database/libsql/database.js";
+import { cleanText } from "@/helpers/security/security.js";
 
 export interface RelayChain {
   id:string; guild_id:string; owner_id:string; title:string; premise:string;

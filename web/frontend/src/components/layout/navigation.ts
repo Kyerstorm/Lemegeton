@@ -1,4 +1,4 @@
-import type { IconName } from "../icons";
+import type { IconName } from "@/components/icons";
 
 export type Page = "overview" | "commands" | "archive" | "settings" | "atlas" | "registry" | "audit" | "diagnostics" | "logs" | "integrations" | "database";
 export type PageMetadata = { id: Page; label: string; icon: IconName; eyebrow: string; subtitle: string };

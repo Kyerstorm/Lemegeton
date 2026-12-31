@@ -3,7 +3,7 @@ import {
   clearRememberedGuild,
   getRememberedGuild,
   setRememberedGuild,
-} from "../../src/lib/cookies";
+} from "@/lib/cookies";
 
 const guildId = "123456789012345678";
 const cookieName = "lemegeton_selected_guild";

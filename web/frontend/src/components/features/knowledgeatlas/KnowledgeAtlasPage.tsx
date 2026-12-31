@@ -1,12 +1,12 @@
-import { Icon } from "../../icons";
-import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import { ActivityOrb } from "../../feedback/ActivityOrb";
-import type { PageMetadata } from "../../layout/navigation";
-import { AtlasFilters } from "./AtlasFilters";
-import { AtlasGraph } from "./AtlasGraph";
-import { AtlasDetailPanel } from "./AtlasDetailPanel";
-import type { AtlasDisplayNode, AtlasEdge, AtlasNode, AtlasRelation, AtlasResponse } from "./types";
+import { Icon } from "@/components/icons";
+import { Button, Card, Empty, SectionHeading, Skeleton, StatusPill } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import { ActivityOrb } from "@/components/feedback/ActivityOrb";
+import type { PageMetadata } from "@/components/layout/navigation";
+import { AtlasFilters } from "@/components/features/knowledgeatlas/AtlasFilters";
+import { AtlasGraph } from "@/components/features/knowledgeatlas/AtlasGraph";
+import { AtlasDetailPanel } from "@/components/features/knowledgeatlas/AtlasDetailPanel";
+import type { AtlasDisplayNode, AtlasEdge, AtlasNode, AtlasRelation, AtlasResponse } from "@/components/features/knowledgeatlas/types";
 
 export interface KnowledgeAtlasPageProps {
   selectedPage: Pick<PageMetadata, "eyebrow">;

@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query, queryOne } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query, queryOne } from "@/src/utility/database/libsql/database.js";
 
 test("libSQL schema initialization is repeatable and preserves guild-scoped rows", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-schema-repeat-"));

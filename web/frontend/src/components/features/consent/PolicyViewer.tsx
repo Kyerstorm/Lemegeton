@@ -1,5 +1,5 @@
-import type { DashboardConsent } from "../../../types/dashboard";
-import { Icon } from "../../icons";
+import type { DashboardConsent } from "@/types/dashboard";
+import { Icon } from "@/components/icons";
 
 export function PolicyViewer({ consent }: { consent: DashboardConsent | null }) {
   if (!consent) return null;

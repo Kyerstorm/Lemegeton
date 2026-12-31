@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { api, errorMessage } from "../../lib/api";
-import { getRememberedGuild } from "../../lib/cookies";
-import { baseUrl } from "../../lib/base-url";
-import type { Bootstrap, CookiePreferences, DashboardConsent, Guild, User } from "../../types/dashboard";
+import { api, errorMessage } from "@/lib/api";
+import { getRememberedGuild } from "@/lib/cookies";
+import { baseUrl } from "@/lib/base-url";
+import type { Bootstrap, CookiePreferences, DashboardConsent, Guild, User } from "@/types/dashboard";
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 

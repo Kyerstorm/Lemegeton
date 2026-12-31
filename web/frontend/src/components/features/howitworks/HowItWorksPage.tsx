@@ -2,9 +2,9 @@
 
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { Icon } from "../../icons";
-import { useReducedMotion } from "../../../hooks/ui";
-import { HowItWorksNavigation } from "./HowItWorksNavigation";
+import { Icon } from "@/components/icons";
+import { useReducedMotion } from "@/hooks/ui";
+import { HowItWorksNavigation } from "@/components/features/howitworks/HowItWorksNavigation";
 import {
   BrandLoop,
   BranchFlow,
@@ -22,7 +22,7 @@ import {
   ScrollProgress,
   SpotlightGrid,
   Stream,
-} from "../../ui";
+} from "@/components/ui";
 
 function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const reducedMotion = useReducedMotion();

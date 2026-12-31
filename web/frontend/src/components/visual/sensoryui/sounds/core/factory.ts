@@ -7,11 +7,11 @@
 
 
 
-import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "../../config/engine";
-import type { BaseTune } from "./tunes";
-import type { InstrumentConfig } from "./instruments";
-import { applyDecayToBuffer } from "./instruments";
-import { buildEffectsChain, type EffectNodes } from "./effects";
+import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "@/components/visual/sensoryui/config/engine";
+import type { BaseTune } from "@/components/visual/sensoryui/sounds/core/tunes";
+import type { InstrumentConfig } from "@/components/visual/sensoryui/sounds/core/instruments";
+import { applyDecayToBuffer } from "@/components/visual/sensoryui/sounds/core/instruments";
+import { buildEffectsChain, type EffectNodes } from "@/components/visual/sensoryui/sounds/core/effects";
 
  
  

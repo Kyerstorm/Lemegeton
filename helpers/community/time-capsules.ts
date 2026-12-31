@@ -1,15 +1,15 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
 import { randomUUID } from "node:crypto";
-import { logger } from "../runtime/logger.js";
-import { cleanText, isValidHttpsUrl, safeDisplay } from "../security/security.js";
-import { isGuildSetupComplete } from "../runtime/guild-retention.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { cleanText, isValidHttpsUrl, safeDisplay } from "@/helpers/security/security.js";
+import { isGuildSetupComplete } from "@/helpers/runtime/guild-retention.js";
 import type { Client } from "discord.js";
 import { AttachmentBuilder, ChannelType, EmbedBuilder as DiscordEmbedBuilder, PermissionFlagsBits } from "discord.js";
 import {
   queueTimeCapsuleAttachmentCleanup,
   readTimeCapsuleAttachment,
   type StoredTimeCapsuleAttachment,
-} from "../storage/media-storage.js";
+} from "@/helpers/storage/media-storage.js";
 
 export type CapsuleAudience = "owner" | "contributors" | "guild";
 export type CapsuleStatus = "collecting" | "sealed" | "revealing" | "revealed" | "cancelled" | "failed";

@@ -1,13 +1,13 @@
 import type { Dispatch, SetStateAction } from "react";
-import { useDialogFocus } from "../../../hooks/ui";
-import { Icon } from "../../icons";
-import { Skeleton } from "../../feedback/LoadingState";
-import { SaveChangesBar } from "../../forms/SaveChangesBar";
-import { SectionError } from "../../feedback/SectionError";
-import type { CommandAccessPolicy, CommandAccessResponse } from "../../../types/dashboard";
-import { RoleAccessRules } from "./RoleAccessRules";
-import { ChannelAccessRules } from "./ChannelAccessRules";
-import { AccessPreview } from "./AccessPreview";
+import { useDialogFocus } from "@/hooks/ui";
+import { Icon } from "@/components/icons";
+import { Skeleton } from "@/components/feedback/LoadingState";
+import { SaveChangesBar } from "@/components/forms/SaveChangesBar";
+import { SectionError } from "@/components/feedback/SectionError";
+import type { CommandAccessPolicy, CommandAccessResponse } from "@/types/dashboard";
+import { RoleAccessRules } from "@/components/features/commands/RoleAccessRules";
+import { ChannelAccessRules } from "@/components/features/commands/ChannelAccessRules";
+import { AccessPreview } from "@/components/features/commands/AccessPreview";
 
 export function CommandAccessEditor({ target, loading, error, errorStatus, options, draft, dirty, saving, onRetry, setDraft, onClose, onReset, onSave }: {
   target: string;

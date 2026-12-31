@@ -11,7 +11,7 @@ export {
   type ApiAccessMethod,
   type ApiEndpointMatcher,
   type ApiProviderDefinition,
-} from "./registry.js";
+} from "@/helpers/api/registry.js";
 export {
   ApiFallbackExhaustedError,
   executeApiFallback,
@@ -20,7 +20,7 @@ export {
   type ApiProviderResult,
   type MergedApiRecord,
   type SourcedApiRecord,
-} from "./fallback.js";
+} from "@/helpers/api/fallback.js";
 export {
   ProviderCircuitOpenError,
   ProviderHealthRegistry,
@@ -28,4 +28,4 @@ export {
   isTransientProviderStatus,
   type ProviderHealthOptions,
   type ProviderHealthSnapshot,
-} from "./provider-health.js";
+} from "@/helpers/api/provider-health.js";

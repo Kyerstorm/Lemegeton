@@ -75,6 +75,7 @@ The inventories below cover the project's primary software dependencies, native 
 | [three](https://www.npmjs.com/package/three) | 0.187.0 |
 | [thinking-orbs](https://www.npmjs.com/package/thinking-orbs) | 0.3.2 |
 | [motion](https://www.npmjs.com/package/motion) | ^12.23.24 |
+| [qrcode.react](https://www.npmjs.com/package/qrcode.react) | 4.2.0 |
 | [js-cookie](https://www.npmjs.com/package/js-cookie) | ^3.0.8 |
 
 **Development and test dependencies**

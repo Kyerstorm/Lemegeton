@@ -2,7 +2,7 @@
 
 import { motion, type Variants } from "motion/react";
 import { useId } from "react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface SpinningTextProps {
   children: string;

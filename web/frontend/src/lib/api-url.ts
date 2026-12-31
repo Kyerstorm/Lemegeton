@@ -1,4 +1,4 @@
-import { BASE_URL } from "./base-url";
+import { BASE_URL } from "@/lib/base-url";
 
 const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
 

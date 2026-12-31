@@ -10,16 +10,16 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
-import { emoji, providerEmoji } from "../emoji.js";
-import { EMBED_COLOURS } from "./core.js";
+import { emoji, providerEmoji } from "@/helpers/emoji.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
 import {
   ARCHIVE_CATEGORIES,
   type ArchiveCategory,
   type ArchiveEntry,
   type ArchiveVisibility,
-} from "../archive/archive.js";
-import { homeEmbed } from "./discord.js";
-import { safeDisplay } from "../security/security.js";
+} from "@/helpers/archive/archive.js";
+import { homeEmbed } from "@/helpers/embeds/discord.js";
+import { safeDisplay } from "@/helpers/security/security.js";
 
 export function categoryLabel(category: ArchiveCategory): string {
   return ARCHIVE_CATEGORIES.find((item) => item.value === category)?.label ?? category;

@@ -5,9 +5,9 @@ import {
   type Client,
   type TextChannel,
 } from "discord.js";
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import type { BotConfig } from "./config.js";
-import { logger } from "./logger.js";
+import { query, queryOne } from "@/src/utility/database/libsql/database.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
+import { logger } from "@/helpers/runtime/logger.js";
 
 const API_URL = "https://api.github.com";
 const HISTORY_LIMIT = 100;

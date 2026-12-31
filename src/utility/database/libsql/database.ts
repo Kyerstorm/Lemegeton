@@ -1,4 +1,4 @@
-import type { DatabaseConfig } from "../../../../helpers/runtime/config.js";
+import type { DatabaseConfig } from "@/helpers/runtime/config.js";
 import {
   applyLibSqlSchemaStatement,
   backupLibSqlDatabase,
@@ -12,10 +12,10 @@ import {
   libSqlTransaction,
   openLibSql,
   type DatabaseConnection,
-} from "./libsql-client.js";
-import { logger } from "../../../../helpers/runtime/logger.js";
-import { applyDatabaseMigrations } from "./migrations.js";
-import { withTelemetrySpan } from "../../../../helpers/runtime/telemetry.js";
+} from "@/src/utility/database/libsql/libsql-client.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { applyDatabaseMigrations } from "@/src/utility/database/libsql/migrations.js";
+import { withTelemetrySpan } from "@/helpers/runtime/telemetry.js";
 
 export type { DatabaseConnection };
 export { encryptLibSqlValue, decryptLibSqlValue, signPqcMessage, verifyPqcMessage };

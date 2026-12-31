@@ -5,8 +5,8 @@ import {
   normalizeArchiveDashboardSettings,
   saveArchiveDashboardSettings as persistArchiveDashboardSettings,
   type ArchiveSettings,
-} from "../archive/archive.js";
-import { DashboardBridgeError, isDashboardActorId, requireGuildManager } from "./permissions.js";
+} from "@/helpers/archive/archive.js";
+import { DashboardBridgeError, isDashboardActorId, requireGuildManager } from "@/helpers/dashboard/permissions.js";
 
 export async function getDashboardArchiveSettings(guild: Guild): Promise<Record<string, unknown>> {
   const [settings, channels, roles] = await Promise.all([

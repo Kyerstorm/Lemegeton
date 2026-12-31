@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Button } from "../ui/Button";
-import { Icon, type IconName } from "../icons";
+import { Button } from "@/components/ui/Button";
+import { Icon, type IconName } from "@/components/icons";
 
 export function FeedbackState({ title, message, icon = "alert-circle", actionLabel, onAction, reportHref, children }: {
   title: string;

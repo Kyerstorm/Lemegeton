@@ -2,9 +2,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import type { Client } from "discord.js";
-import type { BotConfig } from "../runtime/config.js";
-import { isGuildRetentionConfigured } from "../runtime/guild-retention.js";
-import { logger } from "../runtime/logger.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
+import { isGuildRetentionConfigured } from "@/helpers/runtime/guild-retention.js";
+import { logger } from "@/helpers/runtime/logger.js";
 import {
   allowPickerCall,
   clearPickerLinks,
@@ -13,7 +13,7 @@ import {
   pickerLinkExpiry,
   touchPickerLink,
   type PickerLink,
-} from "./custom-role-picker-tokens.js";
+} from "@/helpers/custom-roles/custom-role-picker-tokens.js";
 import {
   buildPickerState,
   pickerImageContentType,
@@ -25,12 +25,12 @@ import {
   pickerSetImage,
   pickerSetName,
   resolvePickerContext,
-} from "./custom-role-picker-service.js";
-import { processCustomRoleIconImage } from "./custom-role-images.js";
-import { fetchExternalImage } from "./custom-role-picker-image-fetch.js";
-import { cacheAllowRateLimit } from "../../src/utility/database/Redis/cache.js";
-import { rateLimitCount, recordRateLimit } from "./picker-rate-limit.js";
-export { isPublicImageAddress } from "./custom-role-picker-image-fetch.js";
+} from "@/helpers/custom-roles/custom-role-picker-service.js";
+import { processCustomRoleIconImage } from "@/helpers/custom-roles/custom-role-images.js";
+import { fetchExternalImage } from "@/helpers/custom-roles/custom-role-picker-image-fetch.js";
+import { cacheAllowRateLimit } from "@/src/utility/database/Redis/cache.js";
+import { rateLimitCount, recordRateLimit } from "@/helpers/custom-roles/picker-rate-limit.js";
+export { isPublicImageAddress } from "@/helpers/custom-roles/custom-role-picker-image-fetch.js";
 
 const BASE = "/custom-roles";
 const MAX_JSON_BODY = 16 * 1024;

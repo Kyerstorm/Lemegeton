@@ -1,12 +1,12 @@
 import type { Guild } from "discord.js";
-import { query } from "../../src/utility/database/libsql/database.js";
+import { query } from "@/src/utility/database/libsql/database.js";
 import {
   canConfigureGuildLeaveAction,
   getGuildRetentionSettings,
   isGuildLeaveAction,
   setGuildLeaveAction,
-} from "../runtime/guild-retention.js";
-import { DashboardBridgeError, guildActorCanManage, isDashboardActorId, requireGuildMember } from "./permissions.js";
+} from "@/helpers/runtime/guild-retention.js";
+import { DashboardBridgeError, guildActorCanManage, isDashboardActorId, requireGuildMember } from "@/helpers/dashboard/permissions.js";
 
 export interface ServerSettingsUpdate {
   leave_action?: unknown;

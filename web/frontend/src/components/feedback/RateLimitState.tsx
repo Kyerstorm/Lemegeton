@@ -1,4 +1,4 @@
-import { FeedbackState } from "./FeedbackState";
+import { FeedbackState } from "@/components/feedback/FeedbackState";
 
 export function RateLimitState({ message, retryAfter, onRetry }: { message: string; retryAfter?: number; onRetry?: () => void }) {
   const wait = typeof retryAfter === "number" ? " Retry after " + retryAfter + " seconds." : "";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase } from "@/src/utility/database/libsql/database.js";
 import {
   createIndustryCorrectionRequest,
   createIndustryIdentityLinkRequest,
@@ -15,7 +15,7 @@ import {
   removeIndustryPin,
   reviewIndustryCorrectionRequest,
   reviewIndustryIdentityLinkRequest,
-} from "../../helpers/media/industry-directory.js";
+} from "@/helpers/media/industry-directory.js";
 
 test("industry pins are unique and isolated by guild", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-industry-directory-"));

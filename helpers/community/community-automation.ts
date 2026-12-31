@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText, isValidHttpsUrl } from "../security/security.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { cleanText, isValidHttpsUrl } from "@/helpers/security/security.js";
 
 export type MediaAutomationCategory = "anime" | "tv" | "movies";
 export type MediaAutomationAction = "announce" | "discussion";

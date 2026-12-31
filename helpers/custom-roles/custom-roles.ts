@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, type Guild, type Role } from "discord.js";
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import { DEFAULT_PROTECTED_WORDS, customRoleEligibility, validateCustomRoleName } from "./custom-role-validation.js";
+import { query, queryOne } from "@/src/utility/database/libsql/database.js";
+import { DEFAULT_PROTECTED_WORDS, customRoleEligibility, validateCustomRoleName } from "@/helpers/custom-roles/custom-role-validation.js";
 export {
   HOLOGRAPHIC_COLORS,
   customRoleChannelAllowed,
@@ -11,7 +11,7 @@ export {
   validateCustomRoleAnchor,
   validateCustomRoleEmoji,
   validateCustomRoleName,
-} from "./custom-role-validation.js";
+} from "@/helpers/custom-roles/custom-role-validation.js";
 
 export interface CustomRoleSettings {
   guild_id: string;

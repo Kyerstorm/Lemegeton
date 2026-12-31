@@ -3,9 +3,9 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query, queryOne, backfillAtlasProviderIdentities } from "../utility/database/libsql/database.js";
-import { applyLibSqlSchemaStatement, type DatabaseConnection } from "../utility/database/libsql/libsql-client.js";
-import { toLibSqlSql } from "../utility/database/libsql/sql.js";
+import { closeDatabase, initDatabase, query, queryOne, backfillAtlasProviderIdentities } from "@/src/utility/database/libsql/database.js";
+import { applyLibSqlSchemaStatement, type DatabaseConnection } from "@/src/utility/database/libsql/libsql-client.js";
+import { toLibSqlSql } from "@/src/utility/database/libsql/sql.js";
 
 test("libSQL initializes the v3 schema and keeps guild data isolated", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-libsql-schema-"));

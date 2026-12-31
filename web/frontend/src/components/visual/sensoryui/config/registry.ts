@@ -1,5 +1,5 @@
-import type { SoundRole } from "./sound-roles";
-import type { SoundSource } from "./engine";
+import type { SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
+import type { SoundSource } from "@/components/visual/sensoryui/config/engine";
 import {
   softPack,
   aeroPack,
@@ -11,7 +11,7 @@ import {
   retroPack,
   crispPack,
   type SoundPackName,
-} from "../sounds/packs";
+} from "@/components/visual/sensoryui/sounds/packs";
 
  
 export type { SoundPackName };

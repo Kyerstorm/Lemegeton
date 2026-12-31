@@ -1,9 +1,9 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Icon, type IconName } from "../icons";
-import { GlowEffect } from "./GlowEffect";
-import { useReducedMotion } from "../../hooks/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { GlowEffect } from "@/components/ui/GlowEffect";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface NexusNode {
   id: string;

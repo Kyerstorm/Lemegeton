@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase } from "@/src/utility/database/libsql/database.js";
 import {
   advanceCommunityTournament,
   cancelCommunityTournament,
@@ -12,7 +12,7 @@ import {
   getCommunityTournamentAudit,
   withdrawCommunityTournamentCandidate,
   voteInCommunityTournament,
-} from "../../helpers/community/community-tournaments.js";
+} from "@/helpers/community/community-tournaments.js";
 
 const guildId = "987654321098765432";
 const otherGuildId = "987654321098765433";

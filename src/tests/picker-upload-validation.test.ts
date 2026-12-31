@@ -4,7 +4,7 @@ import {
   isValidRoleIconCrop,
   roleIconDimensionError,
   validateRoleIconImageHeader,
-} from "../../web/frontend/src/Components/Features/CustomRoles/UploadValidation.ts";
+} from "@/web/frontend/src/Components/Features/CustomRoles/UploadValidation.ts";
 
 function png(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(24);

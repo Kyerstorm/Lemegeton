@@ -10,9 +10,9 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 }
 
 const [{ loadConfig }, database, backups] = await Promise.all([
-  import("../../dist/helpers/runtime/config.js"),
-  import("../../dist/src/utility/database/libsql/database.js"),
-  import("../../dist/helpers/storage/backup/database-backups.js"),
+  import("@/dist/helpers/runtime/config.js"),
+  import("@/dist/src/utility/database/libsql/database.js"),
+  import("@/dist/helpers/storage/backup/database-backups.js"),
 ]);
 
 const config = loadConfig();

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText, requireCleanText } from "../security/security.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { cleanText, requireCleanText } from "@/helpers/security/security.js";
 
 export type CasebookStatus = "draft" | "published" | "paused" | "closed" | "cancelled";
 export type CasebookUnlockMode = "manual" | "all" | "any";

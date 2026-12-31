@@ -1,4 +1,4 @@
-import { fetchProviderResponse } from "../provider-http.js";
+import { fetchProviderResponse } from "@/helpers/integration/provider-http.js";
 export interface SteamProfile {
   steamId: string;
   personaName: string;

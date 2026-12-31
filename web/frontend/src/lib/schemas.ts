@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ArchiveSettings } from "../types/dashboard";
+import type { ArchiveSettings } from "@/types/dashboard";
 
 const discordSnowflakeSchema = z.string().regex(/^\d{17,20}$/);
 const archiveCategorySchema = z.enum([

@@ -1,10 +1,10 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Icon } from "../icons";
-import { GlowEffect } from "./GlowEffect";
-import { useReducedMotion } from "../../hooks/ui";
-import { TextShimmerWave } from "./TextShimmerWave";
+import { Icon } from "@/components/icons";
+import { GlowEffect } from "@/components/ui/GlowEffect";
+import { useReducedMotion } from "@/hooks/ui";
+import { TextShimmerWave } from "@/components/ui/TextShimmerWave";
 
 export interface LaunchHeroProps {
   title?: string;

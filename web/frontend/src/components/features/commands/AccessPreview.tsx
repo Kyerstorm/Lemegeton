@@ -1,4 +1,4 @@
-import type { CommandAccessPolicy, CommandAccessResponse } from "../../../types/dashboard";
+import type { CommandAccessPolicy, CommandAccessResponse } from "@/types/dashboard";
 
 function selectedNames(ids: string[], options: { id: string; name: string }[]): string[] {
   return ids.map(id => options.find(option => option.id === id)?.name ?? "Unknown item");

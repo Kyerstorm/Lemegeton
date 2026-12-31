@@ -11,18 +11,18 @@ import {
   type NewsChannel,
   type TextChannel,
 } from "discord.js";
-import { emoji } from "../emoji.js";
-import { logger } from "../runtime/logger.js";
-import { AniListClient, type AniListEntityKind, type AniListMedia, type AniListMediaType, type AniListPublicEntity, type AniListRecentlyFinishedMedia } from "../integration/anime/anilist.js";
-import { TmdbClient } from "../integration/metadata/tmdb.js";
-import { IgdbClient } from "../integration/gaming/igdb.js";
-import { upcomingProviderReleases } from "../community/community-sessions.js";
-import { getGuildMediaRegion } from "./media-region.js";
-import type { BotConfig } from "../runtime/config.js";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { isGuildSetupComplete } from "../runtime/guild-retention.js";
-import { isFeatureEnabled } from "../runtime/settings.js";
-import { resolveDeliveryRetry } from "../community/delivery-retries.js";
+import { emoji } from "@/helpers/emoji.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { AniListClient, type AniListEntityKind, type AniListMedia, type AniListMediaType, type AniListPublicEntity, type AniListRecentlyFinishedMedia } from "@/helpers/integration/anime/anilist.js";
+import { TmdbClient } from "@/helpers/integration/metadata/tmdb.js";
+import { IgdbClient } from "@/helpers/integration/gaming/igdb.js";
+import { upcomingProviderReleases } from "@/helpers/community/community-sessions.js";
+import { getGuildMediaRegion } from "@/helpers/media/media-region.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { isGuildSetupComplete } from "@/helpers/runtime/guild-retention.js";
+import { isFeatureEnabled } from "@/helpers/runtime/settings.js";
+import { resolveDeliveryRetry } from "@/helpers/community/delivery-retries.js";
 
 export type MediaNotificationKind = "ANIME" | "MANGA";
 export interface MediaNotificationSettings {

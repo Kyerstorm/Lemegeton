@@ -1,6 +1,6 @@
 "use client";
 
-import ErrorPage from "../src/components/feedback/ErrorPage";
+import ErrorPage from "@/components/feedback/ErrorPage";
 
 export default function DashboardError({
   reset,

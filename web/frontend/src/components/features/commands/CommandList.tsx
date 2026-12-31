@@ -1,6 +1,6 @@
-import type { Command } from "../../../types/dashboard";
-import { Empty, Skeleton, StatusPill, Switch } from "../../ui";
-import { CommandDetails } from "./CommandDetails";
+import type { Command } from "@/types/dashboard";
+import { Empty, Skeleton, StatusPill, Switch } from "@/components/ui";
+import { CommandDetails } from "@/components/features/commands/CommandDetails";
 
 export function CommandList({ commands, filteredCommands, loading, loaded, error, saving, operationBusy, accessLoading, accessSaving, onCopy, onOpenAccess, onToggle }: {
   commands: Command[];

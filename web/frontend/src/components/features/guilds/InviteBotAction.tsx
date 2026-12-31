@@ -1,4 +1,4 @@
-import { Icon } from "../../icons";
+import { Icon } from "@/components/icons";
 
 function safeInviteUrl(value?: string | null): string | null {
   if (!value) return null;

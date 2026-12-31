@@ -12,9 +12,9 @@ import {
   type Interaction,
   type TextChannel,
 } from "discord.js";
-import { emoji } from "./helpers/emoji.js";
-import { withFakeLoading } from "./helpers/commands/fake-loading.js";
-import { componentOpensModal } from "./helpers/commands/interaction-routing.js";
+import { emoji } from "@/helpers/emoji.js";
+import { withFakeLoading } from "@/helpers/commands/fake-loading.js";
+import { componentOpensModal } from "@/helpers/commands/interaction-routing.js";
 import { createServer, type Server } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import {
@@ -22,55 +22,55 @@ import {
   normalizeAtlasCategory,
   safeAtlasUrl,
   recordAtlasRelationship,
-} from "./helpers/media/atlas.js";
-import { loadConfig } from "./helpers/runtime/config.js";
-import { stopBotasaurusWorker } from "./helpers/integration/botasaurus-bridge.js";
-import { stopFirecrawlWorker } from "./helpers/integration/firecrawl-bridge.js";
-import { configureLogger, logger } from "./helpers/runtime/logger.js";
+} from "@/helpers/media/atlas.js";
+import { loadConfig } from "@/helpers/runtime/config.js";
+import { stopBotasaurusWorker } from "@/helpers/integration/botasaurus-bridge.js";
+import { stopFirecrawlWorker } from "@/helpers/integration/firecrawl-bridge.js";
+import { configureLogger, logger } from "@/helpers/runtime/logger.js";
 import {
   initializeTelemetry,
   shutdownTelemetry,
   withTelemetrySpan,
-} from "./helpers/runtime/telemetry.js";
-import { recordSecurityEvent } from "./helpers/runtime/security-audit.js";
+} from "@/helpers/runtime/telemetry.js";
+import { recordSecurityEvent } from "@/helpers/runtime/security-audit.js";
 import {
   activeAuditIntegrityKeyId,
   createSecurityAuditCheckpoint,
   latestSecurityAuditKeyId,
   verifySecurityAuditLedger,
-} from "./src/utility/database/libsql/libsql-client.js";
-import type { FeatureCommand } from "./helpers/commands/command.js";
-import { handleArchiveUploadMessage } from "./helpers/archive/archive.js";
-import { configureArchiveAccess } from "./helpers/archive/archive-access.js";
+} from "@/src/utility/database/libsql/libsql-client.js";
+import type { FeatureCommand } from "@/helpers/commands/command.js";
+import { handleArchiveUploadMessage } from "@/helpers/archive/archive.js";
+import { configureArchiveAccess } from "@/helpers/archive/archive-access.js";
 import {
   findDepartedGuildProfileIds,
   getGuildProfileUserIds,
   removeGuildMemberProfileData,
-} from "./helpers/profiles/profile.js";
-import { AniListClient } from "./helpers/integration/anime/anilist.js";
-import { TmdbClient } from "./helpers/integration/metadata/tmdb.js";
-import { IgdbClient } from "./helpers/integration/gaming/igdb.js";
-import { handleAniListLinkMessage } from "./src/integrations/anilist-embed.js";
-import { handleSocialLinkMessage } from "./src/integrations/social-embed.js";
-import { SteamClient } from "./helpers/integration/gaming/steam.js";
+} from "@/helpers/profiles/profile.js";
+import { AniListClient } from "@/helpers/integration/anime/anilist.js";
+import { TmdbClient } from "@/helpers/integration/metadata/tmdb.js";
+import { IgdbClient } from "@/helpers/integration/gaming/igdb.js";
+import { handleAniListLinkMessage } from "@/src/integrations/anilist-embed.js";
+import { handleSocialLinkMessage } from "@/src/integrations/social-embed.js";
+import { SteamClient } from "@/helpers/integration/gaming/steam.js";
 import {
   closeDatabase,
   initDatabase,
-} from "./src/utility/database/libsql/database.js";
+} from "@/src/utility/database/libsql/database.js";
 import {
   closeCache,
   openCache,
-} from "./src/utility/database/Redis/cache.js";
+} from "@/src/utility/database/Redis/cache.js";
 import {
   startDatabaseOutboxWorker,
   type DashboardOutboxWorker,
-} from "./helpers/storage/database-outbox.js";
+} from "@/helpers/storage/database-outbox.js";
 import {
   startDatabaseBackupScheduler,
   type DatabaseBackupScheduler,
-} from "./helpers/storage/backup/database-backup-scheduler.js";
-import { activeBackupEncryptionKeyId } from "./helpers/storage/backup/backup-encryption.js";
-import { processDashboardOutboxEvent } from "./helpers/dashboard/bridge.js";
+} from "@/helpers/storage/backup/database-backup-scheduler.js";
+import { activeBackupEncryptionKeyId } from "@/helpers/storage/backup/backup-encryption.js";
+import { processDashboardOutboxEvent } from "@/helpers/dashboard/bridge.js";
 import {
   claimDueMediaNightResults,
   dueDailyDeliveries,
@@ -87,12 +87,12 @@ import {
   releaseMediaNightResultClaim,
   releaseReleaseDeliveryClaim,
   upcomingProviderReleases,
-} from "./helpers/community/community.js";
+} from "@/helpers/community/community.js";
 import {
   claimDueReadingReminders,
   markReadingReminderSent,
   releaseReadingReminderClaim,
-} from "./helpers/community/community-reading.js";
+} from "@/helpers/community/community-reading.js";
 import {
   claimDueMediaAutomationRules,
   claimDueMediaAutomationDeliveries,
@@ -101,16 +101,16 @@ import {
   queueMediaAutomationRelease,
   releaseMediaAutomationDeliveryClaim,
   releaseMediaAutomationRuleClaim,
-} from "./helpers/community/community-automation.js";
-import { createCommandRegistry } from "./src/registry.js";
+} from "@/helpers/community/community-automation.js";
+import { createCommandRegistry } from "@/src/registry.js";
 import {
   isFeatureEnabled,
   isFeatureName,
-} from "./helpers/runtime/settings.js";
+} from "@/helpers/runtime/settings.js";
 import {
   initCommandAccessSchema,
   isCommandAccessAllowed,
-} from "./helpers/commands/command-access.js";
+} from "@/helpers/commands/command-access.js";
 import {
   deleteGuildData,
   ensureGuildRetentionSettings,
@@ -119,70 +119,70 @@ import {
   isGuildSetupComplete,
   recordGuildInviter,
   retryDepartedGuildDeletions,
-} from "./helpers/runtime/guild-retention.js";
-import { homeEmbed } from "./helpers/embeds/discord.js";
+} from "@/helpers/runtime/guild-retention.js";
+import { homeEmbed } from "@/helpers/embeds/discord.js";
 import {
   handleConsentButton,
   initUserConsentSchema,
   requireCurrentConsent,
   userHasCurrentConsent,
-} from "./helpers/security/terms-consent.js";
-import { safeInteractionErrorMessage } from "./helpers/commands/command-errors.js";
+} from "@/helpers/security/terms-consent.js";
+import { safeInteractionErrorMessage } from "@/helpers/commands/command-errors.js";
 import {
   createIssueLog,
   issueHashNotice,
-} from "./helpers/runtime/issue-logs.js";
+} from "@/helpers/runtime/issue-logs.js";
 import {
   onCustomRoleMemberAdd,
   onCustomRoleMemberRemove,
   onCustomRoleMemberUpdate,
   onCustomRoleRoleDelete,
   reconcileCustomRoleGuild,
-} from "./helpers/custom-roles/custom-role-lifecycle.js";
+} from "@/helpers/custom-roles/custom-role-lifecycle.js";
 import {
   startCustomRolePicker,
   stopCustomRolePicker,
-} from "./helpers/custom-roles/custom-role-picker-server.js";
+} from "@/helpers/custom-roles/custom-role-picker-server.js";
 import {
   startDashboardBridge,
   stopDashboardBridge,
-} from "./helpers/dashboard/bridge.js";
+} from "@/helpers/dashboard/bridge.js";
 import {
   startMediaNotificationScheduler,
   stopMediaNotificationScheduler,
-} from "./helpers/media/media-notifications.js";
+} from "@/helpers/media/media-notifications.js";
 import {
   getReleaseDigestEntityEvents,
   previousReleaseDigestEventWindow,
-} from "./helpers/community/community-releases.js";
+} from "@/helpers/community/community-releases.js";
 import {
   startMusicScheduler,
   stopMusicScheduler,
-} from "./helpers/integration/music/music.js";
+} from "@/helpers/integration/music/music.js";
 import {
   startTimeCapsuleWorker,
   stopTimeCapsuleWorker,
-} from "./helpers/community/time-capsules.js";
+} from "@/helpers/community/time-capsules.js";
 import {
   startCouncilVotingWorker,
   stopCouncilVotingWorker,
-} from "./helpers/community/council.js";
+} from "@/helpers/community/council.js";
 import {
   startExpeditionWorker,
   stopExpeditionWorker,
-} from "./helpers/community/expedition-announcements.js";
-import { parseRelayInvitationResponse } from "./helpers/community/relay.js";
-import { updateCouncilAnnouncement } from "./src/commands/council.js";
+} from "@/helpers/community/expedition-announcements.js";
+import { parseRelayInvitationResponse } from "@/helpers/community/relay.js";
+import { updateCouncilAnnouncement } from "@/src/commands/council.js";
 import {
   startGitHubTracker,
   stopGitHubTracker,
-} from "./helpers/runtime/github-tracker.js";
-import { closeRocksDb } from "./src/utility/database/rocksdb/rocksdb.js";
+} from "@/helpers/runtime/github-tracker.js";
+import { closeRocksDb } from "@/src/utility/database/rocksdb/rocksdb.js";
 import {
   configureMediaStorage,
   processArchiveAssetCleanup,
-} from "./helpers/storage/media-storage.js";
-import { configureCustomRoleIconSourceLimit } from "./helpers/custom-roles/custom-role-images.js";
+} from "@/helpers/storage/media-storage.js";
+import { configureCustomRoleIconSourceLimit } from "@/helpers/custom-roles/custom-role-images.js";
 
 
 // Process-wide configuration and Discord clients.

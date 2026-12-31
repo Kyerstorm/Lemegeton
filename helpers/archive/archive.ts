@@ -4,7 +4,7 @@ import {
   type Client,
   type Message,
 } from "discord.js";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
 import {
   deleteArchiveAsset,
   downloadArchiveUpload,
@@ -12,12 +12,12 @@ import {
   archiveUploadAllowed,
   getArchiveUploadMaxBytes,
   storeArchiveUpload,
-} from "../storage/media-storage.js";
-import { cleanText, isValidHttpsUrl, normalizeTags } from "../security/security.js";
-import { isFeatureEnabled } from "../runtime/settings.js";
-import { isGlobalArchiveModerator } from "./archive-access.js";
-import { emoji } from "../emoji.js";
-export { isGlobalArchiveModerator } from "./archive-access.js";
+} from "@/helpers/storage/media-storage.js";
+import { cleanText, isValidHttpsUrl, normalizeTags } from "@/helpers/security/security.js";
+import { isFeatureEnabled } from "@/helpers/runtime/settings.js";
+import { isGlobalArchiveModerator } from "@/helpers/archive/archive-access.js";
+import { emoji } from "@/helpers/emoji.js";
+export { isGlobalArchiveModerator } from "@/helpers/archive/archive-access.js";
 
 export const ARCHIVE_CATEGORIES = [
   { label: "Manga Panels", value: "panels", emoji: emoji.panels },

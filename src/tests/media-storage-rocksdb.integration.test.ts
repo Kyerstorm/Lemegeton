@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query } from "@/src/utility/database/libsql/database.js";
 import {
   deleteArchiveAsset,
   downloadTimeCapsuleUpload,
@@ -21,18 +21,18 @@ import {
   readIdentifyAttachment,
   storeIdentifyAttachment,
 
-} from "../../helpers/storage/media-storage.js";
-import { closeRocksDb } from "../utility/database/rocksdb/rocksdb.js";
+} from "@/helpers/storage/media-storage.js";
+import { closeRocksDb } from "@/src/utility/database/rocksdb/rocksdb.js";
 import {
   addIdentifyAttachment,
   createIdentifyCase,
   getIdentifyAttachment,
   removeIdentifyAttachment,
-} from "../../helpers/community/identify.js";
+} from "@/helpers/community/identify.js";
 import {
   cancelTimeCapsule,claimDueTimeCapsules,contributeToTimeCapsule,createTimeCapsule,
   finishTimeCapsuleReveal,getTimeCapsule,sealTimeCapsule,
-} from "../../helpers/community/time-capsules.js";
+} from "@/helpers/community/time-capsules.js";
 
 test("Time Capsule attachment downloads are restricted to Discord CDN and the 8 MB limit", async () => {
   const expected = Buffer.from("capsule attachment");

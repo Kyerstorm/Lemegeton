@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aniListLinkFeature, parseAniListUrl } from "../integrations/anilist-embed.js";
+import { aniListLinkFeature, parseAniListUrl } from "@/src/integrations/anilist-embed.js";
 
 test("AniList user and profile routes use the Profile feature", () => {
   for (const url of [

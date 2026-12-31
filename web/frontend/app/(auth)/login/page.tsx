@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LoginScreen } from "../../../src/components/features/authentication/LoginScreen";
+import { LoginScreen } from "@/components/features/authentication/LoginScreen";
 
 export const metadata: Metadata = {
   title: "Sign in | Lemegeton",

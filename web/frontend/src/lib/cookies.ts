@@ -1,5 +1,5 @@
 import Cookies from "js-cookie";
-import { isDiscordSnowflake } from "./validation";
+import { isDiscordSnowflake } from "@/lib/validation";
 
 const REMEMBERED_GUILD_COOKIE = "lemegeton_selected_guild";
 const LEGACY_REMEMBERED_GUILD_KEY = "lemegeton:selected-guild";

@@ -4,15 +4,15 @@ import type { Guild } from "discord.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
-import { getDashboardServerSettings, saveDashboardServerSettings } from "../../helpers/dashboard/server-settings.js";
+import { closeDatabase, initDatabase, query } from "@/src/utility/database/libsql/database.js";
+import { getDashboardServerSettings, saveDashboardServerSettings } from "@/helpers/dashboard/server-settings.js";
 import {
   DashboardBridgeError,
   guildActorCanManage,
   isDashboardActorId,
   requireGuildManager,
   requireGuildMember,
-} from "../../helpers/dashboard/permissions.js";
+} from "@/helpers/dashboard/permissions.js";
 
 const OWNER = "12345678901234567";
 const MANAGER = "22345678901234567";

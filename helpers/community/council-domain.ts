@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { cleanText, requireCleanText } from "../security/security.js";
+import { cleanText, requireCleanText } from "@/helpers/security/security.js";
 import {
   calculateRankedCouncilTally,
   type CouncilBallot,
   type CouncilTallyEntry,
   type CouncilTallyRound,
-} from "./council-tally.js";
+} from "@/helpers/community/council-tally.js";
 
 export type CouncilStatus =
   | "review"

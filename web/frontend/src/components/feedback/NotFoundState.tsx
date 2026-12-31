@@ -1,5 +1,5 @@
-import { BrandMark } from "../brand/BrandMark";
-import { Icon } from "../icons";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { Icon } from "@/components/icons";
 export default function NotFoundState() {
  return <main className="login-wrap"><section className="login-card" aria-labelledby="not-found-title">
   <a className="brand login-brand" href="/" aria-label="Lemegeton dashboard home"><BrandMark/><span className="brand-copy"><strong>LEMEGETON</strong><small>CONTROL PLANE</small></span></a>

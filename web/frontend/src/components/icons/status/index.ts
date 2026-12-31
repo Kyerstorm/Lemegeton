@@ -1,4 +1,4 @@
-export { CheckIcon } from "./CheckIcon";
-export { CheckCircleIcon } from "./CheckCircleIcon";
-export { AlertCircleIcon } from "./AlertCircleIcon";
-export { ActivityIcon } from "./ActivityIcon";
+export { CheckIcon } from "@/components/icons/status/CheckIcon";
+export { CheckCircleIcon } from "@/components/icons/status/CheckCircleIcon";
+export { AlertCircleIcon } from "@/components/icons/status/AlertCircleIcon";
+export { ActivityIcon } from "@/components/icons/status/ActivityIcon";

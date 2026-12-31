@@ -1,8 +1,8 @@
-import { ForbiddenState } from "./ForbiddenState";
-import { OfflineState } from "./OfflineState";
-import { RateLimitState } from "./RateLimitState";
-import { ServiceUnavailableState } from "./ServiceUnavailableState";
-import { FeedbackState } from "./FeedbackState";
+import { ForbiddenState } from "@/components/feedback/ForbiddenState";
+import { OfflineState } from "@/components/feedback/OfflineState";
+import { RateLimitState } from "@/components/feedback/RateLimitState";
+import { ServiceUnavailableState } from "@/components/feedback/ServiceUnavailableState";
+import { FeedbackState } from "@/components/feedback/FeedbackState";
 
 export interface SectionErrorProps {
   message: string;

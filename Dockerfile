@@ -65,6 +65,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p build/Release
 COPY package.json tsconfig.json ./
+COPY scripts/alias-loader.mjs scripts/register-aliases.mjs ./scripts/
 COPY bot.ts ./
 COPY src ./src
 COPY --from=bla-native-header /tmp/bla_shield.h ./src/utility/database/rocksdb/bla_shield.h
@@ -131,6 +132,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY package.json ./package.json
 COPY scripts/start.sh ./scripts/start.sh
+COPY scripts/alias-loader.mjs scripts/register-aliases.mjs ./scripts/
 COPY --from=bot-builder /src/bot/node_modules ./node_modules
 COPY --from=bot-hardened-runtime-check /app/dist ./dist
 COPY --from=bot-hardened-runtime-check /app/build/Release ./build/Release

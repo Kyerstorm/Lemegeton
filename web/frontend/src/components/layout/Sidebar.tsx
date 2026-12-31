@@ -1,8 +1,8 @@
-import { useDialogFocus } from "../../hooks/ui";
-import { Icon } from "../icons";
-import { BrandMark } from "../brand/BrandMark";
-import { Watcher } from "../ui";
-import { PAGES, type Page } from "./navigation";
+import { useDialogFocus } from "@/hooks/ui";
+import { Icon } from "@/components/icons";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { Watcher } from "@/components/ui";
+import { PAGES, type Page } from "@/components/layout/navigation";
 
 export interface DashboardSidebarProps {
   page: Page;

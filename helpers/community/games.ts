@@ -1,6 +1,6 @@
-import type { DatabaseConnection } from "../../src/utility/database/libsql/database.js";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText, isValidHttpsUrl } from "../security/security.js";
+import type { DatabaseConnection } from "@/src/utility/database/libsql/database.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { cleanText, isValidHttpsUrl } from "@/helpers/security/security.js";
 
 export type QuizDifficulty = "easy" | "standard" | "hard" | "expert";
 export type MediaClueCategory = "title" | "creator" | "release" | "franchise" | "adaptation" | "game" | "genre" | "format" | "studio" | "platform" | "character" | "series" | "word" | "connection" | "relationship" | "chronology";

@@ -5,8 +5,8 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CookieJar } from "tough-cookie";
-import { isPublicUnicastAddress } from "../security/public-address.js";
-import { recordSecurityEvent } from "../runtime/security-audit.js";
+import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
+import { recordSecurityEvent } from "@/helpers/runtime/security-audit.js";
 
 function auditBlockedFirecrawlDestination(): void {
   void recordSecurityEvent({
@@ -21,7 +21,7 @@ const MAX_API_RESPONSE_BYTES = MAX_RESPONSE_BYTES * 2 + 256 * 1024;
 const MAX_BATCH_URLS = 100;
 const MAX_JOB_RESPONSE_BYTES = 32 * 1024 * 1024;
 import { context, propagation } from "@opentelemetry/api";
-import { withTelemetrySpan } from "../runtime/telemetry.js";
+import { withTelemetrySpan } from "@/helpers/runtime/telemetry.js";
 
 export type FirecrawlFormat = "markdown" | "html" | "rawHtml" | "links" | "screenshot" | "screenshot@fullPage";
 export type FirecrawlJobKind = "crawl" | "batch";

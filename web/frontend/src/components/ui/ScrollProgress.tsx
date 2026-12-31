@@ -2,7 +2,7 @@
 
 import { motion, useScroll, useSpring } from "motion/react";
 import type { RefObject } from "react";
-import { useReducedMotion } from "../../hooks/ui";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface ScrollProgressProps {
   containerRef?: RefObject<HTMLElement | null>;

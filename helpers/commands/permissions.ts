@@ -1,7 +1,7 @@
 import {
   hasGuildManagementPermissions,
   hasGuildModerationPermissions,
-} from "../security/security.js";
+} from "@/helpers/security/security.js";
 
 export interface GuildPermissionContext {
   memberPermissions?: { has(permission: bigint): boolean } | null;

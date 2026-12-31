@@ -1,20 +1,20 @@
 "use client";
 
-import { DashboardOverlays } from "../layout/DashboardOverlays";
-import { DashboardShell } from "../layout/DashboardShell";
-import { DashboardPages } from "../layout/DashboardPages";
-import { Sidebar } from "../layout/Sidebar";
-import { Topbar } from "../layout/Topbar";
-import { MobileNavigation } from "../layout/MobileNavigation";
-import { SessionProvider } from "../../hooks/session";
-import { SessionGuard } from "../features/authentication/SessionGuard";
-import { ConsentProvider } from "../../hooks/consent";
-import { ConsentGate } from "../features/consent/ConsentGate";
-import { UnsavedChangesDialog } from "../forms/UnsavedChangesDialog";
-import { ReceiptThankYou } from "../feedback/ReceiptThankYou";
-import { DashboardSkeleton } from "../feedback/LoadingState";
-import { useDashboardController } from "../../hooks/dashboard/useDashboardController";
-import { updateDashboardPath } from "../../lib/routes";
+import { DashboardOverlays } from "@/components/layout/DashboardOverlays";
+import { DashboardShell } from "@/components/layout/DashboardShell";
+import { DashboardPages } from "@/components/layout/DashboardPages";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { Topbar } from "@/components/layout/Topbar";
+import { MobileNavigation } from "@/components/layout/MobileNavigation";
+import { SessionProvider } from "@/hooks/session";
+import { SessionGuard } from "@/components/features/authentication/SessionGuard";
+import { ConsentProvider } from "@/hooks/consent";
+import { ConsentGate } from "@/components/features/consent/ConsentGate";
+import { UnsavedChangesDialog } from "@/components/forms/UnsavedChangesDialog";
+import { ReceiptThankYou } from "@/components/feedback/ReceiptThankYou";
+import { DashboardSkeleton } from "@/components/feedback/LoadingState";
+import { useDashboardController } from "@/hooks/dashboard/useDashboardController";
+import { updateDashboardPath } from "@/lib/routes";
 
 export function DashboardView() {
   const {

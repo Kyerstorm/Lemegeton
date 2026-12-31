@@ -2,10 +2,10 @@
 
 import type { ReactNode } from "react";
 import { motion } from "motion/react";
-import { Icon, type IconName } from "../icons";
-import { BrandMark } from "../brand/BrandMark";
-import { GlowEffect } from "./GlowEffect";
-import { useReducedMotion } from "../../hooks/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { GlowEffect } from "@/components/ui/GlowEffect";
+import { useReducedMotion } from "@/hooks/ui";
 
 export interface DataFlowNode {
   id: string;

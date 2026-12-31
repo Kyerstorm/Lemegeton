@@ -1,7 +1,7 @@
-import { Card, Skeleton, StatusPill, AnimatedNumber } from "../../ui";
-import { SectionError } from "../../feedback/SectionError";
-import { duration, gatewayStatusLabel, timestamp } from "./format";
-import type { OverviewBot, OverviewSystem } from "./types";
+import { Card, Skeleton, StatusPill, AnimatedNumber } from "@/components/ui";
+import { SectionError } from "@/components/feedback/SectionError";
+import { duration, gatewayStatusLabel, timestamp } from "@/components/features/overview/format";
+import type { OverviewBot, OverviewSystem } from "@/components/features/overview/types";
 
 export interface BotStatusCardProps {
   bot: OverviewBot;

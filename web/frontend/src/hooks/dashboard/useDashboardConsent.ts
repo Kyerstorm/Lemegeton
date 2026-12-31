@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { api, errorMessage } from "../../lib/api";
-import type { DashboardConsent } from "../../types/dashboard";
+import { api, errorMessage } from "@/lib/api";
+import type { DashboardConsent } from "@/types/dashboard";
 
 export function useDashboardConsent({ csrf }: { csrf: string }) {
   const [consent, setConsent] = useState<DashboardConsent | null>(null);

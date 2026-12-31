@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toLibSqlSql } from "../utility/database/libsql/sql.js";
+import { toLibSqlSql } from "@/src/utility/database/libsql/sql.js";
 
 test("translates PostgreSQL placeholders, casts, row locks and array membership", () => {
   assert.equal(

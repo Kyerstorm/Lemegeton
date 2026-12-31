@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dashboardFixture, installDashboardMocks } from "./dashboard-fixture";
+import { dashboardFixture, installDashboardMocks } from "@/../tests/e2e/dashboard-fixture";
 
 test("audit history appends older cursor pages without replacing recent events", async ({ page }) => {
   await installDashboardMocks(page);

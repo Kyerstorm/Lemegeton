@@ -1,6 +1,6 @@
 import type { Guild, GuildMember, Role } from "discord.js";
 import { z } from "zod";
-import type { CustomRoleRecord, CustomRoleSettings } from "./custom-roles.js";
+import type { CustomRoleRecord, CustomRoleSettings } from "@/helpers/custom-roles/custom-roles.js";
 
 export const DEFAULT_PROTECTED_WORDS = [
   "admin", "administrator", "mod", "moderator", "staff", "owner", "dev", "developer",

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { DashboardConsent } from "../types/dashboard";
+import type { DashboardConsent } from "@/types/dashboard";
 
 export interface ConsentState {
   consent: DashboardConsent | null;

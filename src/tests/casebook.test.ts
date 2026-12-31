@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase } from "@/src/utility/database/libsql/database.js";
 import {
   addCasebookEntity, addCasebookEvent, addCasebookEvidence, addCasebookHint, addCasebookRelationship,
   addCasebookSolutionPath, closeCasebookCase, createCasebookCase, createCasebookReport,
@@ -11,7 +11,7 @@ import {
   joinCasebookTeam, listCasebookCases, listCasebookEvidenceRevisions, previewCasebookCase,
   publishCasebookCase, requestNextCasebookHint, revealCasebookSolution, reviewCasebookReport,
   rollbackCasebookEvidence, submitCasebookTheory,
-} from "../../helpers/community/casebook.js";
+} from "@/helpers/community/casebook.js";
 
 const guildId = "111111111111111111";
 const otherGuild = "999999999999999999";

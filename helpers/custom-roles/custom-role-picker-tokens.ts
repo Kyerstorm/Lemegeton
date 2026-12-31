@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { BotConfig } from "../runtime/config.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
 
 const READ_LIMIT = 60;
 const WRITE_LIMIT = 20;

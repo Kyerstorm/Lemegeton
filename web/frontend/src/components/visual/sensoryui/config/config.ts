@@ -5,9 +5,9 @@
 
 
 
-import type { SoundCategory, SoundRole } from "./sound-roles";
-import type { SoundSource } from "./engine";
-import { packRegistry, type SoundPackName } from "./registry";
+import type { SoundCategory, SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
+import type { SoundSource } from "@/components/visual/sensoryui/config/engine";
+import { packRegistry, type SoundPackName } from "@/components/visual/sensoryui/config/registry";
 
 export interface SensoryUIConfig {
    

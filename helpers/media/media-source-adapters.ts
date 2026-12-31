@@ -3,7 +3,7 @@ import {
   getMediaSource,
   type MediaSourceCategory,
   type MediaSourceDefinition,
-} from "./media-source-registry.js";
+} from "@/helpers/media/media-source-registry.js";
 
 export interface MediaSourceResearchLink {
   id: string;

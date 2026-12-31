@@ -1,6 +1,6 @@
  
-import { clamp, contrast, duration, formatSize, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from "./picker-utils";
-import { isValidRoleIconCrop, roleIconDimensionError, validateRoleIconImageHeader } from "./UploadValidation";
+import { clamp, contrast, duration, formatSize, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from "@/components/features/customroles/picker-utils";
+import { isValidRoleIconCrop, roleIconDimensionError, validateRoleIconImageHeader } from "@/components/features/customroles/UploadValidation";
  
  
  

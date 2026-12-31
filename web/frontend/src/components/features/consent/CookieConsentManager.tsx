@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { clearRememberedGuild } from "../../../lib/cookies";
+import { clearRememberedGuild } from "@/lib/cookies";
 
 type CookieStatus = {
   saved: boolean;

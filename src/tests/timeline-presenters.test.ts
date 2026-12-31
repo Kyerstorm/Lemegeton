@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { componentCustomId, modalComponents, modalInput } from "./helpers/discord-components.js";
+import { componentCustomId, modalComponents, modalInput } from "@/src/tests/helpers/discord-components.js";
 import {
   correctionModal,
   searchModal,
   timelineHomePayload,
   timelineReviewQueuePayload,
-} from "../../helpers/embeds/timeline-presenters.js";
+} from "@/helpers/embeds/timeline-presenters.js";
 
 test("Timeline home groups category navigation and conditionally exposes review access", () => {
   const memberHome = timelineHomePayload();

@@ -1,5 +1,5 @@
-import { Icon } from "../../icons";
-import type { Page } from "../../layout/navigation";
+import { Icon } from "@/components/icons";
+import type { Page } from "@/components/layout/navigation";
 
 const CONFIGURATION_PAGES: { id: Page; label: string; icon: "commands" | "archive" | "settings" }[] = [
   { id: "commands", label: "Commands", icon: "commands" },

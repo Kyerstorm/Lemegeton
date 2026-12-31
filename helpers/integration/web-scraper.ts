@@ -3,9 +3,9 @@ import type { LookupFunction } from "node:net";
 import { Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
 import { isIP } from "node:net";
-import { isPublicUnicastAddress } from "../security/public-address.js";
-import { resolveApiProviderId } from "../api/registry.js";
-import { isTransientProviderStatus, providerHealth } from "../api/provider-health.js";
+import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
+import { resolveApiProviderId } from "@/helpers/api/registry.js";
+import { isTransientProviderStatus, providerHealth } from "@/helpers/api/provider-health.js";
 import axios from "axios";
 import { extractFromHtml } from "@extractus/article-extractor";
 import { load } from "cheerio";
@@ -17,7 +17,7 @@ import { chromium } from "playwright";
 import { Agent as UndiciAgent, request as undiciRequest } from "undici";
 import type { CookieJar } from "tough-cookie";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { BotasaurusBlockedError, BotasaurusUnavailableError, BotasaurusWorkerError, scrapeManyWithBotasaurus, scrapeWithBotasaurus } from "./botasaurus-bridge.js";
+import { BotasaurusBlockedError, BotasaurusUnavailableError, BotasaurusWorkerError, scrapeManyWithBotasaurus, scrapeWithBotasaurus } from "@/helpers/integration/botasaurus-bridge.js";
 import {
   FirecrawlBlockedError,
   FirecrawlUnavailableError,
@@ -31,7 +31,7 @@ import {
   type FirecrawlMapOptions,
   type FirecrawlPageResult,
   type FirecrawlJobStatus,
-} from "./firecrawl-bridge.js";
+} from "@/helpers/integration/firecrawl-bridge.js";
 
 export {
   cancelFirecrawlJob,
@@ -42,7 +42,7 @@ export {
   startBatchScrapeWithFirecrawl,
   startCrawlWithFirecrawl,
   waitForFirecrawlJob,
-} from "./firecrawl-bridge.js";
+} from "@/helpers/integration/firecrawl-bridge.js";
 export type {
   FirecrawlBatchOptions,
   FirecrawlCrawlOptions,
@@ -51,7 +51,7 @@ export type {
   FirecrawlJobStatus,
   FirecrawlMapOptions,
   FirecrawlPageResult,
-} from "./firecrawl-bridge.js";
+} from "@/helpers/integration/firecrawl-bridge.js";
 
 export const DEFAULT_MAX_TEXT_CHARS = 12_000;
 export const MAX_TEXT_CHARS = 40_000;

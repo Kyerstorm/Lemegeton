@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase } from "../utility/database/libsql/database.js";
-import { normalizeTimelineDate } from "../../helpers/media/timeline-events.js";
-import { listTimelineEvents, saveTimelineEvents } from "../../helpers/media/timeline-store.js";
+import { closeDatabase, initDatabase } from "@/src/utility/database/libsql/database.js";
+import { normalizeTimelineDate } from "@/helpers/media/timeline-events.js";
+import { listTimelineEvents, saveTimelineEvents } from "@/helpers/media/timeline-store.js";
 
 test("Timeline storage validates calendar dates, precision and sequence ownership", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-timeline-store-"));

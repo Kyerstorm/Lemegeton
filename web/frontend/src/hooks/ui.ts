@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage } from "../lib/api";
-import type { Command } from "../types/dashboard";
+import { errorMessage } from "@/lib/api";
+import type { Command } from "@/types/dashboard";
 
 const lockedDialogs = new Set<HTMLElement>();
 let initialBodyOverflow: string | null = null;

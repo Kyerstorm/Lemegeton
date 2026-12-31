@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { SceneLoader } from "../three/SceneLoader";
-import { InView, ScrollProgress } from "../ui";
+import { SceneLoader } from "@/components/three/SceneLoader";
+import { InView, ScrollProgress } from "@/components/ui";
 
 export interface DashboardShellProps {
   pageKey: string;

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { FormField } from "../../src/components/forms/FormField";
+import { FormField } from "@/components/forms/FormField";
 
 describe("FormField", () => {
   it("supports real keyboard and selection interaction", async () => {

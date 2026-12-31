@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { modalComponents, modalInput } from "./helpers/discord-components.js";
+import { modalComponents, modalInput } from "@/src/tests/helpers/discord-components.js";
 import {
   albumLinksModal,
   archiveHome,
   categorySelect,
   submitModal,
-} from "../../helpers/embeds/archive-presenters.js";
+} from "@/helpers/embeds/archive-presenters.js";
 
 test("Archive home keeps its three navigation rows", () => {
   const home = archiveHome();

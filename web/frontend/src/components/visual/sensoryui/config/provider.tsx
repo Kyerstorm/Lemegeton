@@ -5,15 +5,15 @@ import {
   closeAudioContext,
   playSound as enginePlaySound,
   type PlaySoundOptions,
-} from "./engine";
-import { SensoryUIContext } from "../../../../hooks/sensory";
-import { useReducedMotion } from "../../../../hooks/ui";
+} from "@/components/visual/sensoryui/config/engine";
+import { SensoryUIContext } from "@/hooks/sensory";
+import { useReducedMotion } from "@/hooks/ui";
 import {
   mergeConfig,
   resolveRole,
   type SensoryUIConfig,
-} from "./config";
-import type { SoundRole } from "./sound-roles";
+} from "@/components/visual/sensoryui/config/config";
+import type { SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
 
  
  

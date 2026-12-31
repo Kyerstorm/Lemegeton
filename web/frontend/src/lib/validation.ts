@@ -1,4 +1,4 @@
-import type { ArchiveSettings } from "../types/dashboard";
+import type { ArchiveSettings } from "@/types/dashboard";
 
 const DISCORD_SNOWFLAKE = /^\d{17,20}$/;
 const ARCHIVE_CATEGORIES = new Set([

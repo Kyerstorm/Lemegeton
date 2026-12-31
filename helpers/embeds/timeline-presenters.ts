@@ -8,9 +8,9 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
-import { dateOf, sourceLabel, sourceOf, titleOf, type SequenceType, type TimelineCategory, type TimelineRecord } from "../media/timeline-discovery.js";
-import type { TimelineCorrectionRequest } from "../media/timeline-store.js";
-import { EMBED_COLOURS } from "./core.js";
+import { dateOf, sourceLabel, sourceOf, titleOf, type SequenceType, type TimelineCategory, type TimelineRecord } from "@/helpers/media/timeline-discovery.js";
+import type { TimelineCorrectionRequest } from "@/helpers/media/timeline-store.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
 
 export function correctionModal(token: string, index: number, mode: SequenceType): ModalBuilder {
   return new ModalBuilder()

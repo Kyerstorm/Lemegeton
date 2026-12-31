@@ -1,5 +1,5 @@
 import { EmbedBuilder } from "discord.js";
-import { emoji, providerFooter } from "../emoji.js";
+import { emoji, providerFooter } from "@/helpers/emoji.js";
 
 export const EMBED_COLOURS = {
   primary: 0x7c5cff,

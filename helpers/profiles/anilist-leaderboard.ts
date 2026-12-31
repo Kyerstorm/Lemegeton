@@ -1,4 +1,4 @@
-import type { AniListUserStatistics } from "../integration/anime/anilist.js";
+import type { AniListUserStatistics } from "@/helpers/integration/anime/anilist.js";
 
 export type AniListLeaderboardMode =
   | "anime"

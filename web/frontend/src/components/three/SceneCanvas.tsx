@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { WebGPURenderer } from "three/webgpu";
 import type { Group } from "three";
-import { MonochromeScene } from "./MonochromeScene";
-import { disposeScene } from "./DisposeScene";
-import { SCENE_CONFIG, type SceneRenderer } from "./SceneConfig";
-import { WebGLFallback } from "./WebGLFallback";
+import { MonochromeScene } from "@/components/three/MonochromeScene";
+import { disposeScene } from "@/components/three/DisposeScene";
+import { SCENE_CONFIG, type SceneRenderer } from "@/components/three/SceneConfig";
+import { WebGLFallback } from "@/components/three/WebGLFallback";
 
 const createWebGPURenderer = async (props: unknown) => {
   const renderer = new WebGPURenderer({

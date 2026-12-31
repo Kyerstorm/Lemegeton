@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query } from "@/src/utility/database/libsql/database.js";
 import {
   advanceGame,
   answerGameQuestion,
   revealGameClue,
-} from "../../helpers/community/games.js";
+} from "@/helpers/community/games.js";
 
 const guildId = "987654321098765432";
 const hostId = "123456789012345671";

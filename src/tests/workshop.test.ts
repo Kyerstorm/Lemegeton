@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {closeDatabase,initDatabase} from "../utility/database/libsql/database.js";
+import {closeDatabase,initDatabase} from "@/src/utility/database/libsql/database.js";
 import {
   acceptWorkshopInvitation,compareWorkshopRevisions,compileWorkshopMarkdown,createWorkshopMilestone,
   createWorkshopProject,createWorkshopSection,failWorkshopArchiveExport,getWorkshopProject,getWorkshopRevisionReport,
@@ -11,7 +11,7 @@ import {
   reserveWorkshopArchiveExport,reviewWorkshopRevision,reviewWorkshopRevisionReport,
   setWorkshopMilestoneStatus,setWorkshopProjectStatus,setWorkshopSectionDependencies,
   submitWorkshopRevision,finishWorkshopArchiveExport,
-} from "../../helpers/community/workshop.js";
+} from "@/helpers/community/workshop.js";
 
 const GUILD="111111111111111111";
 const OTHER_GUILD="999999999999999999";

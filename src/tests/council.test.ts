@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
-import { isFeatureEnabled, setFeatureEnabled } from "../../helpers/runtime/settings.js";
+import { closeDatabase, initDatabase, query } from "@/src/utility/database/libsql/database.js";
+import { isFeatureEnabled, setFeatureEnabled } from "@/helpers/runtime/settings.js";
 import {
   advanceCouncilProposal,closeCouncilVoting,closeExpiredCouncilProposals,createCouncilProposal,getCouncilProposal,
   getCouncilGuildSettings,listCouncilProposals,mergeCouncilAmendments,reopenCouncilProposal,setCouncilAnnouncementMessage,setCouncilDiscussionThread,setCouncilGuildSettings,submitCouncilDiscussion,reviewCouncilAmendment,setCouncilEligibleRole,submitCouncilAmendment,submitCouncilVote,verifyCouncilReceipt,
-} from "../../helpers/community/council.js";
+} from "@/helpers/community/council.js";
 
 test("Council role eligibility is fixed during review and rechecked for each ballot",async()=>{
   const directory=await mkdtemp(join(tmpdir(),"lemegeton-council-role-"));

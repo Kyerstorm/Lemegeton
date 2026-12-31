@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dashboardFixture, installDashboardMocks } from "./dashboard-fixture";
+import { dashboardFixture, installDashboardMocks } from "@/../tests/e2e/dashboard-fixture";
 
 test("a guild absent from the caller's permitted guild list is not opened", async ({ page }) => {
   const fixture = await installDashboardMocks(page);

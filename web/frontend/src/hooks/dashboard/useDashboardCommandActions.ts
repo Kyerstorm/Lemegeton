@@ -1,9 +1,9 @@
 "use client";
 
-import { api, errorMessage } from "../../lib/api";
-import { baseUrl } from "../../lib/base-url";
-import { number } from "../../lib/format";
-import type { Command, Confirmation } from "../../types/dashboard";
+import { api, errorMessage } from "@/lib/api";
+import { baseUrl } from "@/lib/base-url";
+import { number } from "@/lib/format";
+import type { Command, Confirmation } from "@/types/dashboard";
 
 interface DashboardCommandActionsOptions {
   guildId: string;

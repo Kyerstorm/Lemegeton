@@ -1,8 +1,8 @@
 "use client";
 
 import { createElement, useState } from "react";
-import type { Command } from "../../../types/dashboard";
-import { Badge, Button, Card, Tabs } from "../../ui";
+import type { Command } from "@/types/dashboard";
+import { Badge, Button, Card, Tabs } from "@/components/ui";
 
 type GuideTab = "overview" | "workflow" | "access";
 

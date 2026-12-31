@@ -14,7 +14,7 @@
  
  
 
-import type { EffectDefinition } from "./effects";
+import type { EffectDefinition } from "@/components/visual/sensoryui/sounds/core/effects";
 
 export type OscillatorWaveform = "sine" | "square" | "sawtooth" | "triangle";
 

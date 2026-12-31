@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   applyLibSqlSchemaStatement,
   libSqlTransaction,
-} from "./libsql-client.js";
+} from "@/src/utility/database/libsql/libsql-client.js";
 
 export interface DatabaseSchemaMigration {
   version: number;

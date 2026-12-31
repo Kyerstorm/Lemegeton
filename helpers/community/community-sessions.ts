@@ -1,9 +1,9 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { AniListClient } from "../integration/anime/anilist.js";
-import { TmdbClient } from "../integration/metadata/tmdb.js";
-import { IgdbClient } from "../integration/gaming/igdb.js";
-import { cleanText, isValidHttpsUrl } from "../security/security.js";
-import type { CommunityActivity, CommunitySession } from "./community.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { AniListClient } from "@/helpers/integration/anime/anilist.js";
+import { TmdbClient } from "@/helpers/integration/metadata/tmdb.js";
+import { IgdbClient } from "@/helpers/integration/gaming/igdb.js";
+import { cleanText, isValidHttpsUrl } from "@/helpers/security/security.js";
+import type { CommunityActivity, CommunitySession } from "@/helpers/community/community.js";
 
 const ACTIVITY_TYPES = new Set<CommunityActivity>(["watch", "read", "play", "discuss"]);
 

@@ -1,5 +1,5 @@
 import type { KeyboardEventHandler } from "react";
-import { Input } from "../../ui";
+import { Input } from "@/components/ui";
 
 interface GuildSearchProps {
   value: string;

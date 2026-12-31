@@ -1,5 +1,5 @@
-import type { DashboardGuild } from "./generated/DashboardGuild.js";
-import type { DashboardUser } from "./generated/DashboardUser.js";
+import type { DashboardGuild } from "@/types/generated/DashboardGuild.js";
+import type { DashboardUser } from "@/types/generated/DashboardUser.js";
 
 export type User = DashboardUser;
 export type Guild = DashboardGuild;

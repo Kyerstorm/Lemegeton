@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { api, errorMessage } from "../../lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type {
   AuditEntry,
   Command,
@@ -15,17 +15,17 @@ import type {
   SystemStatus,
   Toast,
   User,
-} from "../../types/dashboard";
-import { PAGES, type Page } from "../../components/layout/navigation";
-import { parseDashboardPath, updateDashboardPath } from "../../lib/routes";
-import { useCommandSettings } from "../ui";
-import { useDashboardData } from "./useDashboardData";
-import { useDashboardAtlas } from "./useDashboardAtlas";
-import { useDashboardCommands, type PendingNavigation } from "./useDashboardCommands";
-import { useDashboardCommandActions } from "./useDashboardCommandActions";
-import { useDashboardRuntime } from "./useDashboardRuntime";
-import { useDashboardConsent } from "./useDashboardConsent";
-import { useDashboardBootstrap } from "./useDashboardBootstrap";
+} from "@/types/dashboard";
+import { PAGES, type Page } from "@/components/layout/navigation";
+import { parseDashboardPath, updateDashboardPath } from "@/lib/routes";
+import { useCommandSettings } from "@/hooks/ui";
+import { useDashboardData } from "@/hooks/dashboard/useDashboardData";
+import { useDashboardAtlas } from "@/hooks/dashboard/useDashboardAtlas";
+import { useDashboardCommands, type PendingNavigation } from "@/hooks/dashboard/useDashboardCommands";
+import { useDashboardCommandActions } from "@/hooks/dashboard/useDashboardCommandActions";
+import { useDashboardRuntime } from "@/hooks/dashboard/useDashboardRuntime";
+import { useDashboardConsent } from "@/hooks/dashboard/useDashboardConsent";
+import { useDashboardBootstrap } from "@/hooks/dashboard/useDashboardBootstrap";
 
 export function useDashboardController() {
   const pathname = usePathname();

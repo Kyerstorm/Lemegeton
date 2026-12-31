@@ -10,7 +10,7 @@ import {
   cacheStats,
   closeCache,
   openCache,
-} from "../utility/database/Redis/cache.js";
+} from "@/src/utility/database/Redis/cache.js";
 
 const namespace = "cache-test-" + randomUUID();
 

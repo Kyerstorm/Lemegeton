@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Icon } from "../icons";
+import { Icon } from "@/components/icons";
 
 export type ConfirmationInput = "keyboard" | "pointer";
 type HoldStatus = "confirmed" | "holding" | "idle";

@@ -10,10 +10,10 @@
 
 
 
-import type { SoundRole } from "../config/sound-roles";
-import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "../config/engine";
-import type { InstrumentConfig } from "./core/instruments";
-import type { BaseTune } from "./core/tunes";
+import type { SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
+import type { SoundSynthesizer, PlaySoundOptions, SoundPlayback } from "@/components/visual/sensoryui/config/engine";
+import type { InstrumentConfig } from "@/components/visual/sensoryui/sounds/core/instruments";
+import type { BaseTune } from "@/components/visual/sensoryui/sounds/core/tunes";
 import {
   SOFT_INSTRUMENT,
   AERO_INSTRUMENT,
@@ -24,10 +24,10 @@ import {
   MINIMAL_INSTRUMENT,
   RETRO_INSTRUMENT,
   CRISP_INSTRUMENT,
-} from "./core/instruments";
-import { generateCustomSoundPack } from "./core/pack-generator";
-import { buildEffectsChain } from "./core/effects";
-import type { EffectDefinition } from "./core/effects";
+} from "@/components/visual/sensoryui/sounds/core/instruments";
+import { generateCustomSoundPack } from "@/components/visual/sensoryui/sounds/core/pack-generator";
+import { buildEffectsChain } from "@/components/visual/sensoryui/sounds/core/effects";
+import type { EffectDefinition } from "@/components/visual/sensoryui/sounds/core/effects";
 
  
  

@@ -1,6 +1,6 @@
-import { useDialogFocus } from "../../hooks/ui";
-import { Icon } from "../icons";
-import { LogoTraceLoader } from "../ui/LogoTraceLoader";
+import { useDialogFocus } from "@/hooks/ui";
+import { Icon } from "@/components/icons";
+import { LogoTraceLoader } from "@/components/ui/LogoTraceLoader";
 
 export function ReceiptThankYou({ onContinue }: { onContinue: () => void }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(true, ".thank-you-footer button", onContinue);

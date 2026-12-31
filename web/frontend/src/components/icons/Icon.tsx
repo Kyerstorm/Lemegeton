@@ -1,5 +1,5 @@
-import { ICON_GLYPHS } from "./IconGlyphs";
-import type { IconName } from "./IconRegistry";
+import { ICON_GLYPHS } from "@/components/icons/IconGlyphs";
+import type { IconName } from "@/components/icons/IconRegistry";
 
 export interface IconProps {
   name: IconName;

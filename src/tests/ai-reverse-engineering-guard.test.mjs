@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile, access } from "node:fs/promises
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { validateReport } from "../../scripts/ai-reverse-engineering-guard.mjs";
+import { validateReport } from "@/scripts/ai-reverse-engineering-guard.mjs";
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "lemegeton-ai-guard-"));

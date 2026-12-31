@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { LogoTraceLoader } from "../ui/LogoTraceLoader";
+import { LogoTraceLoader } from "@/components/ui/LogoTraceLoader";
 
 export interface SkeletonProps {
   width?: CSSProperties["width"];

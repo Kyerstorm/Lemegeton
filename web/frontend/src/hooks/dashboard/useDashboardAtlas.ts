@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { api, errorMessage } from "../../lib/api";
-import type { AtlasGraphNode, AtlasResponse } from "../../types/dashboard";
+import { api, errorMessage } from "@/lib/api";
+import type { AtlasGraphNode, AtlasResponse } from "@/types/dashboard";
 import type { MutableRefObject } from "react";
 
 interface DashboardAtlasOptions {

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { ALL_SOUND_ROLES, type SoundRole } from "../visual/sensoryui/config/sound-roles";
-import { useSensoryUI } from "../../hooks/sensory";
+import { ALL_SOUND_ROLES, type SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
+import { useSensoryUI } from "@/hooks/sensory";
 
 const soundRoles = new Set<string>(ALL_SOUND_ROLES);
 

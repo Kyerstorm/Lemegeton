@@ -1,8 +1,8 @@
-import { Icon } from "../icons";
-import { TextRoll, Tooltip } from "../ui";
-import { GuildSwitcher } from "./GuildSwitcher";
-import { MobileNavigationTrigger } from "./MobileNavigation";
-import type { PageMetadata } from "./navigation";
+import { Icon } from "@/components/icons";
+import { TextRoll, Tooltip } from "@/components/ui";
+import { GuildSwitcher } from "@/components/layout/GuildSwitcher";
+import { MobileNavigationTrigger } from "@/components/layout/MobileNavigation";
+import type { PageMetadata } from "@/components/layout/navigation";
 
 interface TopbarUser {
   username?: string;

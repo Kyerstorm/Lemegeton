@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { GuildGrid } from "../../src/components/features/guilds/GuildGrid";
-import { GuildSearch } from "../../src/components/features/guilds/GuildSearch";
-import type { Guild } from "../../src/types/dashboard";
+import { GuildGrid } from "@/components/features/guilds/GuildGrid";
+import { GuildSearch } from "@/components/features/guilds/GuildSearch";
+import type { Guild } from "@/types/dashboard";
 
 const connected: Guild = {
   id: "111111111111111111",

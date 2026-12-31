@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query } from "../utility/database/libsql/database.js";
+import { closeDatabase, initDatabase, query } from "@/src/utility/database/libsql/database.js";
 import {
   addEntryToCollection,
   addEntryToTrail,
@@ -13,15 +13,15 @@ import {
   listArchiveTrails,
   saveArchiveCollection,
   saveArchiveTrail,
-} from "../../helpers/archive/archive-collections.js";
-import { configureArchiveAccess } from "../../helpers/archive/archive-access.js";
+} from "@/helpers/archive/archive-collections.js";
+import { configureArchiveAccess } from "@/helpers/archive/archive-access.js";
 import {
   createArchiveCollectionSpotlight,
   createArchiveSpotlight,
   listArchiveCollectionSpotlights,
   listArchiveSpotlights,
-} from "../../helpers/archive/archive-curation.js";
-import { changeArchiveEntryVisibility, submitArchiveEntry } from "../../helpers/archive/archive.js";
+} from "@/helpers/archive/archive-curation.js";
+import { changeArchiveEntryVisibility, submitArchiveEntry } from "@/helpers/archive/archive.js";
 
 const guildA = "987654321098765432";
 const guildB = "987654321098765433";

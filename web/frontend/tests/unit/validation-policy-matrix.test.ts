@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { dashboardRoutes } from "../../src/lib/routes";
-import { previewCommandAccess, validateServerSettingsUpdate } from "../../src/lib/validation";
+import { dashboardRoutes } from "@/lib/routes";
+import { previewCommandAccess, validateServerSettingsUpdate } from "@/lib/validation";
 
 const guildId = "123456789012345678";
 const roleId = "234567890123456789";

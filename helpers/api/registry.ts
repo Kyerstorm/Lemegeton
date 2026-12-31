@@ -4,7 +4,7 @@ import {
   type MediaSourceDefinition,
   type MediaSourceMethod,
   type MediaSourceStatus,
-} from "../media/media-source-registry.js";
+} from "@/helpers/media/media-source-registry.js";
 
 export type ApiAccessMethod =
   | "official-api"

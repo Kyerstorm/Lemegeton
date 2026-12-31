@@ -1,5 +1,5 @@
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText, isDiscordSnowflake } from "../security/security.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { cleanText, isDiscordSnowflake } from "@/helpers/security/security.js";
 
 export interface WorkshopProject {
   id:string;guild_id:string;owner_id:string;title:string;description:string;

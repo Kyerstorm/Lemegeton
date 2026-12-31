@@ -1,13 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { query, queryOne, transaction } from "../../src/utility/database/libsql/database.js";
-import { cleanText, isDiscordSnowflake, requireCleanText } from "../security/security.js";
+import { query, queryOne, transaction } from "@/src/utility/database/libsql/database.js";
+import { cleanText, isDiscordSnowflake, requireCleanText } from "@/helpers/security/security.js";
 import {
   normalizeOpensAt,
   normalizeStageOptions,
   parseTeamNames,
   type ExpeditionStageOptionInput,
-} from "./expedition-validation.js";
-export type { ExpeditionStageOptionInput } from "./expedition-validation.js";
+} from "@/helpers/community/expedition-validation.js";
+export type { ExpeditionStageOptionInput } from "@/helpers/community/expedition-validation.js";
 
 export type ExpeditionTeamMode = "individual" | "shared" | "versus";
 export type ExpeditionStageType = "text" | "choice";

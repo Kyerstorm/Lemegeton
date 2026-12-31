@@ -1,7 +1,7 @@
-import { query, queryOne } from "../../src/utility/database/libsql/database.js";
-import { cleanText } from "../security/security.js";
-import { isGlobalArchiveModerator } from "./archive-access.js";
-import { ARCHIVE_CATEGORIES, getArchiveEntry, type ArchiveCategory, type ArchiveVisibility } from "./archive.js";
+import { query, queryOne } from "@/src/utility/database/libsql/database.js";
+import { cleanText } from "@/helpers/security/security.js";
+import { isGlobalArchiveModerator } from "@/helpers/archive/archive-access.js";
+import { ARCHIVE_CATEGORIES, getArchiveEntry, type ArchiveCategory, type ArchiveVisibility } from "@/helpers/archive/archive.js";
 
 export interface ArchiveSpotlight {
   id: string;

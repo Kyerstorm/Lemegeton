@@ -1,5 +1,5 @@
-import { Button } from "../../ui";
-import { Icon } from "../../icons";
+import { Button } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 export function CommandSettings({ guildId, busy, onReset, onPublish }: {
   guildId: string;

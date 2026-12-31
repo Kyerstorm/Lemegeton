@@ -1,13 +1,13 @@
 import { EmbedBuilder, type Client } from "discord.js";
-import { EMBED_COLOURS } from "../embeds/core.js";
-import { logger } from "../runtime/logger.js";
-import { isFeatureEnabled } from "../runtime/settings.js";
-import { isGuildSetupComplete } from "../runtime/guild-retention.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { isFeatureEnabled } from "@/helpers/runtime/settings.js";
+import { isGuildSetupComplete } from "@/helpers/runtime/guild-retention.js";
 import {
   listExpeditionAnnouncements,
   markExpeditionAnnouncementSynced,
   releaseDueExpeditionStages,
-} from "./expedition.js";
+} from "@/helpers/community/expedition.js";
 
 let workerTimer: NodeJS.Timeout | undefined;
 let workerPromise: Promise<void> | undefined;

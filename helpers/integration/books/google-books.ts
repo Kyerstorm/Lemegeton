@@ -1,5 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "../provider-http.js";
-import { normalizeBibliographicIsbn } from "./crossref.js";
+import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { normalizeBibliographicIsbn } from "@/helpers/integration/books/crossref.js";
 export interface GoogleBook {
   id: string;
   title: string;

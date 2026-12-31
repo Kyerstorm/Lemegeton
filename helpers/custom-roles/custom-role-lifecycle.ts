@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, type Guild, type GuildMember, type PartialGuildMember, type Role } from "discord.js";
-import { logger } from "../runtime/logger.js";
-import { customRoleAssignmentProblem } from "./custom-role-validation.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { customRoleAssignmentProblem } from "@/helpers/custom-roles/custom-role-validation.js";
 import {
   HOLOGRAPHIC_COLORS,
   clearCustomRoleSnoozes,
@@ -19,7 +19,7 @@ import {
   updateCustomRole,
   updateCustomRoleSettings,
   updateCustomRolePendingUsers,
-} from "./custom-roles.js";
+} from "@/helpers/custom-roles/custom-roles.js";
 
 const EVENT_BATCH_MS = 10_000;
 const RECENT_WINDOW_MS = 10 * 60_000;
@@ -70,7 +70,7 @@ async function memberOrNull(guild: Guild, userId: string): Promise<GuildMember |
   }
 }
 
-export { parseCustomRoleMassArchiveThreshold } from "../runtime/config.js";
+export { parseCustomRoleMassArchiveThreshold } from "@/helpers/runtime/config.js";
 
 function recentCount(guildId: string): number {
   const cutoff = Date.now() - RECENT_WINDOW_MS;

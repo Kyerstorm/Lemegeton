@@ -4,7 +4,7 @@ import {
   type GuildMember,
   type Role,
 } from "discord.js";
-import type { BotConfig } from "../runtime/config.js";
+import type { BotConfig } from "@/helpers/runtime/config.js";
 import {
   customRoleCooldownMessage,
   customRoleEligibility,
@@ -17,18 +17,18 @@ import {
   updateCustomRole,
   validateCustomRoleEmoji,
   validateCustomRoleName,
-} from "./custom-roles.js";
+} from "@/helpers/custom-roles/custom-roles.js";
 import {
   deleteCustomRoleIconSource,
   readCustomRoleIconSource,
   storeCustomRoleIconSource,
-} from "../storage/media-storage.js";
+} from "@/helpers/storage/media-storage.js";
 import {
   extractCustomRoleAvatarPalette,
   processCustomRoleIconImage,
   type CustomRoleIconCrop,
-} from "./custom-role-images.js";
-import { restoreCustomRoleForMember } from "./custom-role-lifecycle.js";
+} from "@/helpers/custom-roles/custom-role-images.js";
+import { restoreCustomRoleForMember } from "@/helpers/custom-roles/custom-role-lifecycle.js";
 
 export interface PickerContext {
   guild: Guild;

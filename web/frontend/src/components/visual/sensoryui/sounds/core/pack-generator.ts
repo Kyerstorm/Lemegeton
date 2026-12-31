@@ -6,18 +6,18 @@
 
 
 
-import type { SoundRole } from "../../config/sound-roles";
-import type { SoundSynthesizer } from "../../config/engine";
-import type { InstrumentConfig } from "./instruments";
-import type { BaseTune } from "./tunes";
+import type { SoundRole } from "@/components/visual/sensoryui/config/sound-roles";
+import type { SoundSynthesizer } from "@/components/visual/sensoryui/config/engine";
+import type { InstrumentConfig } from "@/components/visual/sensoryui/sounds/core/instruments";
+import type { BaseTune } from "@/components/visual/sensoryui/sounds/core/tunes";
 import {
   INTERACTION_TUNES,
   NAVIGATION_TUNES,
   NOTIFICATION_TUNES,
   OVERLAY_TUNES,
   HERO_TUNES,
-} from "./tunes";
-import { createSoundFromTune } from "./factory";
+} from "@/components/visual/sensoryui/sounds/core/tunes";
+import { createSoundFromTune } from "@/components/visual/sensoryui/sounds/core/factory";
 
 
 

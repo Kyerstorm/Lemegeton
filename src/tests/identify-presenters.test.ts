@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { componentCustomId } from "./helpers/discord-components.js";
+import { componentCustomId } from "@/src/tests/helpers/discord-components.js";
 import {
   identifyBrowsePayload,
   identifyHomePayload,
   identifyReportQueuePayload,
   identifySolvedSearchPayload,
-} from "../../helpers/embeds/identify-presenters.js";
+} from "@/helpers/embeds/identify-presenters.js";
 
 test("Identify home exposes moderation controls only to moderators", () => {
   const memberHome = identifyHomePayload();

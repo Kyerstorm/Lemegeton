@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Empty } from "../feedback/EmptyState";
+import { Empty } from "@/components/feedback/EmptyState";
 
 export interface DataTableColumn<Row> {
   key: string;

@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { GlowEffect } from "./GlowEffect";
+import { GlowEffect } from "@/components/ui/GlowEffect";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: "primary" | "secondary" | "quiet";

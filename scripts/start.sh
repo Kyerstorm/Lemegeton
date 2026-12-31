@@ -26,7 +26,7 @@ DASHBOARD_BIN="$ROOT/target/release/lemegeton-dashboard"
 
 "$DASHBOARD_BIN" &
 dashboard_pid=$!
-node --env-file-if-exists="$ROOT/.env" "$ROOT/dist/bot.js" &
+node --import="$ROOT/scripts/register-aliases.mjs" --env-file-if-exists="$ROOT/.env" "$ROOT/dist/bot.js" &
 bot_pid=$!
 
 cleanup() {

@@ -5,9 +5,9 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isIP } from "node:net";
-import { isPublicUnicastAddress } from "../security/public-address.js";
+import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
 import { context, propagation } from "@opentelemetry/api";
-import { withTelemetrySpan } from "../runtime/telemetry.js";
+import { withTelemetrySpan } from "@/helpers/runtime/telemetry.js";
 
 export interface BotasaurusBridgeOptions {
   timeoutMs?: number;

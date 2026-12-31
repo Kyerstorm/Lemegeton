@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { query, transaction } from "../../src/utility/database/libsql/database.js";
-import { logger } from "../runtime/logger.js";
-import { recordSecurityEvent } from "../runtime/security-audit.js";
+import { query, transaction } from "@/src/utility/database/libsql/database.js";
+import { logger } from "@/helpers/runtime/logger.js";
+import { recordSecurityEvent } from "@/helpers/runtime/security-audit.js";
 
 export interface DashboardOutboxEvent {
   id: string;

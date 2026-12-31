@@ -1,9 +1,9 @@
-import { emoji } from "../emoji.js";
+import { emoji } from "@/helpers/emoji.js";
 import {
   createInteractionIssueLog,
   issueHashNotice,
   type IssueInteractionContext,
-} from "../runtime/issue-logs.js";
+} from "@/helpers/runtime/issue-logs.js";
 
 interface ErrorShape {
   code?: unknown;

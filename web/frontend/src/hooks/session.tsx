@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { Guild, User } from "../types/dashboard";
+import type { Guild, User } from "@/types/dashboard";
 
 export interface DashboardSession {
   user: User | null;

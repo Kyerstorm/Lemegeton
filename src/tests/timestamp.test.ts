@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseUtcDateTime } from "../standalone/timestamp.js";
+import { parseUtcDateTime } from "@/src/standalone/timestamp.js";
 
 test("UTC timestamp parsing accepts valid dates and 24-hour times", () => {
   assert.equal(parseUtcDateTime("2024-02-29", "18:30")?.toISOString(), "2024-02-29T18:30:00.000Z");

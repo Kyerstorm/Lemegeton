@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RoleStudio } from "../../../src/components/features/customroles/RoleStudio";
+import { RoleStudio } from "@/components/features/customroles/RoleStudio";
 
 export const metadata: Metadata = {
   title: "Custom Role Studio · Lemegeton",

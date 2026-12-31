@@ -1,7 +1,7 @@
-import { BrandMark } from "../../brand/BrandMark";
-import { Icon } from "../../icons";
-import { baseUrl } from "../../../lib/base-url";
-import { TextEffect, TextLoop, TextShimmer } from "../../ui";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { Icon } from "@/components/icons";
+import { baseUrl } from "@/lib/base-url";
+import { TextEffect, TextLoop, TextShimmer } from "@/components/ui";
 
 export function LandingPage() {
   return (

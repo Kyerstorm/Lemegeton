@@ -1,19 +1,19 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import { PAGES, type Page } from "./navigation";
-import { Icon } from "../icons";
-import { ExtensionsPage } from "../features/extensions/ExtensionsPage";
-import { AuditHistory } from "../features/activity/AuditHistory";
-import { DiagnosticsPage } from "../features/diagnostics/DiagnosticsPage";
-import { RuntimeLogs } from "../features/logs/RuntimeLogs";
-import { IntegrationsPage } from "../features/integrations/IntegrationsPage";
-import { DatabaseStatus } from "../features/persistence/DatabaseStatus";
-import { OverviewPage } from "../features/overview/OverviewPage";
-import { KnowledgeAtlasPage } from "../features/knowledgeatlas/KnowledgeAtlasPage";
-import { CommandsPage } from "../features/commands/CommandsPage";
-import { ArchiveSettingsPage } from "../features/archive/ArchiveSettingsPage";
-import { ServerSettingsPage } from "../features/settings/ServerSettingsPage";
+import { PAGES, type Page } from "@/components/layout/navigation";
+import { Icon } from "@/components/icons";
+import { ExtensionsPage } from "@/components/features/extensions/ExtensionsPage";
+import { AuditHistory } from "@/components/features/activity/AuditHistory";
+import { DiagnosticsPage } from "@/components/features/diagnostics/DiagnosticsPage";
+import { RuntimeLogs } from "@/components/features/logs/RuntimeLogs";
+import { IntegrationsPage } from "@/components/features/integrations/IntegrationsPage";
+import { DatabaseStatus } from "@/components/features/persistence/DatabaseStatus";
+import { OverviewPage } from "@/components/features/overview/OverviewPage";
+import { KnowledgeAtlasPage } from "@/components/features/knowledgeatlas/KnowledgeAtlasPage";
+import { CommandsPage } from "@/components/features/commands/CommandsPage";
+import { ArchiveSettingsPage } from "@/components/features/archive/ArchiveSettingsPage";
+import { ServerSettingsPage } from "@/components/features/settings/ServerSettingsPage";
 
 interface DashboardPagesContent {
   overview: Omit<ComponentProps<typeof OverviewPage>, "selectedPage">;

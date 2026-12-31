@@ -1,6 +1,6 @@
-import { Icon } from "../icons";
-import { ActivityOrb } from "../feedback/ActivityOrb";
-import { GlowEffect } from "../ui/GlowEffect";
+import { Icon } from "@/components/icons";
+import { ActivityOrb } from "@/components/feedback/ActivityOrb";
+import { GlowEffect } from "@/components/ui/GlowEffect";
 
 export interface SaveChangesBarProps {
   variant?: "sticky" | "inline";

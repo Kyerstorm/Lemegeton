@@ -1,7 +1,7 @@
 import type { Client } from "discord.js";
-import { query } from "../../src/utility/database/libsql/database.js";
-import { isBotAdministrator, isBotDeveloper } from "../commands/moderation.js";
-import { DashboardBridgeError } from "./permissions.js";
+import { query } from "@/src/utility/database/libsql/database.js";
+import { isBotAdministrator, isBotDeveloper } from "@/helpers/commands/moderation.js";
+import { DashboardBridgeError } from "@/helpers/dashboard/permissions.js";
 
 export interface GlobalAdminPrincipal {
   discord_id: string;

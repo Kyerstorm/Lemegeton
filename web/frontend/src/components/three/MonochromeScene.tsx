@@ -6,9 +6,9 @@ import type { Group } from "three";
 import {
   createWebGLMonochromeMaterial,
   createWebGPUMonochromeMaterial,
-} from "./ShaderMaterials";
-import { SCENE_CONFIG } from "./SceneConfig";
-import { OrbitalGeometry } from "./OrbitalGeometry";
+} from "@/components/three/ShaderMaterials";
+import { SCENE_CONFIG } from "@/components/three/SceneConfig";
+import { OrbitalGeometry } from "@/components/three/OrbitalGeometry";
 
 type SceneRenderer = "webgpu" | "webgl";
 

@@ -4,20 +4,20 @@ import {
   ButtonStyle,
   EmbedBuilder,
 } from "discord.js";
-import type { AniListMedia } from "../integration/anime/anilist.js";
-import type { GoogleBook } from "../integration/books/google-books.js";
-import type { OpenLibraryWork } from "../integration/books/open-library.js";
-import type { MangaDexMedia } from "../integration/manga/mangadex.js";
-import type { KitsuMedia } from "../integration/anime/kitsu.js";
-import type { RoyalRoadClient } from "../integration/webnovels/royal-road.js";
-import type { WebNovelMedia } from "../integration/webnovels/webnovel-discovery.js";
-import type { TmdbMedia } from "../integration/metadata/tmdb.js";
-import type { IgdbGame } from "../integration/gaming/igdb.js";
-import type { SteamStoreGame } from "../integration/gaming/steam.js";
-import { EMBED_COLOURS } from "./core.js";
-import { providerFooter } from "../emoji.js";
-import { cleanText, safeDisplay } from "../security/security.js";
-import { formatMetadataSourceReference } from "../media/media-provenance.js";
+import type { AniListMedia } from "@/helpers/integration/anime/anilist.js";
+import type { GoogleBook } from "@/helpers/integration/books/google-books.js";
+import type { OpenLibraryWork } from "@/helpers/integration/books/open-library.js";
+import type { MangaDexMedia } from "@/helpers/integration/manga/mangadex.js";
+import type { KitsuMedia } from "@/helpers/integration/anime/kitsu.js";
+import type { RoyalRoadClient } from "@/helpers/integration/webnovels/royal-road.js";
+import type { WebNovelMedia } from "@/helpers/integration/webnovels/webnovel-discovery.js";
+import type { TmdbMedia } from "@/helpers/integration/metadata/tmdb.js";
+import type { IgdbGame } from "@/helpers/integration/gaming/igdb.js";
+import type { SteamStoreGame } from "@/helpers/integration/gaming/steam.js";
+import { EMBED_COLOURS } from "@/helpers/embeds/core.js";
+import { providerFooter } from "@/helpers/emoji.js";
+import { cleanText, safeDisplay } from "@/helpers/security/security.js";
+import { formatMetadataSourceReference } from "@/helpers/media/media-provenance.js";
 
 export type SearchRecord =
   | { provider: "AniList"; category: "anime" | "manga" | "light_novel"; item: AniListMedia }

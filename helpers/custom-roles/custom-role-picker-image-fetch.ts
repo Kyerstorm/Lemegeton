@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
-import { isPublicUnicastAddress } from "../security/public-address.js";
-import { recordSecurityEvent } from "../runtime/security-audit.js";
+import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
+import { recordSecurityEvent } from "@/helpers/runtime/security-audit.js";
 
 function auditBlockedImageDestination(): void {
   void recordSecurityEvent({
@@ -11,7 +11,7 @@ function auditBlockedImageDestination(): void {
     correlation_id: randomUUID(), attributes: { reason_code: "non-public-destination" },
   }).catch(() => undefined);
 }
-export { isPublicUnicastAddress as isPublicImageAddress } from "../security/public-address.js";
+export { isPublicUnicastAddress as isPublicImageAddress } from "@/helpers/security/public-address.js";
 import https from "node:https";
 
 export async function fetchExternalImage(
