@@ -1,6 +1,11 @@
-import { z } from "zod";
+import { fromZodError } from "zod-validation-error";
+import { z, type ZodError } from "zod";
 
 const discordSnowflake = z.string().regex(/^\d{17,20}$/);
+
+export function formatDashboardValidationError(error: ZodError): string {
+  return fromZodError(error).toString();
+}
 
 export const setCommandRequestSchema = z.object({
   enabled: z.boolean(),

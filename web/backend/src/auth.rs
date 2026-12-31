@@ -6,6 +6,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use sha2::{Digest, Sha256};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use secrecy::ExposeSecret;
 use crate::ui;
 use crate::security::is_discord_snowflake;
 use crate::cap::verify_token;
@@ -202,7 +203,7 @@ pub async fn oauth_callback(State(state): State<AppState>, headers: Headers, Que
         &format!("{}/oauth2/token", state.discord_api_base.trim_end_matches('/')),
         &[
             ("client_id", state.config.client_id.as_str()),
-            ("client_secret", state.config.client_secret.as_str()),
+            ("client_secret", state.config.client_secret.expose_secret()),
             ("grant_type", "authorization_code"),
             ("code", code.as_str()),
             ("redirect_uri", state.config.redirect_uri.as_str()),
@@ -465,7 +466,7 @@ pub async fn logout(State(state): State<AppState>, headers: Headers) -> ApiResul
             &format!("{}/oauth2/token/revoke", state.discord_api_base.trim_end_matches('/')),
             &[
                 ("client_id", state.config.client_id.as_str()),
-                ("client_secret", state.config.client_secret.as_str()),
+                ("client_secret", state.config.client_secret.expose_secret()),
                 ("token", revoke_token),
             ],
         );

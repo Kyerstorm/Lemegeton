@@ -1,3 +1,5 @@
+import { Err, Ok, type Result } from "ts-results-es";
+import type { ReadonlyDeep } from "type-fest";
 import { ProviderCircuitOpenError, providerHealth } from "@/helpers/api/provider-health.js";
 import {
   getApiFallbackRoute,
@@ -39,7 +41,7 @@ function canFailOver(error: unknown): boolean {
 }
 
 /** Run one primary first; only its failure releases the ordered alternatives concurrently. */
-export async function executeApiFallback<T, TResult>(
+async function executeApiFallbackValue<T, TResult>(
   routeId: string,
   adapters: readonly ApiFallbackAdapter<T>[],
   merge: (results: readonly ApiProviderResult<T>[]) => TResult,
@@ -80,6 +82,28 @@ export async function executeApiFallback<T, TResult>(
   }
 }
 
+export async function executeApiFallbackResult<T, TResult>(
+  routeId: string,
+  adapters: readonly ApiFallbackAdapter<T>[],
+  merge: (results: readonly ApiProviderResult<T>[]) => TResult,
+): Promise<Result<TResult, unknown>> {
+  try {
+    return Ok(await executeApiFallbackValue(routeId, adapters, merge));
+  } catch (error) {
+    return Err(error);
+  }
+}
+
+export async function executeApiFallback<T, TResult>(
+  routeId: string,
+  adapters: readonly ApiFallbackAdapter<T>[],
+  merge: (results: readonly ApiProviderResult<T>[]) => TResult,
+): Promise<TResult> {
+  const result = await executeApiFallbackResult(routeId, adapters, merge);
+  if (result.isErr()) throw result.error;
+  return result.value;
+}
+
 export interface SourcedApiRecord {
   sourceId: string;
   sourceUrl: string;
@@ -95,7 +119,7 @@ export interface MergedApiRecord<T> {
 /** Merge only records sharing a caller-supplied stable identity; higher-priority inputs win. */
 export function mergeApiRecords<T extends SourcedApiRecord>(
   records: readonly T[],
-  identity: (record: T) => string | null,
+  identity: (record: ReadonlyDeep<T>) => string | null,
 ): MergedApiRecord<T>[] {
   const merged = new Map<string, MergedApiRecord<T>>();
   for (const source of records) {

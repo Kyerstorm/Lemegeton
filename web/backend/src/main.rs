@@ -17,8 +17,10 @@ mod store;
 mod ui;
 
 use actix_web::{body::MessageBody, dev::{ServiceRequest, ServiceResponse}, middleware::{self, Next}, web, App, Error, HttpServer};
+use anyhow::Context;
 use config::AppConfig;
 use state::AppState;
+use secrecy::ExposeSecret;
 use std::net::IpAddr;
 use opentelemetry::{global, propagation::Extractor, trace::TracerProvider as _};
 use opentelemetry_otlp::{SpanExporter, WithExportConfig};
@@ -103,7 +105,7 @@ pub(crate) fn touch_bla_shield(seed: u32) {
 }
 
 #[actix_web::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
     let telemetry_provider = initialize_tracing();
 
@@ -129,7 +131,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !config.oauth_ready() {
         error!("Discord OAuth is not configured; dashboard sign-in is disabled until credentials are supplied.");
     }
-    if config.bridge_secret.len() < 32 {
+    if config.bridge_secret.expose_secret().len() < 32 {
         error!("DASHBOARD_BRIDGE_SECRET must contain at least 32 UTF-8 bytes; dashboard bot-management APIs will remain disabled.");
     }
 
@@ -139,8 +141,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.bind_host.clone()
     };
     let bind = format!("{}:{}", bind_host, config.port);
-    let state = AppState::try_new(config).map_err(std::io::Error::other)?;
-    let audit = state.store.verify_security_audit_ledger().await.map_err(std::io::Error::other)?;
+    let state = AppState::try_new(config).map_err(anyhow::Error::msg)
+        .context("Could not initialize dashboard state.")?;
+    let audit = state.store.verify_security_audit_ledger().await.map_err(anyhow::Error::msg)
+        .context("Could not verify the dashboard security audit ledger.")?;
     if !audit.valid {
         error!("Security audit ledger verification failed at startup: {:?}", audit.failure);
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Security audit ledger integrity verification failed.").into());

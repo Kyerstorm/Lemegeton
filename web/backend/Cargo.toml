@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 actix-web = { version = "4.24.2", default-features = false, features = ["macros", "http2"] }
+anyhow = "1.0.105"
 base64 = "0.22"
 bytes = "1"
 cookie = "0.18.3"
@@ -30,10 +31,13 @@ lemegeton-cache-node = { path = "../../src/utility/database/Redis", default-feat
 libsql = { version = "0.10", default-features = false, features = ["core"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_path_to_error = "0.1.20"
+secrecy = "0.10.3"
 sha2 = "0.10"
 hmac = "0.12"
 sha1 = "0.10"
 subtle = "2.6"
+thiserror = "2.0.28"
 ts-rs = "12.0.1"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time", "fs"] }
 tracing = "0.1"
@@ -43,3 +47,7 @@ url = "2.5"
 urlencoding = "2.1"
 zeroize = "1"
 uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+insta = "1.49.0"
+proptest = "1.12.0"

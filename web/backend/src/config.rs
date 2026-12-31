@@ -1,9 +1,10 @@
+use secrecy::{ExposeSecret, SecretString};
 use std::{collections::HashSet, env, net::IpAddr};
 
 #[derive(Clone)]
 pub struct AppConfig {
-    pub client_id: String, pub client_secret: String, pub redirect_uri: String, pub public_origin: String,
-    pub bridge_url: String, pub atlas_bridge_url: String, pub bridge_secret: String, pub picker_url: String, pub bind_host: String,
+    pub client_id: String, pub client_secret: SecretString, pub redirect_uri: String, pub public_origin: String,
+    pub bridge_url: String, pub atlas_bridge_url: String, pub bridge_secret: SecretString, pub picker_url: String, pub bind_host: String,
     pub port: u16, pub secure_cookie: bool, pub session_ttl: u64, pub owner_ids: HashSet<String>,
     pub session_db_path: String,
     pub legacy_session_db_path: Option<String>,
@@ -27,10 +28,10 @@ impl AppConfig {
         let trusted_proxy_ips = env::var("DASHBOARD_TRUSTED_PROXY_IPS").unwrap_or_default()
             .split(',').filter_map(|value| value.trim().parse::<IpAddr>().ok()).collect();
         Self {
-            client_id, client_secret: env::var("DASHBOARD_CLIENT_SECRET").unwrap_or_default(), redirect_uri, public_origin,
+            client_id, client_secret: SecretString::from(env::var("DASHBOARD_CLIENT_SECRET").unwrap_or_default()), redirect_uri, public_origin,
             bridge_url: loopback_url(env::var("DASHBOARD_BRIDGE_URL").unwrap_or_else(|_| "http://127.0.0.1:8091".to_string()), "http://127.0.0.1:8091"),
             atlas_bridge_url: loopback_url(env::var("DASHBOARD_ATLAS_BRIDGE_URL").unwrap_or_else(|_| "http://127.0.0.1:8093".to_string()), "http://127.0.0.1:8093"),
-            bridge_secret: env::var("DASHBOARD_BRIDGE_SECRET").unwrap_or_default(),
+            bridge_secret: SecretString::from(env::var("DASHBOARD_BRIDGE_SECRET").unwrap_or_default()),
             picker_url: loopback_url(env::var("DASHBOARD_PICKER_URL").unwrap_or_else(|_| "http://127.0.0.1:8092".to_string()), "http://127.0.0.1:8092"),
             bind_host: env::var("DASHBOARD_HOST").unwrap_or_else(|_| "127.0.0.1".to_string()), port,
             secure_cookie,
@@ -41,7 +42,7 @@ impl AppConfig {
             trusted_proxy_ips,
         }
     }
-    pub fn oauth_ready(&self) -> bool { !self.client_id.is_empty() && !self.client_secret.is_empty() && !self.redirect_uri.is_empty() }
+    pub fn oauth_ready(&self) -> bool { !self.client_id.is_empty() && !self.client_secret.expose_secret().is_empty() && !self.redirect_uri.is_empty() }
 
     pub fn validate_public_configuration(&self) -> Result<(), String> {
         let public = url::Url::parse(&self.public_origin)

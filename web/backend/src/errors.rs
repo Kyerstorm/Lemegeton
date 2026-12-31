@@ -3,7 +3,8 @@ use serde_json::json;
 
 use crate::web_types::IntoResponse;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
 pub struct ApiError {
     pub status: StatusCode,
     pub message: String,
@@ -31,12 +32,6 @@ impl ApiError {
     }
 }
 
-impl std::fmt::Display for ApiError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
 impl IntoResponse for ApiError {
     fn into_response(self) -> HttpResponse {
         HttpResponse::build(self.status).json(json!({ "error": self.message }))
@@ -54,3 +49,16 @@ impl ResponseError for ApiError {
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
+
+#[cfg(test)]
+mod tests {
+    use super::ApiError;
+
+    #[test]
+    fn api_error_display_preserves_the_public_message() {
+        insta::assert_snapshot!(
+            ApiError::bad_request("Invalid dashboard request.").to_string(),
+            @"Invalid dashboard request."
+        );
+    }
+}

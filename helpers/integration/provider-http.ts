@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import PQueue from "p-queue";
 import type { Dispatcher } from "undici";
 import { getProviderDispatcher } from "@/helpers/integration/provider-network.js";
 export { resolveProviderAddresses } from "@/helpers/integration/provider-network.js";
@@ -34,6 +35,18 @@ const SECRET_QUERY_PARAMETERS = new Set([
 ]);
 const MAX_CACHED_PROVIDER_BODY_BYTES = 512 * 1024;
 const MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024;
+const PROVIDER_REQUEST_CONCURRENCY = 4;
+const providerQueues = new Map<string, PQueue>();
+
+function getProviderQueue(providerId: string | null): PQueue | undefined {
+  if (!providerId) return undefined;
+  let queue = providerQueues.get(providerId);
+  if (!queue) {
+    queue = new PQueue({ concurrency: PROVIDER_REQUEST_CONCURRENCY });
+    providerQueues.set(providerId, queue);
+  }
+  return queue;
+}
 
 function limitProviderResponse(response: Response, maximumBytes = MAX_PROVIDER_RESPONSE_BYTES): Response {
   if (!response.body) return response;
@@ -208,10 +221,12 @@ export async function fetchProviderResponse(
   options: ProviderHttpRetryOptions = {},
 ): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
+  const providerId = resolveApiProviderId(input);
   return withTelemetrySpan("provider.http.request", {
     "http.request.method": method,
-    "provider.name": resolveApiProviderId(input) ?? "unknown",
+    "provider.name": providerId ?? "unknown",
   }, async () => {
+  const providerQueue = getProviderQueue(providerId);
   const retryableMethod = method === "GET" || method === "HEAD" || (method === "POST" && options.retryPost === true);
   const requestedAttempts = Number.isFinite(options.maxAttempts) ? Math.floor(options.maxAttempts!) : 3;
   const requestedDelay = Number.isFinite(options.maxRetryDelayMs) ? Math.floor(options.maxRetryDelayMs!) : 5_000;
@@ -237,8 +252,8 @@ export async function fetchProviderResponse(
     let lease: ProviderHttpDispatcherLease | undefined;
     let response: Response | undefined;
     try {
-      const received = await providerHealth.run(
-        resolveApiProviderId(input),
+      const request = () => providerHealth.run(
+        providerId,
         async () => {
           lease = await options.acquireDispatcher?.();
           return safeProviderFetch(
@@ -250,6 +265,9 @@ export async function fetchProviderResponse(
         },
         value => isTransientProviderStatus(value.status),
       );
+      const received = providerQueue
+        ? await providerQueue.add(request, { signal: requestInit.signal ?? undefined })
+        : await request();
       response = limitProviderResponse(received, options.maxResponseBytes);
       await lease?.onResponse?.(response);
     } catch (error) {

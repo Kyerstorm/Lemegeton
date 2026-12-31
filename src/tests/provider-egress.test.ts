@@ -122,6 +122,23 @@ test("provider egress queues one provider behind its assigned exit", async () =>
   await pool.close();
 });
 
+test("aborted queued provider requests release no route reservation", async () => {
+  const pool = new ProviderEgressPool(routes, {
+    reserve: async () => ({ allowed: true, wait_ms: 0, distributed: true }),
+  });
+  const first = await pool.acquire("anilist");
+  const controller = new AbortController();
+  const waiting = pool.acquire("anilist", 30, controller.signal);
+  controller.abort();
+  await assert.rejects(waiting, /aborted/i);
+  first.release();
+
+  const next = await pool.acquire("anilist");
+  assert.equal(next.id, first.id);
+  next.release();
+  await pool.close();
+});
+
 test("direct provider egress allows concurrent requests without proxy routes", async () => {
   const pool = new ProviderEgressPool([], {
     reserve: async () => ({ allowed: true, wait_ms: 0, distributed: false }),

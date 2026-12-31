@@ -7,6 +7,7 @@ import {
   consentRequestSchema,
   createSaveCommandSettingsRequestSchema,
   dashboardIssueRequestSchema,
+  formatDashboardValidationError,
   saveCommandAccessRequestSchema,
   setCommandRequestSchema,
 } from "@/helpers/dashboard/request-schemas.js";
@@ -19,6 +20,16 @@ test("dashboard command toggles require a boolean and a Discord actor", () => {
   assert.equal(setCommandRequestSchema.safeParse({ enabled: true, actor_id: actorId }).success, true);
   assert.equal(setCommandRequestSchema.safeParse({ enabled: "true", actor_id: actorId }).success, false);
   assert.equal(setCommandRequestSchema.safeParse({ enabled: false, actor_id: "invalid" }).success, false);
+});
+
+test("dashboard validation failures are formatted into readable field errors", () => {
+  const parsed = setCommandRequestSchema.safeParse({ enabled: "yes", actor_id: actorId });
+  assert.equal(parsed.success, false);
+  if (!parsed.success) {
+    const message = formatDashboardValidationError(parsed.error);
+    assert.match(message, /enabled/);
+    assert.ok(message.length > 0 && message.length < 500);
+  }
 });
 
 test("command settings batches validate revision, entry shape, and configured size", () => {

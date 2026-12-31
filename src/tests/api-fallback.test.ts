@@ -6,7 +6,7 @@ import {
   isApiFallbackEligible,
   resolveApiProviderId,
 } from "@/helpers/api/registry.js";
-import { executeApiFallback, mergeApiRecords } from "@/helpers/api/fallback.js";
+import { executeApiFallback, executeApiFallbackResult, mergeApiRecords } from "@/helpers/api/fallback.js";
 import { ProviderCircuitOpenError, ProviderHealthRegistry } from "@/helpers/api/provider-health.js";
 import { MEDIA_SOURCES } from "@/helpers/media/media-source-registry.js";
 
@@ -30,6 +30,24 @@ test("endpoint resolution distinguishes shared API hosts and identifies scraper 
   );
   assert.equal(resolveApiProviderId("https://novelfire.net/search"), "novelfire");
   assert.equal(resolveApiProviderId("https://unknown.example/api"), null);
+});
+
+test("the Result API represents provider success and exhaustion without throwing", async () => {
+  const success = await executeApiFallbackResult("media.book.search", [
+    { providerId: "bookbrainz", run: async () => ["primary"] },
+  ], providers => providers.flatMap(provider => provider.value));
+
+  assert.equal(success.isOk(), true);
+  if (success.isOk()) assert.deepEqual(success.value, ["primary"]);
+  else assert.fail("Expected the primary provider result.");
+
+  const failure = await executeApiFallbackResult("media.book.search", [
+    { providerId: "bookbrainz", run: async () => { throw new Error("HTTP 503 from primary"); } },
+  ], providers => providers.flatMap(provider => provider.value));
+
+  assert.equal(failure.isErr(), true);
+  if (failure.isErr()) assert.ok(failure.error instanceof Error);
+  else assert.fail("Expected provider exhaustion to be represented as Err.");
 });
 
 test("fallback keeps the primary result when successful", async () => {

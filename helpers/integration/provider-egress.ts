@@ -134,7 +134,7 @@ export class ProviderEgressPool {
       throw new RangeError("Provider egress requestsPerMinute must be between 1 and 1000.");
     }
 
-    const definitions = routes.length ? routes : [{ id: "direct" }];
+    const definitions: readonly ProviderEgressRoute[] = routes.length ? routes : [{ id: "direct" }];
     if (new Set(definitions.map(route => route.id)).size !== definitions.length) {
       throw new Error("Provider egress route IDs must be unique.");
     }

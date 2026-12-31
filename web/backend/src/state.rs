@@ -7,6 +7,7 @@ use crate::http_client::HttpClient;
 use cookie::{time::Duration as CookieDuration, Cookie, SameSite};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
+use secrecy::ExposeSecret;
 use std::{collections::BTreeMap, sync::Arc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 pub use crate::config::AppConfig;
 pub use crate::errors::{ApiError, ApiResult};
@@ -390,7 +391,7 @@ async fn bridge_json_at(
     path: &str,
     body: Option<Value>,
 ) -> ApiResult<Value> {
-    if state.config.bridge_secret.len() < 32 { return Err(ApiError::unavailable()); }
+    if state.config.bridge_secret.expose_secret().len() < 32 { return Err(ApiError::unavailable()); }
     if !path.starts_with('/') || path.contains("..") { return Err(ApiError::bad_request("Invalid management operation.")); }
     let url = format!("{base_url}{path}");
     let mut request = match body {
@@ -399,7 +400,7 @@ async fn bridge_json_at(
     }.map_err(|_| ApiError::unavailable())?;
     request.headers_mut().insert(
         header::AUTHORIZATION,
-        HeaderValue::from_str(&format!("Bearer {}", state.config.bridge_secret))
+        HeaderValue::from_str(&format!("Bearer {}", state.config.bridge_secret.expose_secret()))
             .map_err(|_| ApiError::unavailable())?,
     );
     let parent = tracing::Span::current().context();

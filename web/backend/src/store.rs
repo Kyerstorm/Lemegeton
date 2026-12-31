@@ -335,7 +335,9 @@ impl DashboardStore {
             return Err("Stored dashboard session is not protected by a PQC2 envelope.".to_string());
         }
         let plaintext = self.cipher.decrypt(&format!("dashboard-session:{session_id}"), payload)?;
-        serde_json::from_str(&plaintext).map_err(|_| "Stored dashboard session is invalid.".to_string())
+        let mut deserializer = serde_json::Deserializer::from_str(&plaintext);
+        serde_path_to_error::deserialize(&mut deserializer)
+            .map_err(|error| format!("Stored dashboard session is invalid at {}.", error.path()))
     }
 
     pub(super) fn encode_oauth_field(&self, state_key: &str, field: &str, value: &str) -> Result<String, String> {

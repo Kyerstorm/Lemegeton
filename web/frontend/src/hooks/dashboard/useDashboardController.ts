@@ -13,7 +13,6 @@ import type {
   Overview,
   Resource,
   SystemStatus,
-  Toast,
   User,
 } from "@/types/dashboard";
 import { PAGES, type Page } from "@/components/layout/navigation";
@@ -26,6 +25,7 @@ import { useDashboardCommandActions } from "@/hooks/dashboard/useDashboardComman
 import { useDashboardRuntime } from "@/hooks/dashboard/useDashboardRuntime";
 import { useDashboardConsent } from "@/hooks/dashboard/useDashboardConsent";
 import { useDashboardBootstrap } from "@/hooks/dashboard/useDashboardBootstrap";
+import { useDashboardToastStore } from "@/hooks/dashboard/useDashboardToastStore";
 
 export function useDashboardController() {
   const pathname = usePathname();
@@ -90,7 +90,8 @@ export function useDashboardController() {
     error: consentError, setError: setConsentError, retry: retryConsent, accept: acceptConsent,
   } = useDashboardConsent({ csrf });
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toasts = useDashboardToastStore(state => state.toasts);
+  const setToasts = useDashboardToastStore(state => state.setToasts);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [operationBusy, setOperationBusy] = useState(false);
   const atlasDeepLinkConsumed = useRef(false);

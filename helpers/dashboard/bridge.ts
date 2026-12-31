@@ -23,6 +23,7 @@ import {
   createSaveCommandSettingsRequestSchema,
   dashboardIssueRequestSchema,
   adminPrincipalRequestSchema,
+  formatDashboardValidationError,
   saveCommandAccessRequestSchema,
   setCommandRequestSchema,
 } from "@/helpers/dashboard/request-schemas.js";
@@ -399,7 +400,11 @@ async function setCommand(
       return;
     }
     const parsedBody = setCommandRequestSchema.safeParse(body);
-    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
+    if (!parsedBody.success) {
+      errorResponse(response, 400, formatDashboardValidationError(parsedBody.error));
+      return;
+    }
+    if (!isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "enabled must be a boolean and actor_id must be a valid Discord ID.");
       return;
     }
@@ -458,7 +463,11 @@ async function saveCommandSettings(
       return;
     }
     const parsedBody = createSaveCommandSettingsRequestSchema(FEATURE_NAMES.length).safeParse(body);
-    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
+    if (!parsedBody.success) {
+      errorResponse(response, 400, formatDashboardValidationError(parsedBody.error));
+      return;
+    }
+    if (!isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "A valid actor, revision, and command update list are required.");
       return;
     }
@@ -536,7 +545,11 @@ async function syncGuild(
       return;
     }
     const parsedBody = actorRequestSchema.safeParse(body);
-    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
+    if (!parsedBody.success) {
+      errorResponse(response, 400, formatDashboardValidationError(parsedBody.error));
+      return;
+    }
+    if (!isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "Invalid dashboard actor.");
       return;
     }
@@ -570,7 +583,11 @@ async function resetGuild(
       return;
     }
     const parsedBody = actorRequestSchema.safeParse(body);
-    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
+    if (!parsedBody.success) {
+      errorResponse(response, 400, formatDashboardValidationError(parsedBody.error));
+      return;
+    }
+    if (!isDashboardGuildId(parsedBody.data.actor_id)) {
       errorResponse(response, 400, "Invalid dashboard actor.");
       return;
     }
@@ -630,7 +647,11 @@ async function saveCommandAccess(
     return;
   }
   const parsedBody = saveCommandAccessRequestSchema.safeParse(body);
-  if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.actor_id)) {
+  if (!parsedBody.success) {
+    errorResponse(response, 400, formatDashboardValidationError(parsedBody.error));
+    return;
+  }
+  if (!isDashboardGuildId(parsedBody.data.actor_id)) {
     errorResponse(response, 400, "Choose valid role and channel access rules.");
     return;
   }
@@ -763,8 +784,11 @@ async function handleRequest(
     }
 
     const parsedBody = dashboardIssueRequestSchema.safeParse(body);
-    if (!parsedBody.success || !isDashboardGuildId(parsedBody.data.guild_id)
-      || !isDashboardActorId(parsedBody.data.user_id)) {
+    if (!parsedBody.success) {
+      errorResponse(response, 400, formatDashboardValidationError(parsedBody.error));
+      return;
+    }
+    if (!isDashboardGuildId(parsedBody.data.guild_id) || !isDashboardActorId(parsedBody.data.user_id)) {
       errorResponse(response, 400, "The diagnostic report contains invalid fields.");
       return;
     }
@@ -808,8 +832,9 @@ async function handleRequest(
       errorResponse(response, 400, error instanceof Error ? error.message : "Invalid request body.");
       return;
     }
-    if (!consentRequestSchema.safeParse(body).success) {
-      errorResponse(response, 400, "Explicit acceptance of the current policies is required.");
+    const parsedConsent = consentRequestSchema.safeParse(body);
+    if (!parsedConsent.success) {
+      errorResponse(response, 400, formatDashboardValidationError(parsedConsent.error));
       return;
     }
     await saveCurrentConsent(consentRoute[1]!);
@@ -859,7 +884,7 @@ async function handleRequest(
     }
     const parsed = adminPrincipalRequestSchema.safeParse(body);
     if (!parsed.success) {
-      errorResponse(response, 400, "The administrator change request contains invalid fields.");
+      errorResponse(response, 400, formatDashboardValidationError(parsed.error));
       return;
     }
     const result = await changeGlobalAdminPrincipal(

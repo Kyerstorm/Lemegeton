@@ -55,7 +55,11 @@
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
     "@opentelemetry/sdk-node": "0.303.0",
-    "@opentelemetry/core": "3.2.0"
+    "@opentelemetry/core": "3.2.0",
+    "ts-results-es": "7.1.0",
+    "ts-pattern": "5.9.2",
+    "zod-validation-error": "5.0.1",
+    "p-queue": "10.0.0"
   },
   "devDependencies": {
     "@types/node": "22.16.0",
@@ -64,6 +68,7 @@
     "node-gyp": "^12.1.0",
     "fast-check": "5.0.1",
     "@biomejs/biome": "2.6.12",
-    "recheck": "4.6.2"
+    "recheck": "4.6.2",
+    "type-fest": "6.0.3"
   }
 }

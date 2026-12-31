@@ -12,6 +12,24 @@ after(async () => {
   await closeCache();
 });
 
+test("provider request queues cap local concurrency independently of distributed rate limits", async () => {
+  let active = 0;
+  let maximumActive = 0;
+  const requests = Array.from({ length: 10 }, async () => {
+    const response = await fetchProviderResponse(async () => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      active -= 1;
+      return new Response("ok", { status: 200 });
+    }, "https://graphql.anilist.co/graphql", {}, { maxAttempts: 1 });
+    assert.equal(response.status, 200);
+  });
+
+  await Promise.all(requests);
+  assert.equal(maximumActive, 4);
+});
+
 test("provider HTTP retries bounded transient responses then returns success", async () => {
   let calls = 0;
   const waits: number[] = [];
