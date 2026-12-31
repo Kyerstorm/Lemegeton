@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
-import { lookup as dnsLookup } from "node:dns/promises";
-import type { LookupFunction } from "node:net";
-import { isIP } from "node:net";
-import { Agent as UndiciAgent } from "undici";
-import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
+import type { Agent as UndiciAgent } from "undici";
+import { getProviderDispatcher } from "@/helpers/integration/provider-network.js";
+export { resolveProviderAddresses } from "@/helpers/integration/provider-network.js";
 import { cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
 import { resolveApiProviderId } from "@/helpers/api/registry.js";
 import { isTransientProviderStatus, providerHealth } from "@/helpers/api/provider-health.js";
@@ -71,69 +69,6 @@ function limitProviderResponse(response: Response, maximumBytes = MAX_PROVIDER_R
   });
 }
 
-interface ProviderAddress { address: string; family: 4 | 6; }
-type ProviderAddressLookup = (hostname: string) => Promise<ProviderAddress[]>;
-
-async function systemProviderAddressLookup(hostname: string): Promise<ProviderAddress[]> {
-  const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
-  return addresses.map(address => ({ address: address.address, family: address.family as 4 | 6 }));
-}
-
-export async function resolveProviderAddresses(
-  hostname: string,
-  lookupAll: ProviderAddressLookup = systemProviderAddressLookup,
-): Promise<ProviderAddress[]> {
-  const normalized = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
-  const family = isIP(normalized);
-  if (family) {
-    if (!isPublicUnicastAddress(normalized)) {
-      throw new Error("The provider endpoint resolves to a private or reserved address.");
-    }
-    return [{ address: normalized, family: family as 4 | 6 }];
-  }
-
-  let addresses: ProviderAddress[];
-  try {
-    addresses = await lookupAll(normalized);
-  } catch {
-    throw new Error("The provider endpoint hostname could not be resolved safely.");
-  }
-  if (!addresses.length || addresses.some(address => !isPublicUnicastAddress(address.address))) {
-    throw new Error("The provider endpoint hostname resolves to a private or reserved address.");
-  }
-  return [...new Map(addresses.map(address => [address.address + "/" + address.family, address])).values()];
-}
-
-function createSafeProviderLookup(): LookupFunction {
-  const lookup = (
-    requestedHost: string,
-    options: number | { family?: number; all?: boolean },
-    callback: (...args: unknown[]) => void,
-  ): void => {
-    void resolveProviderAddresses(requestedHost).then(addresses => {
-      const family = typeof options === "number" ? options : options.family;
-      const candidates = addresses.filter(address => !family || family === 0 || address.family === family);
-      if (!candidates.length) {
-        callback(Object.assign(new Error("No validated address is available for this provider hostname."), { code: "ENOTFOUND" }), "", 0);
-        return;
-      }
-      if (typeof options === "object" && options.all) callback(null, candidates);
-      else callback(null, candidates[0]!.address, candidates[0]!.family);
-    }).catch(error => {
-      const message = error instanceof Error ? error.message : "The provider endpoint hostname could not be resolved safely.";
-      callback(Object.assign(new Error(message), { code: "ENOTFOUND" }), "", 0);
-    });
-  };
-  return lookup as unknown as LookupFunction;
-}
-
-const providerDispatcher = new UndiciAgent({
-  connect: { lookup: createSafeProviderLookup() },
-  connections: 16,
-  keepAliveTimeout: 10_000,
-  keepAliveMaxTimeout: 30_000,
-});
-
 function providerRequestUrl(input: RequestInfo | URL): URL {
   const raw = input instanceof URL ? input.toString() : typeof input === "string" ? input : input.url;
   const url = new URL(raw);
@@ -154,7 +89,7 @@ async function safeProviderFetch(
 
   return fetcher(input, {
     ...init,
-    dispatcher: providerDispatcher,
+    dispatcher: getProviderDispatcher(),
   } as RequestInit & { dispatcher: UndiciAgent });
 }
 

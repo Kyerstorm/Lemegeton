@@ -1,4 +1,6 @@
 import { validateBackupEncryptionConfig } from "@/helpers/storage/backup/backup-encryption.js";
+import { isIP } from "node:net";
+import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
 import { z } from "zod";
 
 export interface DatabaseConfig {
@@ -7,7 +9,7 @@ export interface DatabaseConfig {
 }
 export interface BotConfig {
  discordToken:string; applicationId:string; anilistApiUrl:string; anilistTimeoutMs:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
- database:DatabaseConfig; rocksDbPath:string; cacheRedisUrl:string|null; cacheL3Path:string|null; cacheL1MaxBytes:number; cacheL3MaxEntries:number; cacheL3MaxBytes:number; cacheMaxEntryBytes:number; cacheDefaultTtlSeconds:number; cacheRedisConnectTimeoutMs:number; backupDirectory:string; backupRetentionDays:number; backupIntervalHours:number; backupOffsiteUrl:string|null; backupOffsiteToken:string|null; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
+ database:DatabaseConfig; rocksDbPath:string; cacheRedisUrl:string|null; cacheL3Path:string|null; cacheL1MaxBytes:number; cacheL3MaxEntries:number; cacheL3MaxBytes:number; cacheMaxEntryBytes:number; cacheDefaultTtlSeconds:number; cacheRedisConnectTimeoutMs:number; providerDnsServers:string[]; backupDirectory:string; backupRetentionDays:number; backupIntervalHours:number; backupOffsiteUrl:string|null; backupOffsiteToken:string|null; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
  customRolePickerEnabled:boolean; customRolePickerHost:string; customRolePickerPort:number;
  customRolesReconcileMinutes:number; customRolesMassArchiveThreshold:number; customRolePickerIdleTtl:number; customRolePickerMaxTtl:number; customRolesPublicUrl:string;
  customRolesTrustProxy:boolean; customRoleIconSourceMaxBytes:number; customRolesDebugPreviewEnhancedColors:boolean; customRolesDebugPreviewRoleIcons:boolean;
@@ -63,6 +65,14 @@ function sourceList(raw:string|undefined,key:string,allowed:readonly string[]):s
   if (invalid) throw new Error(key + " contains an unsupported source ID: " + invalid + ".");
   return values;
 }
+function providerDnsServerList(raw:string|undefined):string[] {
+ const servers=[...new Set((raw??"").split(",").map(value=>value.trim()).filter(Boolean))];
+ if(servers.length>8||servers.some(server=>isIP(server)===0||!isPublicUnicastAddress(server))) {
+  throw new Error("PROVIDER_DNS_SERVERS must contain up to eight public unicast IP addresses.");
+ }
+ return servers;
+}
+
 export function parseCustomRoleMassArchiveThreshold(raw:string|undefined):number {
   if (!raw?.trim()) return 10;
   const parsed = safeIntegerEnvironmentValueSchema.safeParse(raw);
@@ -109,6 +119,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const cacheMaxEntryBytes=positive(env.CACHE_MAX_ENTRY_BYTES,1024*1024,"CACHE_MAX_ENTRY_BYTES");
  const cacheDefaultTtlSeconds=positive(env.CACHE_DEFAULT_TTL_SECONDS,300,"CACHE_DEFAULT_TTL_SECONDS");
  const cacheRedisConnectTimeoutMs=positive(env.CACHE_REDIS_CONNECT_TIMEOUT_MS,1500,"CACHE_REDIS_CONNECT_TIMEOUT_MS");
+ const providerDnsServers=providerDnsServerList(env.PROVIDER_DNS_SERVERS);
  const backupDirectory=env.BACKUP_DIRECTORY?.trim()||"./data/backups";
  const backupRetentionDays=positive(env.BACKUP_RETENTION_DAYS,30,"BACKUP_RETENTION_DAYS");
  const backupIntervalHours=positive(env.BACKUP_INTERVAL_HOURS,24,"BACKUP_INTERVAL_HOURS");
@@ -199,7 +210,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const myAnimeListClientId=env.MAL_CLIENT_ID?.trim()||undefined;
  const traktClientId=env.TRAKT_CLIENT_ID?.trim()||undefined;
  const musicPollIntervalMinutes=positive(env.MUSIC_POLL_INTERVAL_MINUTES,10,"MUSIC_POLL_INTERVAL_MINUTES");
- return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,backupDirectory,backupRetentionDays,backupIntervalHours,backupOffsiteUrl,backupOffsiteToken,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
+ return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,providerDnsServers,backupDirectory,backupRetentionDays,backupIntervalHours,backupOffsiteUrl,backupOffsiteToken,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
  ...(env.TMDB_BEARER_TOKEN?.trim()?{tmdbBearerToken:env.TMDB_BEARER_TOKEN.trim()}:{}),
  ...(env.GOOGLE_BOOKS_API_KEY?.trim()?{googleBooksApiKey:env.GOOGLE_BOOKS_API_KEY.trim()}:{}),
  ...(env.IGDB_CLIENT_ID?.trim()?{igdbClientId:env.IGDB_CLIENT_ID.trim()}:{}),

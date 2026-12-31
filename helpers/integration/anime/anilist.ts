@@ -111,7 +111,7 @@ const MEDIA_FORMATS = new Set<AniListMediaFormat>([
   "TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC", "MANGA", "NOVEL", "ONE_SHOT",
 ]);
 
-function normalizedFilterList(values: readonly string[] | undefined, label: string, maximum = 10): string[] | undefined {
+function normalizedFilterList(values: readonly string[] | undefined, label: string, maximum = 50): string[] | undefined {
   if (values === undefined) return undefined;
   const normalized = [...new Set(values.map(value => value.trim()).filter(Boolean))];
   if (normalized.length > maximum) throw new RangeError(`AniList ${label} filters support at most ${maximum} values.`);
@@ -144,7 +144,7 @@ function boundedInteger(value: number | undefined, label: string, minimum: numbe
   return value;
 }
 
-function boundedIntegerList(values: readonly number[] | undefined, label: string, minimum: number, maximum = 10): number[] | undefined {
+function boundedIntegerList(values: readonly number[] | undefined, label: string, minimum: number, maximum = 1_000): number[] | undefined {
   if (values === undefined) return undefined;
   const normalized = [...new Set(values)];
   if (normalized.length > maximum || normalized.some(value => !Number.isSafeInteger(value) || value < minimum)) {
@@ -176,26 +176,29 @@ function filterVariables(filters: AniListSearchFilters): Record<string, unknown>
   const sourceIn = filters.sourceIn?.length ? [...new Set(filters.sourceIn)] : undefined;
   const licensedByIn = normalizedFilterList(filters.licensedByIn, "licensed site");
   const licensedByIdIn = boundedIntegerList(filters.licensedByIdIn, "licensed site ID", 1);
-  const countryOfOriginIn = normalizedFilterList(filters.countryOfOriginIn, "country of origin");
-  const countryOfOriginNotIn = normalizedFilterList(filters.countryOfOriginNotIn, "excluded country of origin");
+  const countryOfOriginIn = normalizedFilterList(filters.countryOfOriginIn, "country of origin")?.map(value => value.toUpperCase());
+  const countryOfOriginNotIn = normalizedFilterList(filters.countryOfOriginNotIn, "excluded country of origin")?.map(value => value.toUpperCase());
 
-  if (formatIn && (formatIn.length > 10 || formatIn.some(item => !MEDIA_FORMATS.has(item)))) {
-    throw new RangeError("AniList format filters contain an unsupported value or exceed 10 values.");
+  if (formatIn && (formatIn.length > 50 || formatIn.some(item => !MEDIA_FORMATS.has(item)))) {
+    throw new RangeError("AniList format filters contain an unsupported value or exceed 50 values.");
   }
-  if (statusIn && (statusIn.length > 10 || statusIn.some(item => !MEDIA_STATUSES.has(item)))) {
-    throw new RangeError("AniList status filters contain an unsupported value or exceed 10 values.");
+  if (statusIn && (statusIn.length > 50 || statusIn.some(item => !MEDIA_STATUSES.has(item)))) {
+    throw new RangeError("AniList status filters contain an unsupported value or exceed 50 values.");
   }
-  if (statusNotIn && (statusNotIn.length > 10 || statusNotIn.some(item => !MEDIA_STATUSES.has(item)))) {
-    throw new RangeError("AniList excluded-status filters contain an unsupported value or exceed 10 values.");
+  if (statusNotIn && (statusNotIn.length > 50 || statusNotIn.some(item => !MEDIA_STATUSES.has(item)))) {
+    throw new RangeError("AniList excluded-status filters contain an unsupported value or exceed 50 values.");
   }
-  if (formatNotIn && (formatNotIn.length > 10 || formatNotIn.some(item => !MEDIA_FORMATS.has(item)))) {
-    throw new RangeError("AniList excluded-format filters contain an unsupported value or exceed 10 values.");
+  if (formatNotIn && (formatNotIn.length > 50 || formatNotIn.some(item => !MEDIA_FORMATS.has(item)))) {
+    throw new RangeError("AniList excluded-format filters contain an unsupported value or exceed 50 values.");
   }
-  if (sourceIn && (sourceIn.length > 10 || sourceIn.some(item => !MEDIA_SOURCES.has(item)))) {
-    throw new RangeError("AniList source filters contain an unsupported value or exceed 10 values.");
+  if (sourceIn && (sourceIn.length > 50 || sourceIn.some(item => !MEDIA_SOURCES.has(item)))) {
+    throw new RangeError("AniList source filters contain an unsupported value or exceed 50 values.");
   }
   if (filters.source && !MEDIA_SOURCES.has(filters.source)) {
     throw new RangeError("Choose a valid AniList media source.");
+  }
+  if (filters.source && sourceIn && !sourceIn.includes(filters.source)) {
+    throw new RangeError("AniList single-source and multi-source filters must agree.");
   }
   if (filters.formatNot && !MEDIA_FORMATS.has(filters.formatNot)) {
     throw new RangeError("Choose a valid AniList excluded media format.");
@@ -211,14 +214,21 @@ function filterVariables(filters: AniListSearchFilters): Record<string, unknown>
   if (filters.status && !MEDIA_STATUSES.has(filters.status as AniListMediaStatus)) {
     throw new RangeError("Choose a valid AniList media status.");
   }
+  if (filters.statusNot && !MEDIA_STATUSES.has(filters.statusNot)) {
+    throw new RangeError("Choose a valid AniList excluded media status.");
+  }
   if (filters.format && formatIn && !formatIn.includes(filters.format as AniListMediaFormat)) {
     throw new RangeError("AniList single-format and multi-format filters must agree.");
+  }
+  if (filters.formatNot && (filters.format === filters.formatNot
+    || formatIn?.includes(filters.formatNot))) {
+    throw new RangeError("AniList excluded format must not conflict with included format filters.");
   }
   if (filters.status && statusIn && !statusIn.includes(filters.status as AniListMediaStatus)) {
     throw new RangeError("AniList single-status and multi-status filters must agree.");
   }
   if (filters.statusNot && (filters.statusNot === filters.status
-    || statusIn?.includes(filters.statusNot) || statusNotIn?.includes(filters.statusNot))) {
+    || statusIn?.includes(filters.statusNot))) {
     throw new RangeError("AniList excluded status must not conflict with included status filters.");
   }
   if (filters.licensedBy !== undefined && !filters.licensedBy.trim()) {
@@ -301,6 +311,10 @@ function filterVariables(filters: AniListSearchFilters): Record<string, unknown>
   const minimumTagRank = boundedInteger(filters.minimumTagRank, "minimum tag rank", 0, 100);
   if (filters.countryOfOrigin && !/^[A-Za-z]{2}$/.test(filters.countryOfOrigin)) {
     throw new RangeError("AniList country of origin must be a two-letter country code.");
+  }
+  if (filters.countryOfOrigin && countryOfOriginIn
+    && !countryOfOriginIn.includes(filters.countryOfOrigin.toUpperCase())) {
+    throw new RangeError("AniList single-country and multi-country filters must agree.");
   }
   const sort: AniListMediaSort[] = filters.sort === undefined
     ? ["SEARCH_MATCH"]
@@ -416,8 +430,8 @@ export interface AniListSearchPage {
 }
 
 export type AniListDiscoveryFeed =
-  | "animeTrending" | "animePopular" | "animeTopRated"
-  | "mangaTrending" | "mangaPopular" | "mangaTopRated";
+  | "animeTrending" | "animePopular" | "animeTopRated" | "animeSeasonal"
+  | "mangaTrending" | "mangaPopular" | "mangaTopRated" | "mangaSeasonal";
 
 export interface AniListCreator {
  id:number;name:string;url:string;image:string|null;description:string|null;
@@ -576,10 +590,11 @@ function parseMedia(v:unknown):AniListMedia|null {
   const staffCredits = staff.flatMap(item => {
     if (!isObj(item) || !isObj(item.name) || !Number.isSafeInteger(item.id)) return [];
     const profileUrl = anilistUrl(item.siteUrl);
-    if (!profileUrl) return [];
+    const name = str(item.name.full);
+    if (!profileUrl || !name) return [];
     return [{
       id: item.id as number,
-      name: str(item.name.full) ?? "Unknown",
+      name,
       role: str(item.role) ?? "Staff",
       url: profileUrl,
       image: imageOf(item.image),
@@ -591,8 +606,9 @@ function parseMedia(v:unknown):AniListMedia|null {
     if (!isObj(edge) || !isObj(edge.node) || !Number.isSafeInteger(edge.node.id) || edge.node.isAdult === true) return [];
     const node = edge.node;
     const name = isObj(node.name) ? str(node.name.full) : null;
+    const profileUrl = anilistUrl(node.siteUrl);
     const id = node.id as number;
-    if (!name) return [];
+    if (!name || !profileUrl) return [];
     const voiceActors = Array.isArray(edge.voiceActors) ? edge.voiceActors.flatMap(actor => {
       if (!isObj(actor) || !Number.isSafeInteger(actor.id)) return [];
       const actorName = isObj(actor.name) ? str(actor.name.full) : null;
@@ -600,7 +616,7 @@ function parseMedia(v:unknown):AniListMedia|null {
       return [{
         id: actor.id as number,
         name: actorName,
-        url: anilistUrl(actor.siteUrl) ?? `https://anilist.co/staff/${actor.id}`,
+        url: anilistUrl(actor.siteUrl),
         image: imageOf(actor.image),
         language: str(actor.languageV2),
       }];
@@ -609,7 +625,7 @@ function parseMedia(v:unknown):AniListMedia|null {
       id,
       name,
       role: str(edge.role) ?? "SUPPORTING",
-      url: `https://anilist.co/character/${id}`,
+      url: profileUrl,
       image: imageOf(node.image),
       ...(voiceActors ? { voiceActors } : {}),
     }];
@@ -887,7 +903,7 @@ function stats(v:unknown):AniListUserStatistics {
 function favoriteMedia(v:unknown):AniListFavoriteMedia[] {
  const nodes=isObj(v)&&Array.isArray(v.nodes)?v.nodes:[];
  return nodes.flatMap(item=>{
-  if(!isObj(item)||typeof item.id!=="number")return[];
+  if(!isObj(item)||typeof item.id!=="number"||item.isAdult===true)return[];
   const url=str(item.siteUrl);if(!url)return[];
   try{const parsed=new URL(url);if(parsed.protocol!=="https:"||parsed.hostname!=="anilist.co")return[];}catch{return[];}
   return[{id:item.id,title:titleOf(item.title),url,image:imageOf(item.coverImage)}];
@@ -921,6 +937,7 @@ function parseInterestSection(value:unknown):AniListUserInterests["anime"] {
   const entries=isObj(list)&&Array.isArray(list.entries)?list.entries:[];
   for(const entry of entries){
    const media=isObj(entry)&&isObj(entry.media)?entry.media:{};
+   if(media.isAdult===true)continue;
    if(Array.isArray(media.genres))for(const genre of media.genres)if(typeof genre==="string"&&genre.trim())genres.add(genre);
    if(Array.isArray(media.tags))for(const tag of media.tags){
     if(isObj(tag)&&tag.isMediaSpoiler!==true&&typeof tag.name==="string"&&tag.name.trim()
@@ -988,8 +1005,8 @@ const SEARCH = `query Search(
 `;
 const STAFF_SEARCH=`query CreatorSearch($search:String,$page:Int,$perPage:Int){Page(page:$page,perPage:$perPage){staff(search:$search,sort:SEARCH_MATCH){id name{full} siteUrl image{large} description(asHtml:false) primaryOccupations yearsActive staffMedia(page:1,perPage:8,sort:POPULARITY_DESC){edges{staffRole node{id type isAdult siteUrl title{romaji english native} coverImage{large}}}}}}}}`;
 const STUDIO_SEARCH=`query StudioSearch($search:String,$page:Int,$perPage:Int){Page(page:$page,perPage:$perPage){studios(search:$search,sort:SEARCH_MATCH){id name siteUrl isAnimationStudio media(page:1,perPage:8,sort:POPULARITY_DESC){nodes{id type isAdult siteUrl title{romaji english native} coverImage{large}}}}}}`;
-const USER=`query User($name:String){User(name:$name){id name siteUrl avatar{large} bannerImage about(asHtml:false) statistics{anime{count meanScore episodesWatched minutesWatched statuses{status count} formats{format count} genres{genre count}} manga{count meanScore chaptersRead volumesRead statuses{status count} formats{format count} genres{genre count}}} favourites{anime(page:1,perPage:5){nodes{id siteUrl title{romaji english native} coverImage{large}}} manga(page:1,perPage:5){nodes{id siteUrl title{romaji english native} coverImage{large}}} characters(page:1,perPage:5){nodes{id siteUrl name{full} image{large}}} staff(page:1,perPage:5){nodes{id siteUrl name{full} image{large}}} studios(page:1,perPage:5){nodes{id siteUrl name}}}}}`;
-const TASTE=`query UserTaste($name:String){anime:MediaListCollection(userName:$name,type:ANIME){lists{entries{media{genres tags{name rank isMediaSpoiler}}}}} manga:MediaListCollection(userName:$name,type:MANGA){lists{entries{media{genres tags{name rank isMediaSpoiler}}}}}}}`;
+const USER=`query User($name:String){User(name:$name){id name siteUrl avatar{large} bannerImage about(asHtml:false) statistics{anime{count meanScore episodesWatched minutesWatched statuses{status count} formats{format count} genres{genre count}} manga{count meanScore chaptersRead volumesRead statuses{status count} formats{format count} genres{genre count}}} favourites{anime(page:1,perPage:5){nodes{id isAdult siteUrl title{romaji english native} coverImage{large}}} manga(page:1,perPage:5){nodes{id isAdult siteUrl title{romaji english native} coverImage{large}}} characters(page:1,perPage:5){nodes{id siteUrl name{full} image{large}}} staff(page:1,perPage:5){nodes{id siteUrl name{full} image{large}}} studios(page:1,perPage:5){nodes{id siteUrl name}}}}}`;
+const TASTE=`query UserTaste($name:String){anime:MediaListCollection(userName:$name,type:ANIME){lists{entries{media{isAdult genres tags{name rank isMediaSpoiler}}}}} manga:MediaListCollection(userName:$name,type:MANGA){lists{entries{media{isAdult genres tags{name rank isMediaSpoiler}}}}}}}`;
 const USER_ACTIVITIES=`query UserActivities($id:Int){User(id:$id){activities(page:1,perPage:8,sort:ID_DESC){... on TextActivity{id siteUrl createdAt text user{name}} ... on MessageActivity{id siteUrl createdAt message user{name} recipient{name}}}}}`;
 const CHARACTER_DETAILS=`query CharacterDetails($id:Int!){Character(id:$id){id name{full} siteUrl image{large} description(asHtml:false) gender age favourites media(page:1,perPage:12,sort:POPULARITY_DESC){nodes{id type isAdult title{romaji english native} siteUrl coverImage{large}}}}}`;
 const STAFF_DETAILS=`query StaffDetails($id:Int!){Staff(id:$id){id name{full} siteUrl image{large} description(asHtml:false) primaryOccupations yearsActive staffMedia(page:1,perPage:12,sort:POPULARITY_DESC){edges{staffRole node{id type isAdult title{romaji english native} siteUrl coverImage{large}}}}}}`;
@@ -1059,9 +1076,11 @@ const DISCOVERY_FEED_ARGUMENTS: Record<AniListDiscoveryFeed, string> = {
   animeTrending: "type:ANIME,sort:TRENDING_DESC,isAdult:false",
   animePopular: "type:ANIME,sort:POPULARITY_DESC,isAdult:false",
   animeTopRated: "type:ANIME,sort:SCORE_DESC,isAdult:false",
-  mangaTrending: "type:MANGA,sort:TRENDING_DESC,isAdult:false",
-  mangaPopular: "type:MANGA,sort:POPULARITY_DESC,isAdult:false",
-  mangaTopRated: "type:MANGA,sort:SCORE_DESC,isAdult:false",
+  mangaTrending: "type:MANGA,format:MANGA,sort:TRENDING_DESC,isAdult:false",
+  mangaPopular: "type:MANGA,format:MANGA,sort:POPULARITY_DESC,isAdult:false",
+  mangaTopRated: "type:MANGA,format:MANGA,sort:SCORE_DESC,isAdult:false",
+  animeSeasonal: "type:ANIME,season:$season,seasonYear:$seasonYear,sort:POPULARITY_DESC,isAdult:false",
+  mangaSeasonal: "type:MANGA,format:MANGA,season:$season,seasonYear:$seasonYear,sort:POPULARITY_DESC,isAdult:false",
 };
 
 function mediaSearchVariables(
@@ -1167,6 +1186,7 @@ export class AniListClient {
   async discoverFeeds(
     feeds: readonly AniListDiscoveryFeed[],
     perPage = 8,
+    seasonal?: { season: AniListMediaSeason; year: number },
   ): Promise<Partial<Record<AniListDiscoveryFeed, AniListMedia[]>>> {
     const selected = [...new Set(feeds)];
     if (selected.some(feed => !Object.hasOwn(DISCOVERY_FEED_ARGUMENTS, feed))) {
@@ -1177,12 +1197,28 @@ export class AniListClient {
     if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 10) {
       throw new RangeError("AniList feed page size must be between 1 and 10.");
     }
+    const needsSeason = selected.some(feed => feed.endsWith("Seasonal"));
+    if (needsSeason && !seasonal) {
+      throw new RangeError("Seasonal AniList feeds require a season and season year.");
+    }
+    if (seasonal && !needsSeason) {
+      throw new RangeError("Season and year arguments only apply to seasonal AniList feeds.");
+    }
+    const seasonalVariables = seasonal
+      ? filterVariables({ season: seasonal.season, seasonYear: seasonal.year })
+      : {};
     const selections = selected.map(feed =>
       `${feed}:Page(page:1,perPage:$perPage){media(${DISCOVERY_FEED_ARGUMENTS[feed]}){...AniListFeedMedia}}`,
     ).join("\n");
-    const query = `query AniListDiscoveryFeeds($perPage:Int!){${selections}}
+    const seasonDefinitions = needsSeason ? ",$season:MediaSeason,$seasonYear:Int" : "";
+    const query = `query AniListDiscoveryFeeds($perPage:Int!${seasonDefinitions}){${selections}}
       fragment AniListFeedMedia on Media{${FEED_MEDIA_FIELDS}}`;
-    const data = await this.graphql(query, { perPage }, 900);
+    const variables: Record<string, unknown> = { perPage };
+    if (needsSeason) {
+      variables.season = seasonalVariables.season;
+      variables.seasonYear = seasonalVariables.seasonYear;
+    }
+    const data = await this.graphql(query, variables, 300);
     const results: Partial<Record<AniListDiscoveryFeed, AniListMedia[]>> = {};
     for (const feed of selected) {
       const page = isObj(data[feed]) ? data[feed] : {};
@@ -1216,7 +1252,7 @@ export class AniListClient {
   const format=type==="MANGA"?(lightNovelOnly?"NOVEL":"MANGA"):null;
   const data=await this.graphql(query,{type,genres:genreValues,tags:tagValues,format});
   const page=isObj(data.Page)?data.Page:{};
-  return(Array.isArray(page.media)?page.media:[]).flatMap(value=>{const media=parseMedia(value);return media?[media]:[];});
+  return(Array.isArray(page.media)?page.media:[]).flatMap(value=>{const media=parseMedia(value);return media&&media.type===type?[media]:[];});
  }
  async mediaNightCandidates(type:AniListMediaType):Promise<AniListMediaNightCandidate[]>{
   const data=await this.graphql(MEDIA_NIGHT_QUERY,{type,format:type==="MANGA"?"MANGA":null});
@@ -1224,7 +1260,7 @@ export class AniListClient {
   const rows=Array.isArray(page.media)?page.media:[];
   return rows.flatMap((value):AniListMediaNightCandidate[]=>{
    if(!isObj(value)||value.isAdult===true)return[];
-   const parsed=parseMedia(value);if(!parsed)return[];
+   const parsed=parseMedia(value);if(!parsed||parsed.type!==type)return[];
    const start=isObj(value.startDate)?value.startDate:{};
    const tags=Array.isArray(value.tags)?value.tags.flatMap(tag=>isObj(tag)&&typeof tag.name==="string"&&!tag.isMediaSpoiler?[tag.name]:[]):[];
    return [{
@@ -1252,8 +1288,8 @@ export class AniListClient {
   const dateKey=(value:Date)=>value.getUTCFullYear()*10000+(value.getUTCMonth()+1)*100+value.getUTCDate();
   const query=`query RecentlyFinished($type:MediaType!,$after:FuzzyDateInt!,$before:FuzzyDateInt!){
    Page(page:1,perPage:25){
-    media(type:$type,status_in:[FINISHED,CANCELLED],sort:END_DATE_DESC,endDate_greater:$after,endDate_lesser:$before){
-     id type title{romaji english native} description(asHtml:false) siteUrl coverImage{large}
+    media(type:$type,status_in:[FINISHED,CANCELLED],sort:END_DATE_DESC,endDate_greater:$after,endDate_lesser:$before,isAdult:false){
+     id type isAdult title{romaji english native} description(asHtml:false) siteUrl coverImage{large}
      status format episodes chapters averageScore genres endDate{year month day}
     }
    }
@@ -1262,7 +1298,7 @@ export class AniListClient {
   const page=isObj(data.Page)?data.Page:{};
   const rows=Array.isArray(page.media)?page.media:[];
   return rows.flatMap((value)=>{
-   if(!isObj(value))return[];
+   if(!isObj(value)||value.isAdult===true||value.type!==type)return[];
    const id=num(value.id),url=str(value.siteUrl),status=str(value.status),title=titleOf(value.title);
    const date=isObj(value.endDate)?value.endDate:{};
    const year=num(date.year),month=num(date.month),day=num(date.day);
@@ -1307,7 +1343,8 @@ export class AniListClient {
  async getMediaById(id:number,type:AniListMediaType):Promise<AniListMedia|null>{
   if(!Number.isSafeInteger(id)||id<1)throw new RangeError("AniList media ID must be a positive integer.");
   const data=await this.graphql(MEDIA_DETAILS,{id,type},1800);
-  return parseMedia(data.Media);
+  const media=parseMedia(data.Media);
+  return media?.type===type?media:null;
  }
  async getRecentActivities(username:string):Promise<AniListPublicActivity[]>{
   const profile=await this.getUser(username);

@@ -1,5 +1,5 @@
-import { lookup as dnsLookup } from "node:dns/promises";
 import type { LookupFunction } from "node:net";
+import { resolveProviderAddresses } from "@/helpers/integration/provider-network.js";
 import { Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
 import { isIP } from "node:net";
@@ -161,29 +161,16 @@ export type ScrapeManyResult =
 type PinnedAddress = { address: string; family: 4 | 6 };
 type LookupAll = (hostname: string) => Promise<PinnedAddress[]>;
 
-async function systemLookupAll(hostname: string): Promise<PinnedAddress[]> {
-const answers = await dnsLookup(hostname, { all: true, verbatim: true });
-return answers.map(answer => ({ address: answer.address, family: answer.family as 4 | 6 }));
-}
-
-export async function resolvePublicAddresses(hostname: string, lookupAll: LookupAll = systemLookupAll): Promise<PinnedAddress[]> {
-const normalized = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
-const family = isIP(normalized);
-if (family) {
-if (!isPublicUnicastAddress(normalized)) throw new ScrapeBlockedError("The target address is private or reserved.");
-return [{ address: normalized, family: family as 4 | 6 }];
-}
-
-let answers: PinnedAddress[];
+export async function resolvePublicAddresses(hostname: string, lookupAll?: LookupAll): Promise<PinnedAddress[]> {
 try {
-answers = await lookupAll(normalized);
-} catch {
-throw new ScrapeRequestError("The target hostname could not be resolved safely.");
-}
-if (!answers.length || answers.some(answer => !isPublicUnicastAddress(answer.address))) {
+return await resolveProviderAddresses(hostname, lookupAll);
+} catch (error) {
+const message = error instanceof Error ? error.message : "";
+if (/private or reserved/i.test(message)) {
 throw new ScrapeBlockedError("The target hostname resolves to a private or reserved address.");
 }
-return [...new Map(answers.map(answer => [answer.address + "/" + answer.family, answer])).values()];
+throw new ScrapeRequestError("The target hostname could not be resolved safely.");
+}
 }
 
 function createPinnedLookup(hostname: string, addresses: PinnedAddress[]): LookupFunction {
@@ -450,7 +437,8 @@ async function fetchResource(
   const maxBytes = boundedResponseBytes(options.maxResponseBytes ?? options.maxBytes);
 
   for (let redirects = 0; redirects <= 5; redirects++) {
-    const addresses = options.fetchImpl
+    const customFetch = options.fetchImpl !== undefined && options.fetchImpl !== globalThis.fetch;
+    const addresses = customFetch
       ? undefined
       : await resolvePublicAddresses(current.hostname);
     let attempts = 0;

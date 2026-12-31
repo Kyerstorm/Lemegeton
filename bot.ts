@@ -24,6 +24,7 @@ import {
   recordAtlasRelationship,
 } from "@/helpers/media/atlas.js";
 import { loadConfig } from "@/helpers/runtime/config.js";
+import { configureProviderNetwork } from "@/helpers/integration/provider-network.js";
 import { stopBotasaurusWorker } from "@/helpers/integration/botasaurus-bridge.js";
 import { stopFirecrawlWorker } from "@/helpers/integration/firecrawl-bridge.js";
 import { configureLogger, logger } from "@/helpers/runtime/logger.js";
@@ -187,6 +188,7 @@ import { configureCustomRoleIconSourceLimit } from "@/helpers/custom-roles/custo
 
 // Process-wide configuration and Discord clients.
 const config = loadConfig();
+configureProviderNetwork({ dnsServers: config.providerDnsServers });
 
 configureLogger(config.logLevel);
 configureMediaStorage(config);

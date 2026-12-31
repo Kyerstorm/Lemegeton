@@ -478,7 +478,7 @@ export class IgdbClient {
       url.searchParams.set("client_id", this.clientId!);
       url.searchParams.set("client_secret", this.secret!);
       url.searchParams.set("grant_type", "client_credentials");
-      const response = await this.fetcher(url, { method: "POST", signal: AbortSignal.timeout(10_000) });
+      const response = await fetchProviderResponse(this.fetcher, url, { method: "POST", signal: AbortSignal.timeout(10_000) });
       if (!response.ok) throw new Error("IGDB authentication returned HTTP " + response.status + ".");
       const payload = object(await response.json());
       if (typeof payload?.access_token !== "string" || typeof payload.expires_in !== "number") {

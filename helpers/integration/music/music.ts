@@ -482,7 +482,7 @@ export class MusicRuntime {
     if (!this.config.spotifyClientId || !this.config.spotifyClientSecret) return null;
     if (this.spotifyToken && Date.now() < this.spotifyTokenExpiresAt - 60_000) return this.spotifyToken;
     try {
-      const response = await fetch(SPOTIFY_TOKEN_URL, {
+      const response = await fetchProviderResponse(globalThis.fetch, SPOTIFY_TOKEN_URL, {
         method: "POST",
         headers: {
           Authorization: "Basic " + Buffer.from(this.config.spotifyClientId + ":" + this.config.spotifyClientSecret).toString("base64"),
@@ -690,7 +690,7 @@ export class MusicRuntime {
     if (!this.config.soundcloudClientId || !this.config.soundcloudClientSecret) return null;
     if (this.soundcloudToken && Date.now() < this.soundcloudTokenExpiresAt - 60_000) return this.soundcloudToken;
     try {
-      const response = await fetch(SOUNDCLOUD_TOKEN_URL, {
+      const response = await fetchProviderResponse(globalThis.fetch, SOUNDCLOUD_TOKEN_URL, {
         method: "POST",
         headers: {
           Authorization: "Basic " + Buffer.from(this.config.soundcloudClientId + ":" + this.config.soundcloudClientSecret).toString("base64"),
@@ -763,7 +763,7 @@ export class MusicRuntime {
       try {
         let current = profileUrl;
         for (let redirect = 0; redirect <= 3; redirect += 1) {
-          const response = await fetch(current, {
+          const response = await fetchProviderResponse(globalThis.fetch, current, {
             redirect: "manual",
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             headers: { "User-Agent": "Lemegeton-Music/1.0" },

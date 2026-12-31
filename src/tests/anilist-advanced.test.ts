@@ -63,9 +63,15 @@ test("AniList advanced search sends schema-typed filters and returns PageInfo", 
     tagCategoryNotIn: ["Content Warnings"],
     formatIn: ["TV", "MOVIE"],
     statusIn: ["RELEASING"],
+    statusNot: "CANCELLED",
     statusNotIn: ["CANCELLED"],
     source: "ORIGINAL",
     sourceIn: ["ORIGINAL", "MANGA"],
+    isLicensed: true,
+    licensedBy: "Crunchyroll",
+    licensedById: 123,
+    licensedByIn: ["Crunchyroll", "HIDIVE"],
+    licensedByIdIn: [123, 456],
     countryOfOrigin: "jp",
     countryOfOriginIn: ["JP", "KR"],
     countryOfOriginNotIn: ["CN"],
@@ -95,9 +101,15 @@ test("AniList advanced search sends schema-typed filters and returns PageInfo", 
   assert.deepEqual(request.variables.tagCategoryNotIn, ["Content Warnings"]);
   assert.deepEqual(request.variables.formatIn, ["TV", "MOVIE"]);
   assert.deepEqual(request.variables.statusIn, ["RELEASING"]);
+  assert.equal(request.variables.statusNot, "CANCELLED");
   assert.deepEqual(request.variables.statusNotIn, ["CANCELLED"]);
   assert.equal(request.variables.source, "ORIGINAL");
   assert.deepEqual(request.variables.sourceIn, ["ORIGINAL", "MANGA"]);
+  assert.equal(request.variables.isLicensed, true);
+  assert.equal(request.variables.licensedBy, "Crunchyroll");
+  assert.equal(request.variables.licensedById, 123);
+  assert.deepEqual(request.variables.licensedByIn, ["Crunchyroll", "HIDIVE"]);
+  assert.deepEqual(request.variables.licensedByIdIn, [123, 456]);
   assert.equal(request.variables.countryOfOrigin, "JP");
   assert.deepEqual(request.variables.countryOfOriginIn, ["JP", "KR"]);
   assert.deepEqual(request.variables.countryOfOriginNotIn, ["CN"]);
@@ -118,6 +130,9 @@ test("AniList advanced search sends schema-typed filters and returns PageInfo", 
   assert.match(request.query, /isAdult:false/);
   assert.match(request.query, /format_not_in:\$formatNotIn/);
   assert.match(request.query, /source_in:\$sourceIn/);
+  assert.match(request.query, /status_not:\$statusNot/);
+  assert.match(request.query, /licensedBy_in:\$licensedByIn/);
+  assert.match(request.query, /licensedById_in:\$licensedByIdIn/);
   assert.deepEqual(result.pageInfo, {
     total: 121,
     currentPage: 2,
@@ -134,9 +149,40 @@ test("AniList year filters include every calendar date in their requested years"
 
   await client.searchPage("Example", "ANIME", { yearFrom: 2025, yearTo: 2025 });
 
-  assert.equal(requests[0]?.variables.startDateGreater, 20241231);
-  assert.equal(requests[0]?.variables.startDateLesser, 20260101);
+  assert.equal(requests[0]?.variables.startDateGreater, 20240000);
+  assert.equal(requests[0]?.variables.startDateLesser, 20260000);
   assert.equal(requests[0]?.variables.seasonYear, undefined);
+});
+
+test("AniList empty list filters are omitted and contradictory ranges are rejected", async () => {
+  const requests: GraphQLRequest[] = [];
+  const client = clientFor(() => response({ Page: { media: [] } }), requests);
+
+  await client.searchPage("Example", "ANIME", {
+    formatIn: [],
+    formatNotIn: [],
+    statusIn: [],
+    statusNotIn: [],
+    sourceIn: [],
+  });
+  assert.equal(requests[0]?.variables.formatIn, undefined);
+  assert.equal(requests[0]?.variables.formatNotIn, undefined);
+  assert.equal(requests[0]?.variables.statusIn, undefined);
+  assert.equal(requests[0]?.variables.statusNotIn, undefined);
+  assert.equal(requests[0]?.variables.sourceIn, undefined);
+
+  await assert.rejects(
+    client.searchPage("Example", "ANIME", { episodesGreater: 13, episodesLesser: 12 }),
+    /minimum episode count cannot exceed its maximum/,
+  );
+  await assert.rejects(
+    client.searchPage("Example", "ANIME", { status: "RELEASING", statusNot: "RELEASING" }),
+    /excluded status must not conflict/,
+  );
+  await assert.rejects(
+    client.searchPage("Example", "ANIME", { format: "TV", formatNot: "TV" }),
+    /excluded format must not conflict/,
+  );
 });
 
 test("AniList pagination, enum, date and cross-format filters reject invalid inputs", async () => {
@@ -150,7 +196,7 @@ test("AniList pagination, enum, date and cross-format filters reject invalid inp
   await assert.rejects(client.searchPage("Example", "ANIME", { season: "AUTUMN" as "WINTER" }), /valid AniList season/);
   await assert.rejects(client.searchPage("Example", "ANIME", { source: "UNKNOWN" as "ORIGINAL" }), /valid AniList media source/);
   await assert.rejects(client.searchPage("Example", "ANIME", { countryOfOrigin: "JPN" }), /two-letter country code/);
-  await assert.rejects(client.searchPage("Example", "ANIME", { tagIn: Array.from({ length: 11 }, (_, i) => `Tag ${i}`) }), /at most 10 values/);
+  await assert.rejects(client.searchPage("Example", "ANIME", { tagIn: Array.from({ length: 51 }, (_, i) => `Tag ${i}`) }), /at most 50 values/);
   await assert.rejects(client.searchPage("Example", "MANGA", { formatIn: ["NOVEL"] }), /light-novel mode/);
   await assert.rejects(client.searchPage("Example", "MANGA", { format: "NOVEL" }), /separate MANGA records from light novels/);
   await assert.rejects(client.searchPage("Example", "MANGA", { format: "MANGA", formatIn: ["NOVEL"] }), /single-format and multi-format filters must agree/);
@@ -169,24 +215,47 @@ test("AniList manga and light-novel multi-format searches retain their separate 
   assert.equal(requests[1]?.variables.format, undefined);
 });
 
-test("AniList discovery batches use fixed aliases, bounded pages and separate media connections", async () => {
+test("AniList discovery batches use fixed aliases, bounded pages, and seasonal filters", async () => {
   const requests: GraphQLRequest[] = [];
-  const client = clientFor(() => response({
+  const client = clientFor(request => response({
     animeTrending: { media: [media(1)] },
     mangaTopRated: { media: [media(2, "MANGA")] },
+    ...(request.query.includes("animeSeasonal:") ? { animeSeasonal: { media: [media(3)] } } : {}),
   }), requests);
 
   const result = await client.discoverFeeds(["animeTrending", "mangaTopRated"], 5);
 
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.variables.perPage, 5);
-  assert.match(requests[0]?.query ?? "", /animeTrending:Page\(page:1,perPage:\$perPage\)/);
-  assert.match(requests[0]?.query ?? "", /mangaTopRated:Page\(page:1,perPage:\$perPage\)/);
+  assert.match(requests[0]?.query ?? "", /animeTrending:Page\\(page:1,perPage:\\$perPage\\)/);
+  assert.match(requests[0]?.query ?? "", /mangaTopRated:Page\\(page:1,perPage:\\$perPage\\)/);
   assert.match(requests[0]?.query ?? "", /isAdult:false/);
+  assert.doesNotMatch(requests[0]?.query ?? "", /\\$season/);
   assert.equal(result.animeTrending?.[0]?.id, 1);
   assert.equal(result.mangaTopRated?.[0]?.type, "MANGA");
 
-  await assert.rejects(client.discoverFeeds(["animeTrending", "animePopular", "animeTopRated", "mangaTrending", "mangaPopular"]), /limited to four categories/);
+  const seasonal = await client.discoverFeeds(
+    ["animeSeasonal"],
+    6,
+    { season: "WINTER", year: 2027 },
+  );
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1]?.variables.perPage, 6);
+  assert.equal(requests[1]?.variables.season, "WINTER");
+  assert.equal(requests[1]?.variables.seasonYear, 2027);
+  assert.match(requests[1]?.query ?? "", /animeSeasonal:Page/);
+  assert.match(requests[1]?.query ?? "", /season:\\$season,seasonYear:\\$seasonYear/);
+  assert.equal(seasonal.animeSeasonal?.[0]?.id, 3);
+
+  await assert.rejects(client.discoverFeeds(["animeSeasonal"]), /require a season and season year/);
+  await assert.rejects(
+    client.discoverFeeds(["animeTrending"], 8, { season: "WINTER", year: 2027 }),
+    /only apply to seasonal feeds/,
+  );
+  await assert.rejects(
+    client.discoverFeeds(["animeTrending", "animePopular", "animeTopRated", "mangaTrending", "mangaPopular"]),
+    /limited to four categories/,
+  );
   await assert.rejects(client.discoverFeeds(["animeTrending"], 11), /between 1 and 10/);
   await assert.rejects(
     client.discoverFeeds(["customAlias" as AniListDiscoveryFeed]),
@@ -219,6 +288,9 @@ test("AniList detail parsing exposes characters, voice actors, staff, studios an
         staff: { edges: [{
           role: "Series Composition",
           node: { id: 61, name: { full: "Example Writer" }, siteUrl: "https://anilist.co/staff/61" },
+        }, {
+          role: "Writer",
+          node: { id: 62, name: {}, siteUrl: "https://anilist.co/staff/62" },
         }] },
         characters: { edges: [{
           role: "MAIN",
@@ -228,10 +300,18 @@ test("AniList detail parsing exposes characters, voice actors, staff, studios an
             name: { full: "Example Voice Actor" },
             siteUrl: "https://anilist.co/staff/71",
             languageV2: "Japanese",
+          }, {
+            id: 73,
+            name: { full: "Voice Actor Without URL" },
+            languageV2: "Japanese",
           }],
         }, {
           role: "SUPPORTING",
           node: { id: 72, name: { full: "Adult Character" }, isAdult: true },
+          voiceActors: [],
+        }, {
+          role: "SUPPORTING",
+          node: { id: 74, name: { full: "Character Without URL" }, isAdult: false },
           voiceActors: [],
         }] },
         tags: [{
@@ -296,9 +376,12 @@ test("AniList detail parsing exposes characters, voice actors, staff, studios an
     isMain: true,
     isAnimationStudio: true,
   });
+  assert.equal(result.staffCredits.length, 1);
   assert.equal(result.staffCredits[0]?.role, "Series Composition");
   assert.equal(result.characters.length, 1);
+  assert.equal(result.characters[0]?.url, "https://anilist.co/character/70");
   assert.equal(result.characters[0]?.voiceActors?.[0]?.language, "Japanese");
+  assert.equal(result.characters[0]?.voiceActors?.[1]?.url, null);
   assert.deepEqual(result.tags[0], {
     name: "Mystery",
     rank: 90,
@@ -343,7 +426,128 @@ test("AniList result parsing consistently drops adult, malformed and untrusted r
   assert.equal(results.length, 1);
   assert.equal(results[0]?.id, 4);
   assert.equal(results[0]?.title.english, null);
-  assert.equal(results[0]?.siteUrl, "https://anilist.co/manga/4");
+  assert.equal(results[0]?.siteUrl, "https://anilist.co/anime/4");
+});
+
+test("AniList public profiles exclude adult favorites and taste contributions", async () => {
+  const requests: GraphQLRequest[] = [];
+  const client = clientFor(request => {
+    if (request.query.includes("UserTaste")) {
+      return response({
+        anime: { lists: [{ entries: [
+          { media: { isAdult: false, genres: ["Drama"], tags: [{ name: "Mystery", rank: 90, isMediaSpoiler: false }] } },
+          { media: { isAdult: true, genres: ["Restricted"], tags: [{ name: "Restricted Tag", rank: 100, isMediaSpoiler: false }] } },
+        ] }] },
+        manga: { lists: [{ entries: [
+          { media: { isAdult: false, genres: ["Fantasy"], tags: [{ name: "Adventure", rank: 85, isMediaSpoiler: false }] } },
+          { media: { isAdult: true, genres: ["Restricted"], tags: [] } },
+        ] }] },
+      });
+    }
+    return response({
+      User: {
+        id: 9,
+        name: "Public User",
+        siteUrl: "https://anilist.co/user/PublicUser",
+        favourites: {
+          anime: { nodes: [media(1), media(2, "ANIME", { isAdult: true })] },
+          manga: { nodes: [media(3, "MANGA"), media(4, "MANGA", { isAdult: true })] },
+          characters: { nodes: [] },
+          staff: { nodes: [] },
+          studios: { nodes: [] },
+        },
+      },
+    });
+  }, requests);
+
+  const profile = await client.getUser("PublicUser");
+  assert.deepEqual(profile?.favorites.anime.map(item => item.id), [1]);
+  assert.deepEqual(profile?.favorites.manga.map(item => item.id), [3]);
+
+  const interests = await client.getUserInterests("PublicUser");
+  assert.deepEqual(interests?.anime.genres, ["Drama"]);
+  assert.deepEqual(interests?.anime.tags, ["Mystery"]);
+  assert.deepEqual(interests?.manga.genres, ["Fantasy"]);
+  assert.deepEqual(interests?.manga.tags, ["Adventure"]);
+
+  const profileQuery = requests.find(request => request.query.includes("query User("))?.query ?? "";
+  const tasteQuery = requests.find(request => request.query.includes("UserTaste"))?.query ?? "";
+  assert.match(profileQuery, /isAdult/);
+  assert.match(tasteQuery, /media\{isAdult genres/);
+});
+
+test("AniList recently finished discovery excludes adult and mismatched media", async () => {
+  let query = "";
+  const client = clientFor(request => {
+    query = request.query;
+    return response({
+      Page: {
+        media: [
+          media(810, "ANIME", { status: "FINISHED", endDate: { year: 2025, month: 5, day: 1 } }),
+          media(811, "ANIME", { isAdult: true, status: "FINISHED", endDate: { year: 2025, month: 6, day: 1 } }),
+          media(812, "MANGA", { status: "FINISHED", endDate: { year: 2025, month: 7, day: 1 } }),
+        ],
+      },
+    });
+  });
+
+  const results = await client.recentlyFinished(
+    "ANIME",
+    new Date("2025-01-01T00:00:00.000Z"),
+    new Date("2025-12-31T23:59:59.000Z"),
+  );
+
+  assert.deepEqual(results.map(item => item.id), [810]);
+  assert.match(query, /isAdult:false/);
+  assert.match(query, /id type isAdult/);
+});
+
+test("AniList manga details preserve chapters, volumes, authors, illustrators and release dates", async () => {
+  let query = "";
+  const client = clientFor(request => {
+    query = request.query;
+    return response({
+      Media: media(920, "MANGA", {
+        format: "MANGA",
+        source: "ORIGINAL",
+        chapters: 120,
+        volumes: 12,
+        startDate: { year: 2020, month: 4, day: 1 },
+        endDate: { year: 2024, month: 10, day: 15 },
+        staff: { edges: [
+          {
+            role: "Story",
+            node: { id: 921, name: { full: "Example Writer" }, siteUrl: "https://anilist.co/staff/921" },
+          },
+          {
+            role: "Art",
+            node: { id: 922, name: { full: "Example Illustrator" }, siteUrl: "https://anilist.co/staff/922" },
+          },
+        ] },
+      }),
+    });
+  });
+
+  const result = await client.getMediaById(920, "MANGA");
+
+  assert.ok(result);
+  assert.equal(result.type, "MANGA");
+  assert.equal(result.format, "MANGA");
+  assert.equal(result.chapters, 120);
+  assert.equal(result.volumes, 12);
+  assert.deepEqual(result.startDate, { year: 2020, month: 4, day: 1 });
+  assert.deepEqual(result.endDate, { year: 2024, month: 10, day: 15 });
+  assert.deepEqual(result.staffCredits.map(credit => credit.role), ["Story", "Art"]);
+  assert.deepEqual(result.staffCredits.map(credit => credit.name), ["Example Writer", "Example Illustrator"]);
+  assert.match(query, /Media\(id:\$id,type:\$type,isAdult:false\)/);
+  assert.match(query, /chapters volumes/);
+  assert.match(query, /staff\(page:1,perPage:16/);
+});
+
+test("AniList media details reject a provider record from the wrong media type", async () => {
+  const client = clientFor(() => response({ Media: media(650, "MANGA") }));
+
+  assert.equal(await client.getMediaById(650, "ANIME"), null);
 });
 
 test("AniList identical concurrent detail requests share one provider request", async () => {

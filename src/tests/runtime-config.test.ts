@@ -47,6 +47,30 @@ test("loads independent community feature secrets and validates minimum key leng
   );
 });
 
+test("loads and validates shared provider DNS resolver addresses", () => {
+  assert.deepEqual(loadConfig(environment()).providerDnsServers, []);
+
+  const configured = loadConfig(environment({
+    PROVIDER_DNS_SERVERS: "1.1.1.1,2606:4700:4700::1111,1.1.1.1",
+  }));
+  assert.deepEqual(configured.providerDnsServers, ["1.1.1.1", "2606:4700:4700::1111"]);
+
+  assert.throws(
+    () => loadConfig(environment({ PROVIDER_DNS_SERVERS: "10.0.0.1" })),
+    /public unicast IP addresses/,
+  );
+  assert.throws(
+    () => loadConfig(environment({ PROVIDER_DNS_SERVERS: "resolver.example" })),
+    /public unicast IP addresses/,
+  );
+  assert.throws(
+    () => loadConfig(environment({
+      PROVIDER_DNS_SERVERS: "1.1.1.1,8.8.8.8,9.9.9.9,1.0.0.1,8.8.4.4,149.112.112.112,76.76.2.0,76.76.10.0,208.67.222.222",
+    })),
+    /public unicast IP addresses/,
+  );
+});
+
 test("loads safe defaults for a local TypeScript bot", () => {
   const config = loadConfig(environment());
 
