@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 export interface SteamProfile {
   steamId: string;
   personaName: string;
@@ -74,7 +75,7 @@ export class SteamClient {
     const url = new URL("https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/");
     url.searchParams.set("key", this.apiKey);
     url.searchParams.set("vanityurl", vanity);
-    const response = await fetchProviderResponse(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
       cache: providerCacheOptions("steam-vanity", url, 900),
     });
     if (!response.ok) throw new Error(`Steam returned HTTP ${response.status} while resolving that profile.`);
@@ -91,7 +92,7 @@ export class SteamClient {
     const url = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
     url.searchParams.set("key", this.apiKey);
     url.searchParams.set("steamids", steamId);
-    const response = await fetchProviderResponse(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
       cache: providerCacheOptions("steam-summary", url, 300),
     });
     if (!response.ok) throw new Error(`Steam returned HTTP ${response.status}.`);
@@ -148,7 +149,7 @@ export class SteamClient {
     if(!/^[A-Z]{2}$/.test(code))throw new Error("Steam price region must be a two-letter country code.");
     const url=new URL("https://store.steampowered.com/api/appdetails");
     url.searchParams.set("appids",String(appId));url.searchParams.set("cc",code.toLowerCase());url.searchParams.set("l","english");
-    const response=await fetchProviderResponse(this.fetcher,url,{signal:AbortSignal.timeout(10_000)},{cache:providerCacheOptions("steam-store-details",url,1_800)});
+    const response=await fetchWithProviderEgress(this.fetcher,url,{signal:AbortSignal.timeout(10_000)},{cache:providerCacheOptions("steam-store-details",url,1_800)});
     if(!response.ok)throw new Error(`Steam Store returned HTTP ${response.status}.`);
     const body=record(await response.json());
     const result=record(body?.[String(appId)]);
@@ -163,7 +164,7 @@ export class SteamClient {
     if(!/^[A-Z]{2}$/.test(code))throw new Error("Steam price region must be a two-letter country code.");
     const limit=Math.max(1,Math.min(5,Math.trunc(maxResults)||5));
     const url=new URL(`https://steamcommunity.com/actions/SearchApps/${encodeURIComponent(clean)}`);
-    const response=await fetchProviderResponse(this.fetcher,url,{signal:AbortSignal.timeout(10_000),headers:{Accept:"application/json"}},{cache:providerCacheOptions("steam-store-search",url,300)});
+    const response=await fetchWithProviderEgress(this.fetcher,url,{signal:AbortSignal.timeout(10_000),headers:{Accept:"application/json"}},{cache:providerCacheOptions("steam-store-search",url,300)});
     if(!response.ok)throw new Error(`Steam search returned HTTP ${response.status}.`);
     const raw:unknown=await response.json();
     const candidates=Array.isArray(raw)?raw.slice(0,limit).flatMap(value=>{
@@ -184,7 +185,7 @@ export class SteamClient {
     } else {
       url.searchParams.set("count", "5");
     }
-    const response = await fetchProviderResponse(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
       cache: providerCacheOptions("steam-profile", url, 300),
     });
     if (!response.ok) return null;

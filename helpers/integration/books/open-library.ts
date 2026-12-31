@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 import { normalizeBibliographicIsbn } from "@/helpers/integration/books/crossref.js";
 
 export interface OpenLibraryEdition {
@@ -185,7 +186,7 @@ export class OpenLibraryClient {
       const wait = Math.max(0, this.minimumIntervalMs - (Date.now() - this.lastRequestAt));
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       this.lastRequestAt = Date.now();
-      const response = await fetchProviderResponse(this.fetcher, url, {
+      const response = await fetchWithProviderEgress(this.fetcher, url, {
         headers: {
           Accept: "application/json",
           "User-Agent": "Lemegeton/3.0 (https://github.com/Kyerstorm/Lemegeton/issues)",

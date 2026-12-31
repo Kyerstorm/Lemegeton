@@ -10,6 +10,7 @@ interface NativeCache {
   cacheInvalidateNamespace(namespace: string): Promise<void>;
   cacheAllowRateLimit(namespace: string, key: string, windowMs: number, limit: number): Promise<string>;
   cacheReserveRateLimit(namespace: string, key: string, intervalMs: number, burst: number, requireDistributed: boolean): Promise<string>;
+  cacheCooldownRateLimit(namespace: string, key: string, delayMs: number, requireDistributed: boolean): Promise<number>;
   cacheStats(): Promise<string>;
   closeCache(): Promise<void>;
 }
@@ -137,6 +138,20 @@ export async function cacheReserveRateLimit(
       burst,
       requireDistributed,
     )) as CacheRateLimitReservation;
+  } catch {
+    return null;
+  }
+}
+
+export async function cacheCooldownRateLimit(
+  namespace: string,
+  key: string,
+  delayMs: number,
+  requireDistributed = false,
+): Promise<number | null> {
+  if (!opened) return null;
+  try {
+    return await native.cacheCooldownRateLimit(namespace, key, delayMs, requireDistributed);
   } catch {
     return null;
   }

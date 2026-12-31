@@ -1,5 +1,12 @@
 {
   "version": 1,
   "proxyBasePort": 18080,
-  "relays": []
+  "relays": [
+    {
+      "id": "se-got-001",
+      "hostname": "se-got-wg-socks5-001.relays.mullvad.net",
+      "port": 1080,
+      "enabled": false
+    }
+  ]
 }

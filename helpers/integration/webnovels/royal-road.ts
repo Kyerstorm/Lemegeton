@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 import { parseXmlDocument } from "@/helpers/integration/web-scraper.js";
 
 export interface RoyalRoadChapter {
@@ -127,7 +128,7 @@ export class RoyalRoadClient {
       const wait = Math.max(0, this.minimumIntervalMs - (Date.now() - this.lastRequestAt));
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       this.lastRequestAt = Date.now();
-      const response = await fetchProviderResponse(this.fetcher, feedUrl, {
+      const response = await fetchWithProviderEgress(this.fetcher, feedUrl, {
         headers: { Accept: "application/rss+xml, application/xml, text/xml;q=0.9" },
         signal: AbortSignal.timeout(10_000),
       }, { cache: providerCacheOptions("royal-road", feedUrl, 300) });

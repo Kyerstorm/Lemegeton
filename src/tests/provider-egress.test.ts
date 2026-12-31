@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  closeProviderEgress,
+  configureProviderEgress,
+  fetchWithProviderEgress,
   ProviderEgressPool,
   ProviderEgressUnavailableError,
 } from "@/helpers/integration/provider-egress.js";
@@ -10,7 +13,7 @@ const routes = [
   { id: "relay-two", proxyUrl: "http://127.0.0.1:18081" },
 ];
 
-test("provider egress distributes independent requests across configured exits", async () => {
+test("provider egress keeps each provider on a stable configured exit", async () => {
   const keys: string[] = [];
   const pool = new ProviderEgressPool(routes, {
     reserve: async (_namespace, key) => {
@@ -19,11 +22,17 @@ test("provider egress distributes independent requests across configured exits",
     },
   });
   const first = await pool.acquire("anilist");
-  const second = await pool.acquire("anilist");
-  assert.notEqual(first.id, second.id);
-  assert.deepEqual(keys, ["anilist", "anilist"]);
+  const firstRoute = first.id;
   first.release();
+
+  const second = await pool.acquire("anilist");
+  assert.equal(second.id, firstRoute);
   second.release();
+
+  const otherProvider = await pool.acquire("mangadex");
+  assert.notEqual(otherProvider.id, firstRoute);
+  otherProvider.release();
+  assert.deepEqual(keys, ["anilist", "anilist", "mangadex"]);
   await pool.close();
 });
 
@@ -47,7 +56,7 @@ test("a provider 429 cools down the provider across all configured exits", async
   const pool = new ProviderEgressPool(routes, {
     reserve: async () => ({ allowed: true, wait_ms: 0, distributed: true }),
   });
-  pool.recordResponse("anilist", 429, new Headers({ "retry-after": "30" }));
+  await pool.recordResponse("anilist", 429, new Headers({ "retry-after": "30" }));
   await assert.rejects(
     () => pool.acquire("anilist"),
     (error: unknown) =>
@@ -75,6 +84,81 @@ test("a denied provider-wide reservation does not switch to another exit", async
   );
   assert.equal(reservations, 1);
   await pool.close();
+});
+
+
+test("provider cooldown writes to the shared rate-limit key", async () => {
+  const calls: Array<[string, string, number, boolean]> = [];
+  const pool = new ProviderEgressPool(routes, {
+    reserve: async () => ({ allowed: true, wait_ms: 0, distributed: true }),
+    cooldown: async (namespace, key, delayMs, requireDistributed) => {
+      calls.push([namespace, key, delayMs, requireDistributed]);
+      return delayMs;
+    },
+    requireDistributed: true,
+  });
+  await pool.recordResponse("anilist", 429, new Headers({ "retry-after": "30" }));
+  assert.deepEqual(calls, [["provider-egress", "anilist", 30_000, true]]);
+  await assert.rejects(() => pool.acquire("anilist"), /cooling down/);
+  await pool.close();
+});
+
+test("provider egress queues one provider behind its assigned exit", async () => {
+  const pool = new ProviderEgressPool(routes, {
+    reserve: async () => ({ allowed: true, wait_ms: 0, distributed: true }),
+  });
+  const first = await pool.acquire("anilist");
+  let secondResolved = false;
+  const secondPromise = pool.acquire("anilist").then(lease => {
+    secondResolved = true;
+    return lease;
+  });
+  await Promise.resolve();
+  assert.equal(secondResolved, false);
+  first.release();
+  const second = await secondPromise;
+  assert.equal(second.id, first.id);
+  second.release();
+  await pool.close();
+});
+
+test("direct provider egress allows concurrent requests without proxy routes", async () => {
+  const pool = new ProviderEgressPool([], {
+    reserve: async () => ({ allowed: true, wait_ms: 0, distributed: false }),
+  });
+  const first = await pool.acquire("anilist");
+  const second = await pool.acquire("steam");
+  assert.equal(first.id, "direct");
+  assert.equal(second.id, "direct");
+  first.release();
+  second.release();
+  await pool.close();
+});
+
+test("unregistered destinations retain the validated direct HTTP dispatcher", async () => {
+  let reservations = 0;
+  let dispatcherPassed = false;
+  configureProviderEgress(routes, {
+    reserve: async () => {
+      reservations += 1;
+      return { allowed: true, wait_ms: 0, distributed: true };
+    },
+  });
+  try {
+    const response = await fetchWithProviderEgress(
+      async (_input, init) => {
+        dispatcherPassed = Boolean(init && "dispatcher" in init);
+        return new Response("direct", { status: 200 });
+      },
+      "https://unregistered-provider.example/api",
+      { method: "GET" },
+    );
+    assert.equal(await response.text(), "direct");
+    assert.equal(reservations, 0);
+    assert.equal(dispatcherPassed, false);
+  } finally {
+    await closeProviderEgress();
+  }
 });
 
 test("provider identifiers and proxy URLs are validated", async () => {

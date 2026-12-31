@@ -4,6 +4,7 @@ import { cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
 import {
   cooldownProviderEgress,
   fetchWithProviderEgress,
+  providerEgressRouteCount,
   ProviderEgressUnavailableError,
 } from "@/helpers/integration/provider-egress.js";
 export type AniListMediaType = "ANIME" | "MANGA";
@@ -1432,7 +1433,8 @@ export class AniListClient {
  }
 
   private async acquireRequestSlot():Promise<()=>void>{
-   if(this.activeRequests>=3){
+   const concurrencyLimit=Math.max(3,providerEgressRouteCount());
+   if(this.activeRequests>=concurrencyLimit){
    await new Promise<void>(resolve=>this.requestWaiters.push(resolve));
   }else{
    this.activeRequests+=1;
@@ -1482,17 +1484,13 @@ export class AniListClient {
    };
 
    let response:Response;
-   let responseRouteId:string|null=null;
    try{
-    const result=await fetchWithProviderEgress(
-     "anilist",
+    response=await fetchWithProviderEgress(
      this.fetcher,
      this.endpoint,
      requestInit,
-     {retryReadOnly:true},
+     {retryPost:true},
     );
-    response=result.response;
-    responseRouteId=result.routeId;
    }catch(error){
     if(error instanceof ProviderEgressUnavailableError){
      throw new AniListError(error.message,error.statusCode,error.retryAfterMs);
@@ -1534,7 +1532,7 @@ export class AniListClient {
      ?retryAfterMilliseconds(response.headers)??60_000
      :retryAfterMilliseconds(response.headers);
     if(statusCode===429&&retryAfter!==undefined){
-     cooldownProviderEgress("anilist",responseRouteId,retryAfter);
+     await cooldownProviderEgress("anilist",retryAfter);
     }
     throw new AniListError(
      statusCode===429

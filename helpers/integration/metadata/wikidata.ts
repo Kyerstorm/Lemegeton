@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 const ENTITY_API = "https://www.wikidata.org/w/api.php";
 const QUERY_API = "https://query-next.wikidata.org/sparql";
@@ -370,7 +371,7 @@ export class WikidataClient {
       const wait = Math.max(0, this.minimumIntervalMs - (Date.now() - nextRequestAt));
       if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
       nextRequestAt = Date.now();
-      const response = await fetchProviderResponse(this.fetcher, url, {
+      const response = await fetchWithProviderEgress(this.fetcher, url, {
         headers: {
           Accept: "application/sparql-results+json, application/json;q=0.9",
           "User-Agent": USER_AGENT,

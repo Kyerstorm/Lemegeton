@@ -9,7 +9,7 @@ import {
 } from "discord.js";
 import { query, transaction } from "@/src/utility/database/libsql/database.js";
 import type { BotConfig } from "@/helpers/runtime/config.js";
-import { fetchProviderResponse } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
 import { logger } from "@/helpers/runtime/logger.js";
 import { isFeatureEnabled } from "@/helpers/runtime/settings.js";
 
@@ -482,7 +482,7 @@ export class MusicRuntime {
     if (!this.config.spotifyClientId || !this.config.spotifyClientSecret) return null;
     if (this.spotifyToken && Date.now() < this.spotifyTokenExpiresAt - 60_000) return this.spotifyToken;
     try {
-      const response = await fetchProviderResponse(globalThis.fetch, SPOTIFY_TOKEN_URL, {
+      const response = await fetchWithProviderEgress(globalThis.fetch, SPOTIFY_TOKEN_URL, {
         method: "POST",
         headers: {
           Authorization: "Basic " + Buffer.from(this.config.spotifyClientId + ":" + this.config.spotifyClientSecret).toString("base64"),
@@ -520,7 +520,7 @@ export class MusicRuntime {
       const url = new URL(SPOTIFY_API + path);
       for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
       try {
-        const response = await fetchProviderResponse(globalThis.fetch, url, {
+        const response = await fetchWithProviderEgress(globalThis.fetch, url, {
           headers: { Authorization: "Bearer " + token },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         }, { cache: { namespace: "music-spotify", key: musicCacheKey("spotify", path, params), ttlSeconds: 900 } });
@@ -649,7 +649,7 @@ export class MusicRuntime {
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     url.searchParams.set("key", this.config.youtubeApiKey);
     try {
-      const response = await fetchProviderResponse(globalThis.fetch, url, {
+      const response = await fetchWithProviderEgress(globalThis.fetch, url, {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       }, { cache: { namespace: "music-youtube", key: musicCacheKey("youtube", endpoint, params), ttlSeconds: 600 } });
       if (!response.ok) {
@@ -690,7 +690,7 @@ export class MusicRuntime {
     if (!this.config.soundcloudClientId || !this.config.soundcloudClientSecret) return null;
     if (this.soundcloudToken && Date.now() < this.soundcloudTokenExpiresAt - 60_000) return this.soundcloudToken;
     try {
-      const response = await fetchProviderResponse(globalThis.fetch, SOUNDCLOUD_TOKEN_URL, {
+      const response = await fetchWithProviderEgress(globalThis.fetch, SOUNDCLOUD_TOKEN_URL, {
         method: "POST",
         headers: {
           Authorization: "Basic " + Buffer.from(this.config.soundcloudClientId + ":" + this.config.soundcloudClientSecret).toString("base64"),
@@ -728,7 +728,7 @@ export class MusicRuntime {
     const url = new URL(SOUNDCLOUD_API + path);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     try {
-      const response = await fetchProviderResponse(globalThis.fetch, url, {
+      const response = await fetchWithProviderEgress(globalThis.fetch, url, {
         headers: { Authorization: "OAuth " + token, Accept: "application/json; charset=utf-8" },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       }, { cache: { namespace: "music-soundcloud", key: musicCacheKey("soundcloud", path, params), ttlSeconds: 900 } });
@@ -763,7 +763,7 @@ export class MusicRuntime {
       try {
         let current = profileUrl;
         for (let redirect = 0; redirect <= 3; redirect += 1) {
-          const response = await fetchProviderResponse(globalThis.fetch, current, {
+          const response = await fetchWithProviderEgress(globalThis.fetch, current, {
             redirect: "manual",
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             headers: { "User-Agent": "Lemegeton-Music/1.0" },
@@ -1055,7 +1055,7 @@ export class MusicRuntime {
   private async latestSoundCloud(userId: string, artist: string): Promise<MusicRelease[]> {
     const url = "https://feeds.soundcloud.com/users/soundcloud:users:" + userId + "/sounds.rss";
     try {
-      const response = await fetchProviderResponse(globalThis.fetch, url, {
+      const response = await fetchWithProviderEgress(globalThis.fetch, url, {
         headers: { Accept: "application/rss+xml, application/xml, text/xml" },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       }, { cache: { namespace: "music-soundcloud-feed", key: userId, ttlSeconds: 300 } });

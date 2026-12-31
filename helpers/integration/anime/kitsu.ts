@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 export type KitsuMediaType = "anime" | "manga";
 export type KitsuAgeRating = "G" | "PG";
@@ -157,7 +158,7 @@ export class KitsuClient {
     url.searchParams.set("filter[ageRating]", "G,PG");
     url.searchParams.set("page[limit]", "20");
     url.searchParams.set("include", "genres,categories");
-    const response = await fetchProviderResponse(this.fetcher, url, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, {
       headers: {
         Accept: "application/vnd.api+json",
         "Content-Type": "application/vnd.api+json",

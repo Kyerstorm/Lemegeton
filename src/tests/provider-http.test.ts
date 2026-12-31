@@ -24,7 +24,7 @@ test("provider HTTP retries bounded transient responses then returns success", a
   assert.deepEqual(waits, [200]);
 });
 
-test("provider HTTP honors Retry-After and does not retry beyond its bounded wait", async () => {
+test("provider HTTP returns rate-limit responses without retrying", async () => {
   let calls = 0;
   const waits: number[] = [];
   const response = await fetchProviderResponse(async () => {
@@ -32,8 +32,8 @@ test("provider HTTP honors Retry-After and does not retry beyond its bounded wai
     return new Response("rate limited", { status: 429, headers: { "Retry-After": "2" } });
   }, "https://provider.example/items", {}, { maxAttempts: 2, sleep: async ms => { waits.push(ms); } });
   assert.equal(response.status, 429);
-  assert.equal(calls, 2);
-  assert.deepEqual(waits, [2_000]);
+  assert.equal(calls, 1);
+  assert.deepEqual(waits, []);
 
   calls = 0;
   const delayed = await fetchProviderResponse(async () => {
@@ -44,7 +44,7 @@ test("provider HTTP honors Retry-After and does not retry beyond its bounded wai
   assert.equal(calls, 1);
 });
 
-test("provider HTTP honors HTTP-date Retry-After values within and beyond the retry budget", async () => {
+test("provider HTTP preserves HTTP-date Retry-After values without retrying", async () => {
   const originalNow = Date.now;
   const fixedNow = 1_800_000_000_000;
   Date.now = () => fixedNow;
@@ -54,17 +54,16 @@ test("provider HTTP honors HTTP-date Retry-After values within and beyond the re
     const retryDate = new Date(fixedNow + 2_000).toUTCString();
     const response = await fetchProviderResponse(async () => {
       calls += 1;
-      return calls === 1
-        ? new Response("rate limited", { status: 429, headers: { "Retry-After": retryDate } })
-        : new Response("ok", { status: 200 });
+      return new Response("rate limited", { status: 429, headers: { "Retry-After": retryDate } });
     }, "https://provider.example/items", {}, {
       maxAttempts: 2,
       maxRetryDelayMs: 5_000,
       sleep: async milliseconds => { waits.push(milliseconds); },
     });
-    assert.equal(response.status, 200);
-    assert.equal(calls, 2);
-    assert.deepEqual(waits, [2_000]);
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("retry-after"), retryDate);
+    assert.equal(calls, 1);
+    assert.deepEqual(waits, []);
 
     calls = 0;
     const tooLate = new Date(fixedNow + 60_000).toUTCString();
@@ -78,6 +77,7 @@ test("provider HTTP honors HTTP-date Retry-After values within and beyond the re
     });
     assert.equal(delayed.status, 429);
     assert.equal(calls, 1);
+    assert.deepEqual(waits, []);
   } finally {
     Date.now = originalNow;
   }
@@ -134,6 +134,53 @@ test("provider API transport rejects non-HTTPS and non-standard ports", async ()
     () => fetchProviderResponse(async () => new Response("unexpected"), "https://provider.example:8443/items"),
     /HTTPS on the standard port/,
   );
+});
+
+
+
+test("provider egress lease is acquired only after a provider cache miss", async () => {
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  let requests = 0;
+  let leases = 0;
+  const fetcher = async () => {
+    requests += 1;
+    return new Response("cached", { status: 200 });
+  };
+  const options = {
+    cache,
+    acquireDispatcher: async () => {
+      leases += 1;
+      return { release: () => undefined };
+    },
+  };
+
+  const first = await fetchProviderResponse(fetcher, "https://provider.example/cached", {}, options);
+  assert.equal(await first.text(), "cached");
+  assert.equal(leases, 1);
+
+  const second = await fetchProviderResponse(fetcher, "https://provider.example/cached", {}, options);
+  assert.equal(await second.text(), "cached");
+  assert.equal(requests, 1);
+  assert.equal(leases, 1);
+});
+
+test("provider egress leases release after failed network requests", async () => {
+  let releases = 0;
+  await assert.rejects(
+    () => fetchProviderResponse(
+      async () => { throw new Error("network unavailable"); },
+      "https://provider.example/lease-failure",
+      {},
+      {
+        maxAttempts: 1,
+        acquireDispatcher: async () => ({
+          release: () => { releases += 1; },
+        }),
+      },
+    ),
+    /network unavailable/,
+  );
+  assert.equal(releases, 1);
 });
 
 test("provider API requests never follow redirects automatically", async () => {

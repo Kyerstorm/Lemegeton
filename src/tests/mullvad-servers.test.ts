@@ -49,6 +49,23 @@ test("Mullvad manifest rejects non-Mullvad hosts and duplicate relays", () => {
   }), /unique/);
 });
 
+test("Mullvad proxy ports cannot exceed the Gluetun firewall range", () => {
+  assert.throws(() => parseMullvadServerManifest({
+    version: 1,
+    proxyBasePort: 18_112,
+    relays: [{ id: "one", hostname: "se-got-wg-socks5-001.relays.mullvad.net" }],
+  }), /Gluetun firewall range/);
+
+  assert.throws(() => parseMullvadServerManifest({
+    version: 1,
+    proxyBasePort: 18_111,
+    relays: [
+      { id: "one", hostname: "se-got-wg-socks5-001.relays.mullvad.net" },
+      { id: "two", hostname: "se-got-wg-socks5-002.relays.mullvad.net" },
+    ],
+  }), /exceed the Gluetun firewall range/);
+});
+
 test("GOST listeners are restricted to loopback or the private container interface", () => {
   const manifest = parseMullvadServerManifest({
     version: 1,

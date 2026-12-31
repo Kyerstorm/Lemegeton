@@ -38,6 +38,8 @@ export interface GostConfig {
 
 const DEFAULT_MANIFEST = "deploy/egress/mullvad-servers.json";
 const MAX_RELAYS = 32;
+const FIRST_PROXY_PORT = 18_080;
+const LAST_PROXY_PORT = 18_111;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,7 +69,10 @@ export function parseMullvadServerManifest(value: unknown): MullvadServerManifes
     throw new Error("The Mullvad server manifest must use version 1 and contain a relays array.");
   }
 
-  const proxyBasePort = portValue(value.proxyBasePort, 18_080, "proxyBasePort");
+  const proxyBasePort = portValue(value.proxyBasePort, FIRST_PROXY_PORT, "proxyBasePort");
+  if (proxyBasePort < FIRST_PROXY_PORT || proxyBasePort > LAST_PROXY_PORT) {
+    throw new Error("proxyBasePort must be within the Gluetun firewall range 18080–18111.");
+  }
   if (value.relays.length > MAX_RELAYS) {
     throw new Error("The Mullvad server manifest supports at most " + MAX_RELAYS + " relay entries.");
   }
@@ -94,8 +99,8 @@ export function parseMullvadServerManifest(value: unknown): MullvadServerManifes
   });
 
   const enabled = relays.filter(relay => relay.enabled);
-  if (enabled.length && proxyBasePort + enabled.length - 1 > 65_535) {
-    throw new Error("proxyBasePort leaves insufficient ports for the enabled Mullvad relays.");
+  if (enabled.length && proxyBasePort + enabled.length - 1 > LAST_PROXY_PORT) {
+    throw new Error("The enabled Mullvad relays exceed the Gluetun firewall range 18080–18111.");
   }
   return { version: 1, proxyBasePort, relays };
 }

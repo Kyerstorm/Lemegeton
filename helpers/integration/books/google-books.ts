@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 import { normalizeBibliographicIsbn } from "@/helpers/integration/books/crossref.js";
 export interface GoogleBook {
   id: string;
@@ -164,7 +165,7 @@ export class GoogleBooksClient {
     }
     const url = new URL("https://www.googleapis.com/books/v1/volumes/" + encodeURIComponent(id));
     if (this.apiKey) url.searchParams.set("key", this.apiKey);
-    const response = await fetchProviderResponse(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
       cache: providerCacheOptions("google-books", url, 3_600),
     });
     if (response.status === 404) return null;
@@ -202,7 +203,7 @@ export class GoogleBooksClient {
     url.searchParams.set("projection", "full");
     if (this.apiKey) url.searchParams.set("key", this.apiKey);
 
-    const response = await fetchProviderResponse(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, { signal: AbortSignal.timeout(10_000) }, {
       cache: providerCacheOptions("google-books", url, 1_800),
     });
     if (!response.ok) throw new Error("Google Books returned HTTP " + response.status + ".");

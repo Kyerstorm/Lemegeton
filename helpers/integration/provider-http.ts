@@ -8,6 +8,11 @@ import { isTransientProviderStatus, providerHealth } from "@/helpers/api/provide
 import { withTelemetrySpan } from "@/helpers/runtime/telemetry.js";
 
 export interface ProviderHttpCacheOptions { namespace: string; key: string; ttlSeconds: number; }
+export interface ProviderHttpDispatcherLease {
+  dispatcher?: Dispatcher;
+  onResponse?(response: Response): void | Promise<void>;
+  release(): void;
+}
 interface CachedProviderResponse { status: 200; contentType: string | null; body: string; }
 
 export interface ProviderHttpRetryOptions {
@@ -19,9 +24,10 @@ export interface ProviderHttpRetryOptions {
   cacheResponse?: (response: Response) => boolean | Promise<boolean>;
   sleep?: (milliseconds: number) => Promise<void>;
   dispatcher?: Dispatcher;
+  acquireDispatcher?: () => Promise<ProviderHttpDispatcherLease>;
 }
 
-const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+const RETRYABLE_STATUS = new Set([408, 425, 500, 502, 503, 504]);
 const SECRET_QUERY_PARAMETERS = new Set([
   "key", "api_key", "apikey", "api-key", "x-api-key", "token", "access_token", "client_secret",
   "client_id", "clientid", "secret", "secret_key", "authorization", "auth",
@@ -228,12 +234,36 @@ export async function fetchProviderResponse(
   }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const received = await providerHealth.run(
-      resolveApiProviderId(input),
-      () => safeProviderFetch(fetcher, input, requestInit, options.dispatcher),
-      value => isTransientProviderStatus(value.status),
-    );
-    const response = limitProviderResponse(received, options.maxResponseBytes);
+    let lease: ProviderHttpDispatcherLease | undefined;
+    let response: Response | undefined;
+    try {
+      const received = await providerHealth.run(
+        resolveApiProviderId(input),
+        async () => {
+          lease = await options.acquireDispatcher?.();
+          return safeProviderFetch(
+            fetcher,
+            input,
+            requestInit,
+            lease?.dispatcher ?? options.dispatcher,
+          );
+        },
+        value => isTransientProviderStatus(value.status),
+      );
+      response = limitProviderResponse(received, options.maxResponseBytes);
+      await lease?.onResponse?.(response);
+    } catch (error) {
+      try {
+        await response?.body?.cancel();
+      } catch {
+        // The request is already failing; response cleanup is best effort.
+      }
+      throw error;
+    } finally {
+      lease?.release();
+    }
+
+    if (!response) throw new Error("Provider request completed without a response.");
     if (cache && cacheableResponse(response)
       && (!options.cacheResponse || await options.cacheResponse(response.clone()))) {
       const ttlSeconds = cacheTtlSeconds(response, cache.ttlSeconds);

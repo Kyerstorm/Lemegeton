@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 export interface MediaWikiPage {
   pageId: number;
@@ -171,7 +172,7 @@ export class MediaWikiClient {
   }
 
   private async request(url: URL): Promise<MediaWikiPage[]> {
-    const response = await fetchProviderResponse(this.fetcher, url, {
+    const response = await fetchWithProviderEgress(this.fetcher, url, {
       headers: {
         Accept: "application/json",
         "User-Agent": USER_AGENT,

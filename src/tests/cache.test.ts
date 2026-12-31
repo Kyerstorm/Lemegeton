@@ -3,6 +3,8 @@ import { after, before, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import {
   cacheAllowRateLimit,
+  cacheCooldownRateLimit,
+  cacheReserveRateLimit,
   cacheDelete,
   cacheGet,
   cacheInvalidateNamespace,
@@ -47,6 +49,15 @@ test("expires entries at their configured TTL", async () => {
   assert.equal(await cacheGet(namespace, "short-lived"), "value");
   await new Promise(resolve => setTimeout(resolve, 1100));
   assert.equal(await cacheGet(namespace, "short-lived"), null);
+});
+
+test("shares provider cooldowns through the GCRA rate-limit key", async () => {
+  const key = randomUUID();
+  const cooldown = await cacheCooldownRateLimit(namespace, key, 2_000);
+  assert.ok(cooldown !== null && cooldown > 0);
+  const reservation = await cacheReserveRateLimit(namespace, key, 1_000, 1);
+  assert.equal(reservation?.allowed, false);
+  assert.ok((reservation?.wait_ms ?? 0) > 0);
 });
 
 test("uses the atomic rate-limit API with a local fallback", async () => {

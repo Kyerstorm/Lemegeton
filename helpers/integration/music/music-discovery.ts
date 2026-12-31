@@ -1,5 +1,6 @@
 import type { BotConfig } from "@/helpers/runtime/config.js";
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 const MUSICBRAINZ_API = "https://musicbrainz.org/ws/2";
 const LASTFM_API = "https://ws.audioscrobbler.com/2.0/";
@@ -141,7 +142,7 @@ function remember<T>(key: string, value: T): T {
 }
 
 async function fetchJson(url: URL, headers: Record<string, string> = {}, fetcher: typeof fetch = globalThis.fetch): Promise<unknown> {
-  const response = await fetchProviderResponse(fetcher, url, {
+  const response = await fetchWithProviderEgress(fetcher, url, {
     headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });

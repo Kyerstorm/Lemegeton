@@ -1,4 +1,5 @@
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 export interface CrossrefContributor {
   name: string;
@@ -114,7 +115,7 @@ export class CrossrefClient {
       url.searchParams.set("filter", "isbn:" + isbn);
       url.searchParams.set("rows", "20");
       url.searchParams.set("select", "DOI,title,type,ISBN,editor,translator");
-      const response = await fetchProviderResponse(this.fetcher, url, {
+      const response = await fetchWithProviderEgress(this.fetcher, url, {
         headers: {
           Accept: "application/json",
           "User-Agent": "Lemegeton/3.0 (https://github.com/Kyerstorm/Lemegeton)",

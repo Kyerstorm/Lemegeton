@@ -14,7 +14,7 @@ export interface DatabaseConfig {
 }
 export interface BotConfig {
  discordToken:string; applicationId:string; anilistApiUrl:string; anilistTimeoutMs:number;
- anilistMullvadRoutes:AniListMullvadRoute[]; anilistEgressProxyHost:string; anilistEgressRequestsPerMinute:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
+ providerEgressRoutes:ProviderEgressRoute[]; providerEgressRequestsPerMinute:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
  database:DatabaseConfig; rocksDbPath:string; cacheRedisUrl:string|null; cacheL3Path:string|null; cacheL1MaxBytes:number; cacheL3MaxEntries:number; cacheL3MaxBytes:number; cacheMaxEntryBytes:number; cacheDefaultTtlSeconds:number; cacheRedisConnectTimeoutMs:number; providerDnsServers:string[]; backupDirectory:string; backupRetentionDays:number; backupIntervalHours:number; backupOffsiteUrl:string|null; backupOffsiteToken:string|null; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
  customRolePickerEnabled:boolean; customRolePickerHost:string; customRolePickerPort:number;
  customRolesReconcileMinutes:number; customRolesMassArchiveThreshold:number; customRolePickerIdleTtl:number; customRolePickerMaxTtl:number; customRolesPublicUrl:string;

@@ -53,6 +53,17 @@ redis.call('SET', KEYS[1], tostring(next_tat), 'PX', ttl)
 return { 1, 0 }
 "#;
 
+const GCRA_COOLDOWN_SCRIPT: &str = r#"
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local delay = tonumber(ARGV[1])
+local tat = tonumber(redis.call('GET', KEYS[1])) or now
+local next_tat = math.max(tat, now + delay)
+local wait = math.ceil(next_tat - now)
+redis.call('SET', KEYS[1], tostring(next_tat), 'PX', math.max(1, wait))
+return wait
+"#;
+
 #[cfg(feature = "disk-cache")]
 const DISK_TABLE: TableDefinition<&str, &str> = TableDefinition::new("cache_entries_v1");
 
@@ -299,6 +310,26 @@ impl RedisTier {
             }
         };
         Ok((result.0 == 1, u64::try_from(result.1.max(0)).unwrap_or(0)))
+    }
+
+    async fn cooldown_gcra(&self, key: &str, delay_ms: u64) -> Result<u64, String> {
+        let mut connection = self.connection().await?;
+        let script = redis::Script::new(GCRA_COOLDOWN_SCRIPT);
+        let result = tokio::time::timeout(
+            self.connect_timeout,
+            script.key(key)
+                .arg(delay_ms)
+                .invoke_async::<i64>(&mut connection),
+        ).await;
+        let result = match result {
+            Ok(Ok(result)) => result,
+            Ok(Err(error)) => return Err(error.to_string()),
+            Err(_) => {
+                self.timed_out().await;
+                return Err("Redis GCRA cooldown timed out.".to_string());
+            }
+        };
+        Ok(u64::try_from(result.max(0)).unwrap_or(0))
     }
 
     async fn increment_rate(&self, key: &str, window_ms: u64) -> Result<(u64, u64), String> {
@@ -747,6 +778,58 @@ impl CacheManager {
         })
     }
 
+    pub async fn cooldown_rate_limit(
+        &self,
+        namespace: &str,
+        key: &str,
+        delay_ms: u64,
+        require_distributed: bool,
+    ) -> Result<u64, String> {
+        validate_namespace(namespace)?;
+        if key.is_empty() || key.len() > 512 || delay_ms == 0 || delay_ms > MAX_RATE_LIMIT_WINDOW_MS {
+            return Err("A rate-limit key and a cooldown from 1 ms to 7 days are required.".to_string());
+        }
+        self.stats.rate_limit_checks.fetch_add(1, Ordering::Relaxed);
+        let full_key = cache_key("rate-limit-gcra", &format!("{namespace}:{key}"))?;
+
+        if let Some(redis) = &self.redis {
+            match redis.cooldown_gcra(&full_key, delay_ms).await {
+                Ok(wait_ms) => return Ok(wait_ms),
+                Err(error) => {
+                    self.stats.redis_errors.fetch_add(1, Ordering::Relaxed);
+                    if require_distributed {
+                        return Err(format!("Distributed rate-limit cooldown is unavailable: {error}"));
+                    }
+                }
+            }
+        } else if require_distributed {
+            return Err("Distributed rate-limit cooldown requires REDIS_URL.".to_string());
+        }
+
+        self.stats.local_rate_limit_fallbacks.fetch_add(1, Ordering::Relaxed);
+        let now = Instant::now();
+        let target = now + Duration::from_millis(delay_ms);
+        let mut rates = self.local_gcra_rates.lock().await;
+
+        if rates.get(&full_key).is_some_and(|entry| entry.expires_at <= now) {
+            rates.remove(&full_key);
+        }
+        if !rates.contains_key(&full_key) && rates.len() >= MAX_LOCAL_RATE_LIMIT_KEYS {
+            rates.retain(|_, entry| entry.expires_at > now);
+            if rates.len() >= MAX_LOCAL_RATE_LIMIT_KEYS {
+                return Err("The local GCRA limiter reached its configured key capacity.".to_string());
+            }
+        }
+
+        let entry = rates.entry(full_key).or_insert_with(|| LocalGcraWindow {
+            theoretical_arrival: target,
+            expires_at: target,
+        });
+        entry.theoretical_arrival = entry.theoretical_arrival.max(target);
+        entry.expires_at = entry.theoretical_arrival;
+        Ok(entry.theoretical_arrival.saturating_duration_since(now).as_millis() as u64)
+    }
+
     pub fn stats(&self) -> CacheStatsSnapshot {
         self.stats.snapshot()
     }
@@ -1081,6 +1164,27 @@ pub async fn cache_reserve_rate_limit(
 
 #[cfg(feature = "node-addon")]
 #[napi]
+pub async fn cache_cooldown_rate_limit(
+    namespace: String,
+    key: String,
+    delay_ms: u32,
+    require_distributed: bool,
+) -> NapiResult<u32> {
+    let delay = active_cache()
+        .await?
+        .cooldown_rate_limit(
+            &namespace,
+            &key,
+            u64::from(delay_ms),
+            require_distributed,
+        )
+        .await
+        .map_err(NapiError::from_reason)?;
+    u32::try_from(delay).map_err(|error| NapiError::from_reason(error.to_string()))
+}
+
+#[cfg(feature = "node-addon")]
+#[napi]
 pub async fn cache_stats() -> NapiResult<String> {
     let stats = active_cache().await?.stats();
     serde_json::to_string(&stats).map_err(|error| NapiError::from_reason(error.to_string()))
@@ -1208,6 +1312,23 @@ mod tests {
         assert!(manager.stats().evictions >= 1);
         manager.delete("bounded", "newer").await.unwrap();
         assert_eq!(manager.get_raw("bounded", "newer").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn local_gcra_cooldowns_block_requests_until_the_shared_deadline() {
+        let manager = CacheManager::open(test_config()).await.unwrap();
+        let cooldown = manager
+            .cooldown_rate_limit("provider-egress", "anilist", 2_000, false)
+            .await
+            .unwrap();
+        assert!(cooldown > 0);
+
+        let reservation = manager
+            .reserve_rate_limit("provider-egress", "anilist", 1_000, 1, false)
+            .await
+            .unwrap();
+        assert!(!reservation.allowed);
+        assert!(reservation.wait_ms > 0);
     }
 
     #[tokio::test]

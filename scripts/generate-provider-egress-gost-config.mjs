@@ -16,9 +16,9 @@ const outputDirectory = dirname(outputPath);
 const temporaryPath = outputPath + ".tmp";
 const document = JSON.stringify(buildGostConfig(manifest), null, 2) + "\n";
 
-await mkdir(outputDirectory, { recursive: true, mode: 0o700 });
-await writeFile(temporaryPath, document, { encoding: "utf8", mode: 0o600 });
-await chmod(temporaryPath, 0o600);
+await mkdir(outputDirectory, { recursive: true, mode: 0o755 });
+await writeFile(temporaryPath, document, { encoding: "utf8", mode: 0o444 });
+await chmod(temporaryPath, 0o444);
 await rename(temporaryPath, outputPath);
 
 process.stdout.write("Generated GOST configuration for " + enabledRelays.length + " Mullvad exits.\n");

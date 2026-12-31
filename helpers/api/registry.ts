@@ -59,6 +59,12 @@ export const API_PROVIDER_REGISTRY: readonly ApiProviderDefinition[] = MEDIA_SOU
 
 export const API_ENDPOINT_MATCHERS: readonly ApiEndpointMatcher[] = [
   { providerId: "anilist", hostname: "graphql.anilist.co" },
+  { providerId: "igdb", hostname: "api.igdb.com" },
+  { providerId: "igdb", hostname: "id.twitch.tv" },
+  { providerId: "steam", hostname: "api.steampowered.com" },
+  { providerId: "steam", hostname: "store.steampowered.com" },
+  { providerId: "spotify", hostname: "accounts.spotify.com" },
+  { providerId: "royal-road", hostname: "www.royalroad.com" },
   { providerId: "myanimelist", hostname: "api.myanimelist.net", pathPrefix: "/v2/" },
   { providerId: "kitsu", hostname: "kitsu.io", pathPrefix: "/api/edge/" },
   { providerId: "shikimori", hostname: "shikimori.one", pathPrefix: "/api/" },

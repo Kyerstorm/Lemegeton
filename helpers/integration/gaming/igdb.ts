@@ -1,5 +1,6 @@
 import { cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
-import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
+import { fetchWithProviderEgress } from "@/helpers/integration/provider-egress.js";
+import { providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 export interface IgdbGame {
   id: number;
@@ -448,7 +449,7 @@ export class IgdbClient {
       const wait = Math.max(0, 250 - (Date.now() - this.lastRequestAt));
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       this.lastRequestAt = Date.now();
-      const response = await fetchProviderResponse(this.fetcher,
+      const response = await fetchWithProviderEgress(this.fetcher,
         url,
         {
           method: "POST",
@@ -478,7 +479,7 @@ export class IgdbClient {
       url.searchParams.set("client_id", this.clientId!);
       url.searchParams.set("client_secret", this.secret!);
       url.searchParams.set("grant_type", "client_credentials");
-      const response = await fetchProviderResponse(this.fetcher, url, { method: "POST", signal: AbortSignal.timeout(10_000) });
+      const response = await fetchWithProviderEgress(this.fetcher, url, { method: "POST", signal: AbortSignal.timeout(10_000) });
       if (!response.ok) throw new Error("IGDB authentication returned HTTP " + response.status + ".");
       const payload = object(await response.json());
       if (typeof payload?.access_token !== "string" || typeof payload.expires_in !== "number") {
