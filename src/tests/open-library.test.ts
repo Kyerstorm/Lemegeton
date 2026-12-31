@@ -1,6 +1,10 @@
-import test from "node:test";
+import test, { after, before } from "node:test";
+import { closeCache, openCache } from "@/src/utility/database/Redis/cache.js";
 import assert from "node:assert/strict";
 import { OpenLibraryClient } from "@/helpers/integration/books/open-library.js";
+
+before(async () => { await openCache({ l3Path: null, l1MaxBytes: 2 *  1024 * 1024 }); });
+after(async () => { await closeCache(); });
 
 const isbn = "9780441172719";
 
@@ -44,7 +48,7 @@ test("Open Library does not invent a work family for ambiguous ISBN records", as
   assert.equal(calls, 1);
 });
 
-test("Open Library title search returns work metadata and caches the same user query", async () => {
+test("Open Library title search returns work metadata and reuses the shared provider cache", async () => {
   const requests: string[] = [];
   const fetcher: typeof fetch = async input => {
     requests.push(String(input));

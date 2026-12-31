@@ -18,7 +18,7 @@ const command = {
   protected: false,
 };
 
-export async function installDashboardMocks(page: Page, options: { commandSaveStatus?: number } = {}) {
+export async function installDashboardMocks(page: Page, options: { commandSaveStatus?: number; botModerator?: boolean } = {}) {
   const commandSaves: Array<{ expected_revision?: string; updates?: Array<{ fullname: string; enabled: boolean }> }> = [];
   const settingsRequests: string[] = [];
 
@@ -48,7 +48,7 @@ export async function installDashboardMocks(page: Page, options: { commandSaveSt
           }],
           selected_guild_id: dashboardFixture.guildId,
           csrf_token: "e2e-csrf",
-          bot_moderator: false,
+          bot_moderator: options.botModerator === true,
         }),
       });
       return;
@@ -129,6 +129,16 @@ export async function installDashboardMocks(page: Page, options: { commandSaveSt
         contentType: "application/json",
         body: JSON.stringify({ commands: [{ ...command, enabled }], revision: "revision-2" }),
       });
+      return;
+    }
+
+    if (path === "/api/integrations" && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ integrations: [] }) });
+      return;
+    }
+
+    if (path === "/api/logs" && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ name: "Bot runtime events", content: "No runtime log entries found." }) });
       return;
     }
 

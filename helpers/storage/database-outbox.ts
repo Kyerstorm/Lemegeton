@@ -59,37 +59,54 @@ async function claimOutboxBatch(): Promise<ClaimedOutboxEvent[]> {
       " ORDER BY next_attempt_at,created_at LIMIT $2",
       [now, BATCH_SIZE],
     );
+    if (due.rows.length === 0) return [];
+
+    const claimToken = randomUUID();
+    const ids = due.rows.map(row => row.id);
+    const idParameters = ids.map((_, index) => "$" + (index + 3)).join(",");
+    const dueParameter = "$" + (ids.length + 3);
+    await client.query(
+      "UPDATE database_event_outbox SET status='processing',attempts=attempts+1," +
+      " claimed_until=$1,claim_token=$2,last_error=NULL" +
+      " WHERE id IN (" + idParameters + ")" +
+      " AND ((status='pending' AND next_attempt_at <= " + dueParameter + ")" +
+      " OR (status='processing' AND claimed_until <= " + dueParameter + "))",
+      [now + CLAIM_SECONDS, claimToken, ...ids, now],
+    );
+
+    const claimedRows = await client.query<{ id: string }>(
+      "SELECT id FROM database_event_outbox WHERE status='processing' AND claim_token=$1",
+      [claimToken],
+    );
+    const claimedIds = new Set(claimedRows.rows.map(row => row.id));
     const claimed: ClaimedOutboxEvent[] = [];
+    const invalidIds: string[] = [];
+
     for (const row of due.rows) {
-      const claimToken = randomUUID();
-      const updated = await client.query(
-        "UPDATE database_event_outbox SET status='processing',attempts=attempts+1," +
-        " claimed_until=$1,claim_token=$2,last_error=NULL" +
-        " WHERE id=$3 AND ((status='pending' AND next_attempt_at <= $4)" +
-        " OR (status='processing' AND claimed_until <= $4))",
-        [now + CLAIM_SECONDS, claimToken, row.id, now],
-      );
-      if (!updated.rowCount) continue;
-      let payload: Record<string, unknown>;
+      if (!claimedIds.has(row.id)) continue;
       try {
         const decoded = JSON.parse(row.payload) as unknown;
         if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error("invalid payload");
-        payload = decoded as Record<string, unknown>;
+        claimed.push({
+          id: row.id,
+          guild_id: row.guild_id,
+          event_type: row.event_type,
+          payload: decoded as Record<string, unknown>,
+          attempts: Number(row.attempts) + 1,
+          claim_token: claimToken,
+        });
       } catch {
-        await client.query(
-          "UPDATE database_event_outbox SET status='dead',claimed_until=NULL,claim_token=NULL,last_error='Invalid event payload' WHERE id=$1 AND claim_token=$2",
-          [row.id, claimToken],
-        );
-        continue;
+        invalidIds.push(row.id);
       }
-      claimed.push({
-        id: row.id,
-        guild_id: row.guild_id,
-        event_type: row.event_type,
-        payload,
-        attempts: Number(row.attempts) + 1,
-        claim_token: claimToken,
-      });
+    }
+
+    if (invalidIds.length > 0) {
+      const invalidParameters = invalidIds.map((_, index) => "$" + (index + 2)).join(",");
+      await client.query(
+        "UPDATE database_event_outbox SET status='dead',claimed_until=NULL,claim_token=NULL," +
+        " last_error='Invalid event payload' WHERE claim_token=$1 AND id IN (" + invalidParameters + ")",
+        [claimToken, ...invalidIds],
+      );
     }
     return claimed;
   });

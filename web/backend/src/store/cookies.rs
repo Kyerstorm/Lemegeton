@@ -138,7 +138,6 @@ impl DashboardStore {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "web_vitals.summary"))]
     #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "web_vitals.retention"))]
     pub async fn purge_expired_web_vitals(&self, before_day: u64) -> Result<(), String> {
         self.database.query(
@@ -148,6 +147,7 @@ impl DashboardStore {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(db_system = "libsql", db_operation = "web_vitals.summary"))]
     pub async fn web_vitals_summary(&self, since_day: u64) -> Result<Vec<WebVitalsSummary>, String> {
         let result = self.database.query(
             "SELECT route_group, metric_name, bucket, SUM(sample_count) AS sample_count

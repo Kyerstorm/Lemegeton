@@ -3,7 +3,7 @@ import { query, queryOne, transaction } from "@/src/utility/database/libsql/data
 import { cleanText } from "@/helpers/security/security.js";
 import { GLOBAL_MODERATOR_IDS } from "@/helpers/archive/archive-access.js";
 export { isGlobalArchiveModerator } from "@/helpers/archive/archive-access.js";
-import { parseTags, type ArchiveCategory, type ArchiveEntry, type ArchiveVisibility } from "@/helpers/archive/archive.js";
+import { type ArchiveCategory, type ArchiveEntry, type ArchiveVisibility } from "@/helpers/archive/archive.js";
 
 export async function addArchiveReport(
   guildId: string,
@@ -40,16 +40,18 @@ export async function canModerateArchive(member: GuildMember, guildId: string, v
   return Boolean(row?.moderator_role_id && member.roles.cache.has(row.moderator_role_id));
 }
 
-export async function listPendingEntries(guildId: string, visibility: ArchiveVisibility): Promise<ArchiveEntry[]> {
-  const rows = visibility === "global"
-    ? await query<ArchiveEntry>(
-        "SELECT * FROM community_archive_entries WHERE visibility = 'global' AND status IN ('pending','pending_upload') ORDER BY created_at ASC LIMIT 20",
+type PendingArchiveEntry = Pick<ArchiveEntry, "id" | "archive_type" | "title" | "content" | "visibility" | "created_by">;
+
+export async function listPendingEntries(guildId: string, visibility: ArchiveVisibility): Promise<PendingArchiveEntry[]> {
+  const columns = "id::text AS id, archive_type, title, content, visibility, created_by::text AS created_by";
+  return visibility === "global"
+    ? query<PendingArchiveEntry>(
+        `SELECT ${columns} FROM community_archive_entries WHERE visibility = 'global' AND status IN ('pending','pending_upload') ORDER BY created_at ASC LIMIT 20`,
       )
-    : await query<ArchiveEntry>(
-        "SELECT * FROM community_archive_entries WHERE visibility = 'server' AND created_guild_id = $1 AND status IN ('pending','pending_upload') ORDER BY created_at ASC LIMIT 20",
+    : query<PendingArchiveEntry>(
+        `SELECT ${columns} FROM community_archive_entries WHERE visibility = 'server' AND created_guild_id = $1 AND status IN ('pending','pending_upload') ORDER BY created_at ASC LIMIT 20`,
         [guildId],
       );
-  return rows.map((entry) => ({ ...entry, tags: parseTags(String((entry as unknown as { tags: string }).tags ?? "[]")) }));
 }
 
 export function canModerateArchiveStatus(status: string, action: "approve" | "reject" | "remove"): boolean {

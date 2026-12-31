@@ -226,6 +226,27 @@ test("provider GET cache reuses only an explicitly keyed public response", async
   assert.equal(calls, 1);
 });
 
+
+test("provider-specific validation can reject an HTTP 200 API error before shared caching", async () => {
+  let calls = 0;
+  const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };
+  const fetcher = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ error: { code: "maxlag" } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const cacheResponse = async (response: Response) => {
+    const payload = await response.json() as { error?: unknown };
+    return payload.error === undefined;
+  };
+
+  await fetchProviderResponse(fetcher, "https://provider.example/api", {}, { cache, cacheResponse });
+  await fetchProviderResponse(fetcher, "https://provider.example/api", {}, { cache, cacheResponse });
+  assert.equal(calls, 2);
+});
+
 test("provider POST responses are never read from or written to the GET cache", async () => {
   let calls = 0;
   const cache = { namespace: "provider-http-test", key: randomUUID(), ttlSeconds: 60 };

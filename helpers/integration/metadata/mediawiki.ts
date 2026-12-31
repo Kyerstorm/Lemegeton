@@ -1,4 +1,4 @@
-import { fetchJson } from "@/helpers/integration/web-scraper.js";
+import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 export interface MediaWikiPage {
   pageId: number;
@@ -46,11 +46,7 @@ const ENDPOINTS: Readonly<Record<MediaWikiSourceId, string>> = {
 export const MEDIA_WIKI_SOURCE_IDS = Object.freeze(Object.keys(ENDPOINTS) as MediaWikiSourceId[]);
 
 const USER_AGENT = "Lemegeton/3.0 (https://github.com/Kyerstorm/Lemegeton)";
-const CACHE_TTL_MS = 15 * 60_000;
-const MAX_CACHE_ENTRIES = 100;
-
 type JsonObject = Record<string, unknown>;
-const cache = new Map<string, { expiresAt: number; value: unknown }>();
 
 function object(value: unknown): JsonObject | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -141,10 +137,6 @@ export class MediaWikiClient {
   async searchPages(query: string): Promise<MediaWikiPage[]> {
     const term = query.trim().replace(/\s+/g, " ").slice(0, 100);
     if (term.length < 2) return [];
-    const key = this.sourceId + ":search:" + term.toLocaleLowerCase("en-US");
-    const hit = this.cached<MediaWikiPage[]>(key);
-    if (hit) return hit;
-
     const url = new URL(this.endpoint);
     url.search = new URLSearchParams({
       action: "query",
@@ -156,16 +148,12 @@ export class MediaWikiClient {
       format: "json",
       formatversion: "2",
     }).toString();
-    return this.remember(key, await this.request(url));
+    return this.request(url);
   }
 
   async page(title: string): Promise<MediaWikiPage | null> {
     const term = title.trim().replace(/\s+/g, " ").slice(0, 200);
     if (term.length < 1) return null;
-    const key = this.sourceId + ":page:" + term.toLocaleLowerCase("en-US");
-    const hit = this.cached<MediaWikiPage[]>(key);
-    if (hit) return hit[0] ?? null;
-
     const url = new URL(this.endpoint);
     url.search = new URLSearchParams({
       action: "query",
@@ -179,46 +167,36 @@ export class MediaWikiClient {
       formatversion: "2",
     }).toString();
     const pages = await this.request(url);
-    this.remember(key, pages);
     return pages[0] ?? null;
   }
 
   private async request(url: URL): Promise<MediaWikiPage[]> {
-    const payload = await fetchJson<unknown>(url.toString(), {
-      fetchImpl: this.fetcher,
-      timeoutMs: 10_000,
-      retries: 1,
-      maxRetryDelayMs: 2_000,
-      maxResponseBytes: 512 * 1024,
+    const response = await fetchProviderResponse(this.fetcher, url, {
       headers: {
         Accept: "application/json",
         "User-Agent": USER_AGENT,
       },
+      signal: AbortSignal.timeout(10_000),
+    }, {
+      cache: providerCacheOptions("mediawiki", url, 900),
+      maxResponseBytes: 512 * 1024,
+      cacheResponse: async candidate => {
+        try {
+          return !object(object(await candidate.json())?.error);
+        } catch {
+          return false;
+        }
+      },
+      maxAttempts: 2,
+      maxRetryDelayMs: 2_000,
     });
+    if (!response.ok) throw new Error("MediaWiki API returned HTTP " + response.status + ".");
+    const payload = await response.json() as unknown;
     const error = object(object(payload)?.error);
     if (error) {
       const code = clean(error.code, 80) ?? "unknown";
       throw new Error("MediaWiki API " + code + " error.");
     }
     return parseMediaWikiPages(payload, this.endpoint.toString());
-  }
-
-  private cached<T>(key: string): T | null {
-    const item = cache.get(key);
-    if (!item) return null;
-    if (item.expiresAt <= Date.now()) {
-      cache.delete(key);
-      return null;
-    }
-    return item.value as T;
-  }
-
-  private remember<T>(key: string, value: T): T {
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      const oldest = cache.keys().next().value;
-      if (oldest) cache.delete(oldest);
-    }
-    cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
-    return value;
   }
 }

@@ -10,6 +10,7 @@ import { AdminMfaGate, type AdminMfaStatus } from "@/components/features/admin/A
 import { AdminPrincipalManager, type AdminPrincipals } from "@/components/features/admin/AdminPrincipalManager";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { WebVitals } from "@/components/feedback/WebVitals";
 
 type AdminRole = "owner" | "developer" | "administrator";
 type AdminTab = "overview" | "guilds" | "runtime" | "principals" | "security" | "storage" | "settings";
@@ -32,6 +33,13 @@ interface AdminOverview {
   actor: { id: string; username: string; role: AdminRole };
   runtime: Record<string, unknown>;
   guild_count: number;
+}
+
+interface AdminWebVitalSummary {
+  route_group: "dashboard" | "admin";
+  metric_name: "TTFB" | "FCP" | "LCP" | "CLS";
+  sample_count: number;
+  p75: number;
 }
 
 interface AdminSecurity {
@@ -249,6 +257,10 @@ export function AdminScreen() {
     }
   };
 
+  const webVitals = Array.isArray(data.runtime?.web_vitals)
+    ? data.runtime.web_vitals as AdminWebVitalSummary[]
+    : [];
+
   const statusLabel = useMemo(() => {
     const ready = data.runtime?.ready === true;
     if (data.runtime?.status === "unknown") return "UNKNOWN";
@@ -306,6 +318,7 @@ export function AdminScreen() {
         />
       ) : (
         <main className="min-h-screen bg-background text-foreground">
+          <WebVitals csrf={bootstrap.csrf_token} />
           <header className="border-b border-border bg-background/90">
             <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-5 py-5 md:px-8">
               <a href={baseUrl("/")} className="flex items-center gap-3" aria-label="Lemegeton home">
@@ -415,7 +428,26 @@ export function AdminScreen() {
                   </div>
                 </Card>
               ) : activeTab === "runtime" ? (
-                <DataBlock title="Runtime health" eyebrow="BOT BRIDGE / LIVE RESPONSE" value={data.runtime} />
+                <div className="space-y-5">
+                  <DataBlock title="Runtime health" eyebrow="BOT BRIDGE / LIVE RESPONSE" value={data.runtime} />
+                  <Card eyebrow="REAL USER EXPERIENCE" title="Anonymous Web Vitals">
+                    {webVitals.length ? (
+                      <dl className="grid gap-3 sm:grid-cols-2">
+                        {webVitals.map(item => (
+                          <div key={item.route_group + "-" + item.metric_name} className="rounded-xl border border-border p-3">
+                            <dt className="text-xs text-muted">{item.route_group === "admin" ? "Admin" : "Dashboard"} · {item.metric_name} p75</dt>
+                            <dd className="mt-1 text-lg font-semibold tabular-nums">
+                              {item.metric_name === "CLS" ? item.p75.toFixed(3) : Math.round(item.p75) + " ms"}
+                            </dd>
+                            <span className="text-xs text-muted">{item.sample_count.toLocaleString()} samples · 30 days</span>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : (
+                      <p className="text-sm text-muted">No opted-in browser performance samples have been recorded in the last 30 days.</p>
+                    )}
+                  </Card>
+                </div>
               ) : activeTab === "principals" && data.principals ? (
                 <AdminPrincipalManager
                   csrf={bootstrap.csrf_token}

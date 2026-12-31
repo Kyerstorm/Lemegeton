@@ -17,6 +17,8 @@ export interface ProviderHttpRetryOptions {
   maxAttempts?: number;
   maxRetryDelayMs?: number;
   retryPost?: boolean;
+  maxResponseBytes?: number;
+  cacheResponse?: (response: Response) => boolean | Promise<boolean>;
   sleep?: (milliseconds: number) => Promise<void>;
 }
 
@@ -28,12 +30,13 @@ const SECRET_QUERY_PARAMETERS = new Set([
 const MAX_CACHED_PROVIDER_BODY_BYTES = 512 * 1024;
 const MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024;
 
-function limitProviderResponse(response: Response): Response {
+function limitProviderResponse(response: Response, maximumBytes = MAX_PROVIDER_RESPONSE_BYTES): Response {
   if (!response.body) return response;
+  const limit = Math.max(1, Math.min(MAX_PROVIDER_RESPONSE_BYTES, Math.floor(maximumBytes)));
   const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > limit) {
     void response.body.cancel();
-    throw new Error("Provider response exceeded the 16 MiB response limit.");
+    throw new Error("Provider response exceeded its configured response limit.");
   }
 
   const reader = response.body.getReader();
@@ -47,9 +50,9 @@ function limitProviderResponse(response: Response): Response {
           return;
         }
         totalBytes += value.byteLength;
-        if (totalBytes > MAX_PROVIDER_RESPONSE_BYTES) {
+        if (totalBytes > limit) {
           await reader.cancel();
-          controller.error(new Error("Provider response exceeded the 16 MiB response limit."));
+          controller.error(new Error("Provider response exceeded its configured response limit."));
           return;
         }
         controller.enqueue(value);
@@ -293,8 +296,9 @@ export async function fetchProviderResponse(
       () => safeProviderFetch(fetcher, input, requestInit),
       value => isTransientProviderStatus(value.status),
     );
-    const response = limitProviderResponse(received);
-    if (cache && cacheableResponse(response)) {
+    const response = limitProviderResponse(received, options.maxResponseBytes);
+    if (cache && cacheableResponse(response)
+      && (!options.cacheResponse || await options.cacheResponse(response.clone()))) {
       const ttlSeconds = cacheTtlSeconds(response, cache.ttlSeconds);
       const body = ttlSeconds > 0 ? await readBoundedCacheBody(response, MAX_CACHED_PROVIDER_BODY_BYTES) : null;
       if (body !== null) {

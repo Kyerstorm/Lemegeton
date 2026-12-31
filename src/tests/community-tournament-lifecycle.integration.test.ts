@@ -38,13 +38,18 @@ test("tournament withdrawals create walkovers and retain a guild-scoped bracket 
         { title: "Candidate B", sourceUrl: "https://example.com/b" },
         { title: "Candidate C", sourceUrl: "https://example.com/c" },
         { title: "Candidate D", sourceUrl: "https://example.com/d" },
+        { title: "Candidate E", sourceUrl: "https://example.com/e" },
+        { title: "Candidate F", sourceUrl: "https://example.com/f" },
+        { title: "Candidate G", sourceUrl: "https://example.com/g" },
+        { title: "Candidate H", sourceUrl: "https://example.com/h" },
       ],
     });
     assert.deepEqual(await getCommunityTournamentAudit(otherGuildId, tournamentId), []);
     const initial = await getCommunityTournament(guildId, tournamentId);
     assert.ok(initial);
+    assert.equal(initial.matches.length, 4);
     const firstMatch = initial.matches.find(match => match.match_number === 1)!;
-    const secondMatch = initial.matches.find(match => match.match_number === 2)!;
+    const activeMatches = initial.matches.filter(match => match.match_number > 1);
 
     await assert.rejects(
       withdrawCommunityTournamentCandidate(guildId, tournamentId, firstMatch.candidate_a_id, outsiderId, false),
@@ -61,11 +66,15 @@ test("tournament withdrawals create walkovers and retain a guild-scoped bracket 
     assert.equal(walkover.decision, "withdrawal");
     assert.equal(walkover.winner_candidate_id, firstMatch.candidate_b_id);
 
-    await voteInCommunityTournament(guildId, voterId, secondMatch.id, secondMatch.candidate_b_id);
-    await assert.rejects(
-      withdrawCommunityTournamentCandidate(guildId, tournamentId, secondMatch.candidate_a_id, creatorId, false),
-      /ballot has been cast/i,
-    );
+    for (const [index, match] of activeMatches.entries()) {
+      await voteInCommunityTournament(guildId, voterId, match.id, match.candidate_b_id);
+      if (index === 0) {
+        await assert.rejects(
+          withdrawCommunityTournamentCandidate(guildId, tournamentId, match.candidate_a_id, creatorId, false),
+          /ballot has been cast/i,
+        );
+      }
+    }
 
     const advanced = await advanceCommunityTournament(
       guildId, tournamentId, creatorId, false, new Date(closesAt.getTime() + 1_000),
@@ -73,7 +82,7 @@ test("tournament withdrawals create walkovers and retain a guild-scoped bracket 
     assert.deepEqual(advanced, { status: "open", round: 2, winnerTitle: null });
     const finalRound = await getCommunityTournament(guildId, tournamentId);
     assert.ok(finalRound);
-    assert.equal(finalRound.matches.filter(match => match.round_number === 2 && match.status === "open").length, 1);
+    assert.equal(finalRound.matches.filter(match => match.round_number === 2 && match.status === "open").length, 2);
     const audit = await getCommunityTournamentAudit(guildId, tournamentId, 10);
     assert.ok(audit.some(item => item.action === "created"));
     assert.ok(audit.some(item => item.action === "candidate_withdrawn"

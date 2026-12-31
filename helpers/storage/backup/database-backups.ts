@@ -458,25 +458,19 @@ export async function pruneDatabaseBackups(config: BotConfig): Promise<number> {
       "SELECT COUNT(*) AS count FROM bot_database_backups WHERE status='verified'",
     ),
   ]);
-  let retained = Math.max(0, Number(total?.count) || 0);
-  let removed = 0;
+  const retained = Math.max(0, Number(total?.count) || 0);
+  const removedBackups: Array<{ id: string; offsite_status: string }> = [];
   for (const backup of expired) {
-    if (retained <= minimumLocalBackups) break;
+    if (retained - removedBackups.length <= minimumLocalBackups) break;
     try {
       if (backup.offsite_status === "uploaded") {
         if (!config.backupOffsiteUrl || !config.backupOffsiteToken) continue;
         await deleteOffsiteBackup(config, backup.object_key);
       } else if (backup.offsite_status !== "not_configured" || config.backupOffsiteUrl) {
-         
         continue;
       }
       await rm(backupFilePath(config, backup.object_key), { force: true });
-      await query(
-        "DELETE FROM bot_database_backups WHERE id=$1 AND status='verified' AND offsite_status=$2",
-        [backup.id, backup.offsite_status],
-      );
-      retained -= 1;
-      removed += 1;
+      removedBackups.push({ id: backup.id, offsite_status: backup.offsite_status });
     } catch (error) {
       logger.warn("Expired backup retained because cleanup was not confirmed", {
         backupId: backup.id,
@@ -484,7 +478,26 @@ export async function pruneDatabaseBackups(config: BotConfig): Promise<number> {
       });
     }
   }
-  return removed;
+
+  if (removedBackups.length === 0) return 0;
+  const conditions = removedBackups.map((_, index) =>
+    "(id=$" + (index * 2 + 1) + " AND offsite_status=$" + (index * 2 + 2) + ")",
+  );
+  const parameters = removedBackups.flatMap(backup => [backup.id, backup.offsite_status]);
+  try {
+    const deleted = await query<{ id: string }>(
+      "DELETE FROM bot_database_backups WHERE status='verified' AND (" +
+      conditions.join(" OR ") + ") RETURNING id",
+      parameters,
+    );
+    return deleted.length;
+  } catch (error) {
+    logger.warn("Backup files were pruned but their metadata records could not be removed", {
+      backupCount: removedBackups.length,
+      reason: error instanceof Error ? error.message : "Unknown error",
+    });
+    return 0;
+  }
 }
 
 export async function createDatabaseBackup(config: BotConfig, createdBy: string): Promise<DatabaseBackupRecord> {

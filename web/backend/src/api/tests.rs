@@ -52,13 +52,14 @@ async fn cookie_preferences_are_anonymous_persistent_and_http_only() {
     let before = cookie_consent(State(state.clone()), Headers(HeaderMap::new())).await.unwrap().0;
     assert_eq!(before["saved"], false);
     assert_eq!(before["remember_server"], false);
+    assert_eq!(before["share_performance_metrics"], false);
 
     let mut headers = HeaderMap::new();
     headers.insert(header::ORIGIN, HeaderValue::from_static("https://dashboard.example"));
     let response = save_cookie_preferences(
         State(state.clone()),
         Headers(headers),
-        Json(CookiePreferenceRequest { remember_server: true, share_performance_metrics: false }),
+        Json(CookiePreferenceRequest { remember_server: true, share_performance_metrics: true }),
     ).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
@@ -105,7 +106,7 @@ async fn localhost_cookie_preferences_keep_the_unprefixed_cookie_name() {
     let state = AppState::new(config);
     let consent_id = "b".repeat(64);
     state.store.save_cookie_consent(
-        &consent_id, true, COOKIE_CONSENT_VERSION, now_secs(), COOKIE_CONSENT_TTL,
+        &consent_id, true, false, COOKIE_CONSENT_VERSION, now_secs(), COOKIE_CONSENT_TTL,
     ).await.unwrap();
 
     let mut headers = HeaderMap::new();
@@ -182,7 +183,11 @@ async fn web_vitals_require_authenticated_session_and_explicit_performance_conse
             ],
         }),
     ).await.unwrap();
-    assert_eq!(response.0["accepted"], true);
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CACHE_CONTROL).and_then(|value| value.to_str().ok()),
+        Some("no-store"),
+    );
 
     let summary = state.store.web_vitals_summary(now / 86_400).await.unwrap();
     assert_eq!(summary.len(), 3);

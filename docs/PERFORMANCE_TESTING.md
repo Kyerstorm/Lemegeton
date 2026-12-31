@@ -43,6 +43,16 @@ To keep the normal CI run bounded while still executing at least 596,000 real HT
 Each level has a 30-second budget. The overall run has a 28-minute budget. A level passes only when every scheduled request completes, no request fails, p95 is at most 3 seconds, p99 is at most 5 seconds and the level remains within budget. The endpoints are readiness and the login page; this is a dashboard HTTP test, not a Discord-provider or authenticated guild-workload test.
 
 The JSON report records the requested full-scale operations, scaled scheduled requests, actual attempted/successful/failed requests, latency percentiles and recovery probes. CI uploads the report as an Actions artifact. An early stop is a failed stress run, not a successful partial result.
+## First-party browser Web Vitals
+
+The dashboard and global admin page can collect TTFB, FCP, LCP and CLS only after a visitor explicitly enables **Share anonymous performance measurements** in Cookie settings. The choice is stored with the existing server-side cookie preference and is off by default. Collection is disabled on public pages and starts only after the authenticated dashboard or MFA-verified admin shell mounts.
+
+The browser sends only the metric name/value pairs and one coarse `dashboard` or `admin` route group to the same-origin `/api/performance/vitals` endpoint. The endpoint requires the current authenticated session, origin/CSRF checks, the explicit consent record and a supported metric/value range. It never accepts a page URL, search query, Discord user/guild identifier, referrer or visitor-supplied route label.
+
+The service stores a daily histogram keyed by UTC day, route group, metric and numeric bucket. Duration metrics are rounded to 50 ms; CLS is rounded to 0.001. No individual sample or per-visitor event is retained. The diagnostics surfaces return an approximate p75 and sample count for the last 30 days. Expired daily aggregates are purged by the dashboard maintenance task and during writes; only the most recent 90 daily buckets remain. Withdrawing consent stops future collection; existing non-attributable aggregates remain only until their scheduled expiry.
+
+This is first-party, opt-in measurement, not advertising or third-party analytics. Infrastructure access logs are separate from the histogram store and must follow the deployment's own logging/retention policy.
+
 ## Interpreting results
 
 Compare measurements only on comparable runner hardware, Node/Rust versions, build modes and dataset sizes. Warm-up operations are excluded from timings. The suite deliberately records observed numbers instead of inventing a baseline or imposing performance claims on provider/network calls that were not run.

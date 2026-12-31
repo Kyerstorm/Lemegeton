@@ -42,7 +42,7 @@ export function WebVitals({ csrf }: { csrf: string }) {
       callback: (entries: PerformanceEntry[]) => void,
       options: PerformanceObserverInit = {},
     ) => {
-      if (!PerformanceObserver.supportedEntryTypes?.includes(type)) return;
+      if (typeof PerformanceObserver === "undefined" || !PerformanceObserver.supportedEntryTypes?.includes(type)) return;
       try {
         const observer = new PerformanceObserver(list => callback(list.getEntries()));
         observer.observe({ type, buffered: true, ...options });
@@ -60,7 +60,9 @@ export function WebVitals({ csrf }: { csrf: string }) {
       const firstContentfulPaint = performance.getEntriesByType("paint")
         .find(entry => entry.name === "first-contentful-paint");
       if (firstContentfulPaint) setMetric("FCP", firstContentfulPaint.startTime);
-      pending.set("CLS", 0);
+      if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("layout-shift")) {
+        pending.set("CLS", 0);
+      }
 
       observe("largest-contentful-paint", entries => {
         for (const entry of entries) setMetric("LCP", entry.startTime);
@@ -114,9 +116,13 @@ export function WebVitals({ csrf }: { csrf: string }) {
       applyConsent(detail?.sharePerformanceMetrics === true);
     };
     const handlePageHide = () => flush();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
 
     window.addEventListener("lemegeton:cookie-consent", handleConsent);
     window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const initialRevision = consentRevision;
     void fetch("/api/cookies", { credentials: "same-origin", cache: "no-store" })
@@ -133,6 +139,7 @@ export function WebVitals({ csrf }: { csrf: string }) {
     return () => {
       window.removeEventListener("lemegeton:cookie-consent", handleConsent);
       window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       stop();
     };
   }, [csrf]);

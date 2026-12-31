@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before } from "node:test";
+import { closeCache, openCache } from "@/src/utility/database/Redis/cache.js";
 import { KitsuClient, parseKitsuMedia } from "@/helpers/integration/anime/kitsu.js";
 import { rankTitleSearchResults } from "@/helpers/media/title-matching.js";
+
+before(async () => { await openCache({ l3Path: null, l1MaxBytes: 2 * 1024 * 1024 }); });
+after(async () => { await closeCache(); });
 
 const anime = {
   id: "1",
@@ -84,7 +88,7 @@ test("Kitsu title search uses the public JSON:API filter and returns only G/PG t
   assert.equal(results[0]?.title, "Example Anime");
 });
 
-test("Kitsu category search normalizes its filter slug and caches repeated queries", async () => {
+test("Kitsu category search normalizes its filter slug and reuses the shared provider cache", async () => {
   let calls = 0;
   const client = new KitsuClient(async input => {
     calls += 1;

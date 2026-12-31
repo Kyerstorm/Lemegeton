@@ -393,6 +393,26 @@ export async function advanceCommunityTournament(
       [tournamentId, tournament.current_round],
     );
     if (!matches.rowCount) throw new Error("The current round has no matches to advance.");
+    const openMatchIds = matches.rows.filter(match => match.status !== "completed").map(match => match.id);
+    const voteRows: { rows: Array<{ match_id: string; candidate_id: string; count: number }> } = openMatchIds.length
+      ? await client.query<{ match_id: string; candidate_id: string; count: number }>(
+          "SELECT match_id::text AS match_id, candidate_id::text AS candidate_id, COUNT(*)::INT AS count " +
+          "FROM community_tournament_votes WHERE match_id IN (" +
+          openMatchIds.map((_, index) => "$" + (index + 1)).join(",") +
+          ") GROUP BY match_id, candidate_id",
+          openMatchIds,
+        )
+      : { rows: [] };
+    const voteCountsByMatch = new Map<string, Map<string, number>>();
+    for (const row of voteRows.rows) {
+      let counts = voteCountsByMatch.get(row.match_id);
+      if (!counts) {
+        counts = new Map<string, number>();
+        voteCountsByMatch.set(row.match_id, counts);
+      }
+      counts.set(row.candidate_id, Number(row.count));
+    }
+
     const winners: string[] = [];
     let withdrawalByes = 0;
     let voteDecisions = 0;
@@ -406,12 +426,7 @@ export async function advanceCommunityTournament(
         withdrawalByes += 1;
         continue;
       }
-      const voteRows = await client.query<{ candidate_id: string; count: number }>(
-        "SELECT candidate_id::text, COUNT(*)::INT AS count FROM community_tournament_votes " +
-        "WHERE match_id = $1 GROUP BY candidate_id",
-        [match.id],
-      );
-      const counts = new Map(voteRows.rows.map(row => [row.candidate_id, Number(row.count)]));
+      const counts = voteCountsByMatch.get(match.id) ?? new Map<string, number>();
       const result = resolveTournamentMatch(
         counts.get(match.candidate_a_id) ?? 0,
         counts.get(match.candidate_b_id) ?? 0,

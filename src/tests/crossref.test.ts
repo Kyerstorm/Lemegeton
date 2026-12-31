@@ -1,8 +1,17 @@
-import test from "node:test";
+import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { CrossrefClient, normalizeBibliographicIsbn, parseCrossrefBookMatches } from "@/helpers/integration/books/crossref.js";
+import { cacheInvalidateNamespace, closeCache, openCache } from "@/src/utility/database/Redis/cache.js";
 
 const isbn = "9780306406157";
+
+before(async () => {
+  await openCache({ l3Path: null, l1MaxBytes: 2 * 1024 * 1024 });
+});
+
+after(async () => {
+  await closeCache();
+});
 
 test("ISBN normalizer accepts hyphenated 10 and 13 digit identifiers", () => {
   assert.equal(normalizeBibliographicIsbn("978-0-306-40615-7"), isbn);
@@ -31,9 +40,9 @@ test("Crossref client sends the exact ISBN filter and retains provider failure",
     requested = String(input);
     return new Response(JSON.stringify({ message: { items: [] } }), { status: 200 });
   };
-  const client = new CrossrefClient(fetcher);
-  assert.deepEqual(await client.findByIsbn(isbn), []);
-  assert.match(requested, /filter=isbn%3A9780306406157/);
+  const client = new CrossrefClient(fetcher, 0);
+  assert.deepEqual(await client.findByIsbn("9781234567897"), []);
+  assert.match(requested, /filter=isbn%3A9781234567897/);
   const failing = new CrossrefClient(async () => new Response("failed", { status: 503 }));
   await assert.rejects(() => failing.findByIsbn(isbn), /HTTP 503/);
 });
@@ -43,4 +52,22 @@ test("bibliographic ISBN normalization validates ISBN-10 and ISBN-13 checksums",
   assert.equal(normalizeBibliographicIsbn("978-0-441-17271-9"), "9780441172719");
   assert.equal(normalizeBibliographicIsbn("0441172718"), null);
   assert.equal(normalizeBibliographicIsbn("9780441172718"), null);
+});
+
+
+test("Crossref ISBN responses are reused from the shared provider cache", async () => {
+  await cacheInvalidateNamespace("crossref");
+  let calls = 0;
+  const fetcher: typeof fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ message: { items: [] } }), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" },
+    });
+  };
+  const client = new CrossrefClient(fetcher, 0);
+
+  assert.deepEqual(await client.findByIsbn(isbn), []);
+  assert.deepEqual(await client.findByIsbn(isbn), []);
+  assert.equal(calls, 1);
 });

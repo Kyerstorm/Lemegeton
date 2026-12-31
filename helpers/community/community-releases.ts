@@ -237,7 +237,8 @@ export async function dueReleaseSchedules(): Promise<ReleaseSchedule[]> {
 export async function prepareReleaseDelivery(schedule: ReleaseSchedule): Promise<void> {
   await transaction(async (client) => {
     const locked = await client.query(
-      `SELECT * FROM community_release_schedules
+      `SELECT guild_id, channel_id, time_zone, local_time, cadence, weekday, categories, entity_types, entity_ids, region, enabled, next_run_at
+         FROM community_release_schedules
         WHERE guild_id=$1 AND enabled=TRUE AND next_run_at <= NOW()
           AND NOT EXISTS (SELECT 1 FROM guild_feature_settings feature
             WHERE feature.guild_id = community_release_schedules.guild_id

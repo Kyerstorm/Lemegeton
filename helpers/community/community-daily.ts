@@ -185,7 +185,8 @@ export async function dueDailySchedules(): Promise<DailySchedule[]> {
 export async function prepareDailyDelivery(schedule: DailySchedule): Promise<{ deliveryId: string; itemId: string; title: string; content: string; sourceUrl: string | null; format: DailyFormat; options: string[] } | null> {
   return transaction(async (client: DatabaseConnection) => {
     const lock = await client.query(
-      `SELECT * FROM community_daily_schedules
+      `SELECT guild_id, channel_id, time_zone, local_time, format, enabled, next_run_at
+       FROM community_daily_schedules
        WHERE guild_id = $1 AND enabled = TRUE AND next_run_at <= NOW()
          AND NOT EXISTS (SELECT 1 FROM guild_feature_settings feature
            WHERE feature.guild_id = community_daily_schedules.guild_id

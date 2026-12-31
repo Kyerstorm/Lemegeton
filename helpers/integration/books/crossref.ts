@@ -1,4 +1,4 @@
-import { fetchProviderResponse } from "@/helpers/integration/provider-http.js";
+import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integration/provider-http.js";
 
 export interface CrossrefContributor {
   name: string;
@@ -120,7 +120,7 @@ export class CrossrefClient {
           "User-Agent": "Lemegeton/3.0 (https://github.com/Kyerstorm/Lemegeton)",
         },
         signal: AbortSignal.timeout(10_000),
-      });
+      }, { cache: providerCacheOptions("crossref", url, 3_600) });
       if (!response.ok) throw new Error("Crossref returned HTTP " + response.status + ".");
       return parseCrossrefBookMatches(await response.json(), isbn);
     } finally {

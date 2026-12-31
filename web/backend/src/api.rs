@@ -117,12 +117,14 @@ pub async fn record_web_vitals(
     State(state): State<AppState>,
     headers: Headers,
     Json(body): Json<WebVitalsRequest>,
-) -> ApiResult<Json<Value>> {
+) -> ApiResult<Response> {
     let (_, session) = write_session(&state, &headers).await?;
     if !matches!(body.route_group.as_str(), "dashboard" | "admin")
-        || (body.route_group == "admin" && !is_bot_moderator(&state, &session.user.id).await?)
         || body.metrics.is_empty() || body.metrics.len() > 4 {
         return Err(ApiError::bad_request("The anonymous performance report is invalid."));
+    }
+    if body.route_group == "admin" {
+        let _ = crate::auth::admin::require_admin(&state, &headers, false, true).await?;
     }
 
     let consent_id = cookie_consent_id(&headers, &state).ok_or_else(|| ApiError::forbidden("A current performance consent is required."))?;
@@ -152,7 +154,9 @@ pub async fn record_web_vitals(
 
     state.store.record_web_vital_buckets(now_secs() / 86_400, &body.route_group, &buckets)
         .await.map_err(|_| ApiError::unavailable())?;
-    Ok(Json(json!({ "accepted": true })))
+    let mut response = Json(json!({ "accepted": true })).into_response();
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
 #[derive(Deserialize)]

@@ -29,7 +29,16 @@ pub async fn guilds(State(state): State<AppState>, headers: Headers) -> ApiResul
 
 pub async fn runtime(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {
     let _ = require_admin(&state, &headers, false, true).await?;
-    Ok(Json(bridge_json(&state, Method::GET, "/health", None).await?))
+    let mut health = bridge_json(&state, Method::GET, "/health", None).await?;
+    let web_vitals = match state.store.web_vitals_summary(now_secs() / 86_400 - 29).await {
+        Ok(summary) => summary,
+        Err(error) => {
+            tracing::warn!("Anonymous Web Vitals summary is unavailable to admin diagnostics: {}", error);
+            Vec::new()
+        }
+    };
+    health["web_vitals"] = json!(web_vitals);
+    Ok(Json(health))
 }
 
 pub async fn security(State(state): State<AppState>, headers: Headers) -> ApiResult<Json<Value>> {

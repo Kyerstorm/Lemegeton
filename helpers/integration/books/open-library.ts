@@ -113,7 +113,6 @@ function parseEdition(value: unknown): OpenLibraryEdition | null {
 export class OpenLibraryClient {
   private requestQueue: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
-  private readonly searchCache = new Map<string, { storedAt: number; items: OpenLibraryWork[] }>();
 
   constructor(
     private readonly fetcher: typeof fetch = globalThis.fetch,
@@ -123,45 +122,28 @@ export class OpenLibraryClient {
   async searchTitle(value: string): Promise<OpenLibraryWork[]> {
     const title = value.trim().replace(/\s+/g, " ").slice(0, 120);
     if (title.length < 2) return [];
-    return this.cachedSearch("title:" + title.toLocaleLowerCase("en"), async () => {
-      const url = new URL("https://openlibrary.org/search.json");
+    const url = new URL("https://openlibrary.org/search.json");
       url.searchParams.set("title", title);
       url.searchParams.set("limit", "10");
       url.searchParams.set("fields", "key,title,alternate_titles,author_name,first_publish_year,edition_count,subject,publisher,language,isbn,cover_i");
       const payload = object(await this.requestJson(url.toString()));
       const rows = Array.isArray(payload?.docs) ? payload.docs : [];
-      return rows.flatMap((row): OpenLibraryWork[] => {
-        const work = parseWork(row);
-        return work ? [work] : [];
-      });
+    return rows.flatMap((row): OpenLibraryWork[] => {
+      const work = parseWork(row);
+      return work ? [work] : [];
     });
   }
 
   async searchBySubject(value: string): Promise<OpenLibraryWork[]> {
     const subject = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
     if (subject.length < 2) return [];
-    return this.cachedSearch("subject:" + subject, async () => {
-      const url = "https://openlibrary.org/subjects/" + encodeURIComponent(subject) + ".json?limit=10";
+    const url = "https://openlibrary.org/subjects/" + encodeURIComponent(subject) + ".json?limit=10";
       const payload = object(await this.requestJson(url));
       const rows = Array.isArray(payload?.works) ? payload.works : [];
-      return rows.flatMap((row): OpenLibraryWork[] => {
-        const work = parseWork(row);
-        return work ? [work] : [];
-      });
+    return rows.flatMap((row): OpenLibraryWork[] => {
+      const work = parseWork(row);
+      return work ? [work] : [];
     });
-  }
-
-  private async cachedSearch(key: string, load: () => Promise<OpenLibraryWork[]>): Promise<OpenLibraryWork[]> {
-    const existing = this.searchCache.get(key);
-    if (existing && Date.now() - existing.storedAt < 10 * 60_000) return [...existing.items];
-    const items = await load();
-    this.searchCache.set(key, { storedAt: Date.now(), items });
-    while (this.searchCache.size > 100) {
-      const oldest = this.searchCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.searchCache.delete(oldest);
-    }
-    return [...items];
   }
 
   async findEditionFamily(value: string): Promise<OpenLibraryEditionFamily | null> {

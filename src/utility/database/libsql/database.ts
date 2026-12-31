@@ -118,6 +118,34 @@ export async function backfillAtlasProviderIdentities(): Promise<number> {
   );
   const occupied = new Set<string>();
   const updated = new Set<string>();
+  const pending: Array<{
+    id: string;
+    source: { provider: string; id: string };
+    target: { provider: string; id: string };
+  }> = [];
+
+  const flush = async () => {
+    if (!pending.length) return;
+    const parameters: unknown[] = [];
+    for (const item of pending) {
+      parameters.push(item.id, item.source.provider, item.source.id, item.target.provider, item.target.id);
+    }
+    const identityCase = (columnOffset: number) => `CASE id ${pending.map((_, index) =>
+      `WHEN $${index * 5 + 1} THEN $${index * 5 + columnOffset}`,
+    ).join(" ")} END`;
+    await query(
+      `UPDATE media_relationship_graph
+          SET source_provider = COALESCE(source_provider, ${identityCase(2)}),
+              source_provider_id = COALESCE(source_provider_id, ${identityCase(3)}),
+              target_provider = COALESCE(target_provider, ${identityCase(4)}),
+              target_provider_id = COALESCE(target_provider_id, ${identityCase(5)})
+        WHERE id IN (${pending.map((_, index) => "$" + (index * 5 + 1)).join(",")})`,
+      parameters,
+    );
+    for (const item of pending) updated.add(item.id);
+    pending.length = 0;
+  };
+
   for (const row of rows) {
     const source = row.source_provider && row.source_provider_id
       ? { provider: row.source_provider, id: row.source_provider_id }
@@ -136,17 +164,10 @@ export async function backfillAtlasProviderIdentities(): Promise<number> {
     const sourceChanged = !row.source_provider || !row.source_provider_id;
     const targetChanged = !row.target_provider || !row.target_provider_id;
     if (!sourceChanged && !targetChanged) continue;
-    await query(
-      `UPDATE media_relationship_graph
-          SET source_provider = COALESCE(source_provider, $2),
-              source_provider_id = COALESCE(source_provider_id, $3),
-              target_provider = COALESCE(target_provider, $4),
-              target_provider_id = COALESCE(target_provider_id, $5)
-        WHERE id = $1`,
-      [row.id, source.provider, source.id, target.provider, target.id],
-    );
-    updated.add(row.id);
+    pending.push({ id: row.id, source, target });
+    if (pending.length === 100) await flush();
   }
+  await flush();
   return updated.size;
 }
 

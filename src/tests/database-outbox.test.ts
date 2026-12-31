@@ -150,3 +150,50 @@ test("FTS search validates guild context, category and result limit", async () =
     /limit/,
   );
 });
+
+
+test("outbox workers claim batches across the 25-event boundary", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-outbox-batches-"));
+  let worker: ReturnType<typeof startDatabaseOutboxWorker> | undefined;
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
+    const now = Math.floor(Date.now() / 1000);
+    const events = Array.from({ length: 27 }, (_, index) => ({
+      id: "batch-event-" + index,
+      createdAt: now + index,
+    }));
+    const placeholders = events.map((_, index) => {
+      const first = index * 8 + 1;
+      return "(" + Array.from({ length: 8 }, (_, offset) => "$" + (first + offset)).join(",") + ")";
+    });
+    const parameters = events.flatMap(event => [
+      event.id, GUILD_ONE, "test.batch", "{}", "pending", 0, now - 1, event.createdAt,
+    ]);
+    await query(
+      "INSERT INTO database_event_outbox (id,guild_id,event_type,payload,status,attempts,next_attempt_at,created_at) VALUES " +
+      placeholders.join(","),
+      parameters,
+    );
+
+    const processed = new Set<string>();
+    worker = startDatabaseOutboxWorker(async event => {
+      processed.add(event.id);
+    }, 500);
+    worker.start();
+
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline && processed.size < events.length) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    const delivered = await query<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM database_event_outbox WHERE status='delivered' AND event_type='test.batch'",
+    );
+
+    assert.equal(processed.size, 27);
+    assert.equal(Number(delivered[0]?.count), 27);
+  } finally {
+    await worker?.stop();
+    await closeDatabase().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});

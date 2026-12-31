@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeDatabase, initDatabase, query, queryOne } from "@/src/utility/database/libsql/database.js";
+import { backfillAtlasProviderIdentities, closeDatabase, initDatabase, query, queryOne } from "@/src/utility/database/libsql/database.js";
 
 test("libSQL schema initialization is repeatable and preserves guild-scoped rows", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lemegeton-schema-repeat-"));
@@ -104,6 +104,48 @@ test("libSQL schema initialization is repeatable and preserves guild-scoped rows
     assert.deepEqual(tables.map(row => row.name), [
       "bot_database_backups", "guild_retention_settings", "media_assets", "users",
     ]);
+  } finally {
+    await closeDatabase().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("Atlas provider identity backfill updates rows in bounded batches", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lemegeton-atlas-backfill-"));
+  try {
+    await initDatabase({ path: join(directory, "bot.db"), primaryGuildId: null });
+    for (let index = 0; index < 101; index += 1) {
+      const sourceAppId = 10_000 + index;
+      const targetAppId = 20_000 + index;
+      await query(
+        `INSERT INTO media_relationship_graph (
+          source_title,source_title_key,source_category,source_url,
+          target_title,target_title_key,target_category,target_url,
+          relationship_type,source_kind,source_label
+        ) VALUES ($1,$2,'GAME',$3,$4,$5,'GAME',$6,'sequel','provider','Steam')`,
+        [
+          "Source game " + index,
+          "source-game-" + index,
+          "https://store.steampowered.com/app/" + sourceAppId + "/",
+          "Target game " + index,
+          "target-game-" + index,
+          "https://store.steampowered.com/app/" + targetAppId + "/",
+        ],
+      );
+    }
+
+    assert.equal(await backfillAtlasProviderIdentities(), 101);
+    const populated = await queryOne<{ count: number }>(
+      `SELECT COUNT(*) AS count
+         FROM media_relationship_graph
+        WHERE source_provider = 'steam:app'
+          AND source_provider_id IS NOT NULL
+          AND target_provider = 'steam:app'
+          AND target_provider_id IS NOT NULL`,
+    );
+    assert.equal(Number(populated?.count), 101);
+    assert.equal(await backfillAtlasProviderIdentities(), 0);
   } finally {
     await closeDatabase().catch(() => undefined);
     await rm(directory, { recursive: true, force: true });

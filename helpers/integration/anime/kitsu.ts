@@ -132,32 +132,26 @@ export function parseKitsuMedia(value: unknown, included: unknown[] = []): Kitsu
 }
 
 export class KitsuClient {
-  private readonly searchCache = new Map<string, { storedAt: number; items: KitsuMedia[] }>();
-
   constructor(private readonly fetcher: typeof fetch = globalThis.fetch) {}
 
   async search(query: string, type: KitsuMediaType): Promise<KitsuMedia[]> {
     const clean = query.trim().replace(/\s+/g, " ").slice(0, 100);
     if (clean.length < 2) return [];
-    return this.cachedSearch(type + ":text:" + clean.toLocaleLowerCase("en"), type, "text", clean);
+    return this.searchQuery(type, "text", clean);
   }
 
   async searchByCategory(category: string, type: KitsuMediaType): Promise<KitsuMedia[]> {
     const slug = category.trim().toLocaleLowerCase("en")
       .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
     if (slug.length < 2) return [];
-    return this.cachedSearch(type + ":category:" + slug, type, "categories", slug);
+    return this.searchQuery(type, "categories", slug);
   }
 
-  private async cachedSearch(
-    key: string,
+  private async searchQuery(
     type: KitsuMediaType,
     filter: "text" | "categories",
     value: string,
   ): Promise<KitsuMedia[]> {
-    const cached = this.searchCache.get(key);
-    if (cached && Date.now() - cached.storedAt < 5 * 60_000) return [...cached.items];
-
     const url = new URL(`https://kitsu.io/api/edge/${type}`);
     url.searchParams.set(`filter[${filter}]`, value);
     url.searchParams.set("filter[ageRating]", "G,PG");
@@ -175,17 +169,9 @@ export class KitsuClient {
     const payload = object(await response.json());
     const rows = Array.isArray(payload?.data) ? payload.data : [];
     const included = Array.isArray(payload?.included) ? payload.included : [];
-    const items = rows.flatMap(raw => {
+    return rows.flatMap(raw => {
       const media = parseKitsuMedia(raw, included);
       return media ? [media] : [];
     }).slice(0, 20);
-
-    this.searchCache.set(key, { storedAt: Date.now(), items });
-    while (this.searchCache.size > 100) {
-      const oldest = this.searchCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.searchCache.delete(oldest);
-    }
-    return [...items];
   }
 }

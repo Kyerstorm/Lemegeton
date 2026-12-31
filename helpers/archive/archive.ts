@@ -494,14 +494,16 @@ export async function getPanelOfTheDay(guildId: string, featuredBy: string): Pro
     return entry ? { ...entry, tags: parseTags(String((entry as unknown as { tags: string }).tags ?? "[]")) } : null;
   });
 }
-export async function getOwnSubmissions(guildId: string, userId: string): Promise<ArchiveEntry[]> {
-  const rows = await query<ArchiveEntry>(
-    `SELECT * FROM community_archive_entries
+type OwnArchiveSubmission = Pick<ArchiveEntry, "id" | "archive_type" | "title" | "content" | "status" | "created_at">;
+
+export async function getOwnSubmissions(guildId: string, userId: string): Promise<OwnArchiveSubmission[]> {
+  return query<OwnArchiveSubmission>(
+    `SELECT id::text AS id, archive_type, title, content, status, created_at
+     FROM community_archive_entries
      WHERE created_guild_id = $1 AND created_by = $2
      ORDER BY created_at DESC LIMIT 10`,
     [guildId, userId],
   );
-  return rows.map((entry) => ({ ...entry, tags: parseTags(String((entry as unknown as { tags: string }).tags ?? "[]")) }));
 }
 
 export async function attachArchiveAssetToEntry(

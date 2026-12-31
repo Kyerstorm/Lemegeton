@@ -3,8 +3,6 @@ import { fetchProviderResponse, providerCacheOptions } from "@/helpers/integrati
 const ENTITY_API = "https://www.wikidata.org/w/api.php";
 const QUERY_API = "https://query-next.wikidata.org/sparql";
 const USER_AGENT = "Lemegeton/3.0 (https://github.com/Kyerstorm/Lemegeton)";
-const CACHE_TTL_MS = 15 * 60_000;
-const MAX_CACHE_ENTRIES = 200;
 
 export interface WikidataEntity {
   id: string;
@@ -55,7 +53,6 @@ export interface WikidataOrganizationHistory {
 
 type JsonObject = Record<string, unknown>;
 
-const cache = new Map<string, { expiresAt: number; value: unknown }>();
 let requestQueue: Promise<void> = Promise.resolve();
 let nextRequestAt = 0;
 
@@ -72,25 +69,6 @@ function cleanString(value: unknown, limit = 500): string | null {
 function validQid(value: string): string | null {
   const match = /^Q[1-9]\d{0,11}$/i.exec(value.trim());
   return match ? match[0].toUpperCase() : null;
-}
-
-function cached<T>(key: string): T | null {
-  const value = cache.get(key);
-  if (!value) return null;
-  if (value.expiresAt <= Date.now()) {
-    cache.delete(key);
-    return null;
-  }
-  return value.value as T;
-}
-
-function remember<T>(key: string, value: T): T {
-  if (cache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest) cache.delete(oldest);
-  }
-  cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
-  return value;
 }
 
 function entityUrl(id: string): string {
@@ -331,10 +309,6 @@ export class WikidataClient {
   async searchEntities(query: string): Promise<WikidataEntity[]> {
     const term = query.trim().replace(/\s+/g, " ").slice(0, 100);
     if (term.length < 2) return [];
-    const key = "search:" + term.toLocaleLowerCase("en-US");
-    const hit = cached<WikidataEntity[]>(key);
-    if (hit) return hit;
-
     const url = new URL(ENTITY_API);
     url.search = new URLSearchParams({
       action: "wbsearchentities",
@@ -345,7 +319,7 @@ export class WikidataClient {
       limit: "10",
       format: "json",
     }).toString();
-    return remember(key, await this.request(url, parseWikidataEntitySearch));
+    return this.request(url, parseWikidataEntitySearch);
   }
 
   async sequenceRelations(value: string): Promise<WikidataRelation[]> {
@@ -359,10 +333,6 @@ export class WikidataClient {
   async organizationHistory(value: string): Promise<WikidataOrganizationHistory> {
     const id = validQid(value);
     if (!id) throw new TypeError("Wikidata identifiers must use a valid QID such as Q42.");
-    const key = "organization-history:" + id;
-    const hit = cached<WikidataOrganizationHistory>(key);
-    if (hit) return hit;
-
     const url = new URL(ENTITY_API);
     url.search = new URLSearchParams({
       action: "wbgetentities",
@@ -375,7 +345,7 @@ export class WikidataClient {
       this.request(url, payload => parseWikidataOrganizationHistory(payload, id)),
       this.organizationRelations(id),
     ]);
-    return remember(key, { ...details, relations });
+    return { ...details, relations };
   }
 
   private async fetchRelations(
@@ -385,14 +355,10 @@ export class WikidataClient {
   ): Promise<WikidataRelation[]> {
     const id = validQid(value);
     if (!id) throw new TypeError("Wikidata identifiers must use a valid QID such as Q42.");
-    const key = kind + ":" + id;
-    const hit = cached<WikidataRelation[]>(key);
-    if (hit) return hit;
-
     const url = new URL(QUERY_API);
     url.searchParams.set("query", relationQuery(id, properties));
     url.searchParams.set("format", "json");
-    return remember(key, await this.request(url, payload => parseWikidataRelations(payload, kind)));
+    return this.request(url, payload => parseWikidataRelations(payload, kind));
   }
 
   private async request<T>(url: URL, parse: (payload: unknown) => T): Promise<T> {
