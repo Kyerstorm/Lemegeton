@@ -1,10 +1,360 @@
 import { createHash } from "node:crypto";
 import { secureRandBelow } from "@/helpers/security/crypto-random.js";
-import { cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
+import { cacheAllowRateLimit, cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
 import { fetchProviderResponse } from "@/helpers/integration/provider-http.js";
 export type AniListMediaType = "ANIME" | "MANGA";
-export interface AniListSearchFilters {genre?:string;yearFrom?:number;yearTo?:number;status?:string;format?:string;season?:string;seasonYear?:number;}
-function filterVariables(filters:AniListSearchFilters):Record<string,unknown>{return{...(filters.genre?{genreIn:[filters.genre]}:{}),...(filters.yearFrom?{startDateGreater:filters.yearFrom*10000+101}:{}),...(filters.yearTo?{startDateLesser:filters.yearTo*10000+1231}:{}),...(filters.status?{status:filters.status}:{}),...(filters.format?{format:filters.format}:{}),...(filters.season?{season:filters.season}:{}),...(filters.seasonYear?{seasonYear:filters.seasonYear}:{})};}
+export type AniListMediaFormat = "TV" | "TV_SHORT" | "MOVIE" | "SPECIAL" | "OVA" | "ONA" | "MUSIC" | "MANGA" | "NOVEL" | "ONE_SHOT";
+export type AniListMediaStatus = "FINISHED" | "RELEASING" | "NOT_YET_RELEASED" | "CANCELLED" | "HIATUS";
+export type AniListMediaSeason = "WINTER" | "SPRING" | "SUMMER" | "FALL";
+export type AniListMediaSource =
+  | "ORIGINAL" | "MANGA" | "LIGHT_NOVEL" | "VISUAL_NOVEL" | "VIDEO_GAME"
+  | "OTHER" | "NOVEL" | "DOUJINSHI" | "ANIME" | "WEB_NOVEL" | "LIVE_ACTION"
+  | "GAME" | "COMIC" | "MULTIMEDIA_PROJECT" | "PICTURE_BOOK";
+export type AniListMediaSort =
+  | "ID" | "ID_DESC"
+  | "TITLE_ROMAJI" | "TITLE_ROMAJI_DESC"
+  | "TITLE_ENGLISH" | "TITLE_ENGLISH_DESC"
+  | "TITLE_NATIVE" | "TITLE_NATIVE_DESC"
+  | "TYPE" | "TYPE_DESC" | "FORMAT" | "FORMAT_DESC"
+  | "START_DATE" | "START_DATE_DESC" | "END_DATE" | "END_DATE_DESC"
+  | "SCORE" | "SCORE_DESC" | "POPULARITY" | "POPULARITY_DESC"
+  | "TRENDING" | "TRENDING_DESC" | "EPISODES" | "EPISODES_DESC"
+  | "DURATION" | "DURATION_DESC" | "STATUS" | "STATUS_DESC"
+  | "CHAPTERS" | "CHAPTERS_DESC" | "VOLUMES" | "VOLUMES_DESC"
+  | "UPDATED_AT" | "UPDATED_AT_DESC" | "SEARCH_MATCH"
+  | "FAVOURITES" | "FAVOURITES_DESC";
+export type AniListDateFilter = string | number;
+
+export interface AniListSearchFilters {
+  genre?: string;
+  yearFrom?: number;
+  yearTo?: number;
+  status?: AniListMediaStatus | string;
+  statusNot?: AniListMediaStatus;
+  format?: AniListMediaFormat | string;
+  season?: AniListMediaSeason | string;
+  seasonYear?: number;
+  genreIn?: readonly string[];
+  genreNotIn?: readonly string[];
+  tagIn?: readonly string[];
+  tagNotIn?: readonly string[];
+  tagCategoryIn?: readonly string[];
+  tagCategoryNotIn?: readonly string[];
+  formatIn?: readonly AniListMediaFormat[];
+  statusIn?: readonly AniListMediaStatus[];
+  statusNotIn?: readonly AniListMediaStatus[];
+  startDateGreater?: AniListDateFilter;
+  startDateLesser?: AniListDateFilter;
+  endDateGreater?: AniListDateFilter;
+  endDateLesser?: AniListDateFilter;
+  episodesGreater?: number;
+  episodesLesser?: number;
+  durationGreater?: number;
+  durationLesser?: number;
+  chaptersGreater?: number;
+  chaptersLesser?: number;
+  volumesGreater?: number;
+  volumesLesser?: number;
+  averageScoreGreater?: number;
+  averageScoreLesser?: number;
+  popularityGreater?: number;
+  popularityLesser?: number;
+  countryOfOrigin?: string;
+  source?: AniListMediaSource;
+  isLicensed?: boolean;
+  licensedBy?: string;
+  licensedById?: number;
+  licensedByIn?: readonly string[];
+  licensedByIdIn?: readonly number[];
+  sourceIn?: readonly AniListMediaSource[];
+  countryOfOriginIn?: readonly string[];
+  countryOfOriginNotIn?: readonly string[];
+  formatNot?: AniListMediaFormat;
+  formatNotIn?: readonly AniListMediaFormat[];
+  averageScoreNot?: number;
+  popularityNot?: number;
+  id?: number;
+  idIn?: readonly number[];
+  idNot?: number;
+  idNotIn?: readonly number[];
+  idMal?: number;
+  idMalIn?: readonly number[];
+  idMalNot?: number;
+  idMalNotIn?: readonly number[];
+  startDateLike?: string;
+  endDateLike?: string;
+  minimumTagRank?: number;
+  sort?: AniListMediaSort | readonly AniListMediaSort[];
+  page?: number;
+  perPage?: number;
+}
+
+const MEDIA_SEASONS = new Set<AniListMediaSeason>(["WINTER", "SPRING", "SUMMER", "FALL"]);
+const MEDIA_SORTS = new Set<AniListMediaSort>([
+  "ID", "ID_DESC", "TITLE_ROMAJI", "TITLE_ROMAJI_DESC", "TITLE_ENGLISH", "TITLE_ENGLISH_DESC",
+  "TITLE_NATIVE", "TITLE_NATIVE_DESC", "TYPE", "TYPE_DESC", "FORMAT", "FORMAT_DESC",
+  "START_DATE", "START_DATE_DESC", "END_DATE", "END_DATE_DESC", "SCORE", "SCORE_DESC",
+  "POPULARITY", "POPULARITY_DESC", "TRENDING", "TRENDING_DESC", "EPISODES", "EPISODES_DESC",
+  "DURATION", "DURATION_DESC", "STATUS", "STATUS_DESC", "CHAPTERS", "CHAPTERS_DESC",
+  "VOLUMES", "VOLUMES_DESC", "UPDATED_AT", "UPDATED_AT_DESC", "SEARCH_MATCH",
+  "FAVOURITES", "FAVOURITES_DESC",
+]);
+const MEDIA_STATUSES = new Set<AniListMediaStatus>([
+  "FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS",
+]);
+const MEDIA_SOURCES = new Set<AniListMediaSource>([
+  "ORIGINAL", "MANGA", "LIGHT_NOVEL", "VISUAL_NOVEL", "VIDEO_GAME", "OTHER",
+  "NOVEL", "DOUJINSHI", "ANIME", "WEB_NOVEL", "LIVE_ACTION", "GAME", "COMIC",
+  "MULTIMEDIA_PROJECT", "PICTURE_BOOK",
+]);
+const MEDIA_FORMATS = new Set<AniListMediaFormat>([
+  "TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC", "MANGA", "NOVEL", "ONE_SHOT",
+]);
+
+function normalizedFilterList(values: readonly string[] | undefined, label: string, maximum = 10): string[] | undefined {
+  if (values === undefined) return undefined;
+  const normalized = [...new Set(values.map(value => value.trim()).filter(Boolean))];
+  if (normalized.length > maximum) throw new RangeError(`AniList ${label} filters support at most ${maximum} values.`);
+  return normalized.length ? normalized : undefined;
+}
+
+function fuzzyDateInt(value: AniListDateFilter | undefined, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  const input = typeof value === "number" ? String(value) : value.trim();
+  const raw = /^\d{4}-\d{2}-\d{2}$/.test(input) ? input.replace(/-/g, "") : input;
+  if (!/^\d{8}$/.test(raw)) throw new RangeError(`AniList ${label} must be a YYYYMMDD date.`);
+  const year = Number(raw.slice(0, 4));
+  const month = Number(raw.slice(4, 6));
+  const day = Number(raw.slice(6, 8));
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (year < 1 || month < 1 || month > 12 || day < 1
+    || date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) {
+    throw new RangeError(`AniList ${label} must be a valid calendar date.`);
+  }
+  return Number(raw);
+}
+
+function boundedInteger(value: number | undefined, label: string, minimum: number, maximum = Number.MAX_SAFE_INTEGER): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new RangeError(`AniList ${label} must be an integer between ${minimum} and ${maximum}.`);
+  }
+  return value;
+}
+
+function boundedIntegerList(values: readonly number[] | undefined, label: string, minimum: number, maximum = 10): number[] | undefined {
+  if (values === undefined) return undefined;
+  const normalized = [...new Set(values)];
+  if (normalized.length > maximum || normalized.some(value => !Number.isSafeInteger(value) || value < minimum)) {
+    throw new RangeError(`AniList ${label} filters must contain at most ${maximum} valid integers.`);
+  }
+  return normalized.length ? normalized : undefined;
+}
+
+function normalizeFuzzyDateLike(value: string, label: string): string {
+  const normalized = value.trim();
+  if (!/^\d{1,8}$/.test(normalized)) throw new RangeError(`AniList ${label} must contain up to eight digits.`);
+  return normalized;
+}
+
+function filterVariables(filters: AniListSearchFilters): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  const put = (key: string, value: unknown) => { if (value !== undefined && value !== null) values[key] = value; };
+
+  const genreIn = normalizedFilterList(filters.genreIn ?? (filters.genre ? [filters.genre] : undefined), "genre");
+  const genreNotIn = normalizedFilterList(filters.genreNotIn, "excluded genre");
+  const tagIn = normalizedFilterList(filters.tagIn, "tag");
+  const tagNotIn = normalizedFilterList(filters.tagNotIn, "excluded tag");
+  const tagCategoryIn = normalizedFilterList(filters.tagCategoryIn, "tag category");
+  const tagCategoryNotIn = normalizedFilterList(filters.tagCategoryNotIn, "excluded tag category");
+  const formatIn = filters.formatIn?.length ? [...new Set(filters.formatIn)] : undefined;
+  const formatNotIn = filters.formatNotIn?.length ? [...new Set(filters.formatNotIn)] : undefined;
+  const statusIn = filters.statusIn?.length ? [...new Set(filters.statusIn)] : undefined;
+  const statusNotIn = filters.statusNotIn?.length ? [...new Set(filters.statusNotIn)] : undefined;
+  const sourceIn = filters.sourceIn?.length ? [...new Set(filters.sourceIn)] : undefined;
+  const licensedByIn = normalizedFilterList(filters.licensedByIn, "licensed site");
+  const licensedByIdIn = boundedIntegerList(filters.licensedByIdIn, "licensed site ID", 1);
+  const countryOfOriginIn = normalizedFilterList(filters.countryOfOriginIn, "country of origin");
+  const countryOfOriginNotIn = normalizedFilterList(filters.countryOfOriginNotIn, "excluded country of origin");
+
+  if (formatIn && (formatIn.length > 10 || formatIn.some(item => !MEDIA_FORMATS.has(item)))) {
+    throw new RangeError("AniList format filters contain an unsupported value or exceed 10 values.");
+  }
+  if (statusIn && (statusIn.length > 10 || statusIn.some(item => !MEDIA_STATUSES.has(item)))) {
+    throw new RangeError("AniList status filters contain an unsupported value or exceed 10 values.");
+  }
+  if (statusNotIn && (statusNotIn.length > 10 || statusNotIn.some(item => !MEDIA_STATUSES.has(item)))) {
+    throw new RangeError("AniList excluded-status filters contain an unsupported value or exceed 10 values.");
+  }
+  if (formatNotIn && (formatNotIn.length > 10 || formatNotIn.some(item => !MEDIA_FORMATS.has(item)))) {
+    throw new RangeError("AniList excluded-format filters contain an unsupported value or exceed 10 values.");
+  }
+  if (sourceIn && (sourceIn.length > 10 || sourceIn.some(item => !MEDIA_SOURCES.has(item)))) {
+    throw new RangeError("AniList source filters contain an unsupported value or exceed 10 values.");
+  }
+  if (filters.source && !MEDIA_SOURCES.has(filters.source)) {
+    throw new RangeError("Choose a valid AniList media source.");
+  }
+  if (filters.formatNot && !MEDIA_FORMATS.has(filters.formatNot)) {
+    throw new RangeError("Choose a valid AniList excluded media format.");
+  }
+  for (const country of [...(countryOfOriginIn ?? []), ...(countryOfOriginNotIn ?? [])]) {
+    if (!/^[A-Za-z]{2}$/.test(country)) {
+      throw new RangeError("AniList country of origin filters must use ISO 3166-1 alpha-2 codes.");
+    }
+  }
+  if (filters.format && !MEDIA_FORMATS.has(filters.format as AniListMediaFormat)) {
+    throw new RangeError("Choose a valid AniList media format.");
+  }
+  if (filters.status && !MEDIA_STATUSES.has(filters.status as AniListMediaStatus)) {
+    throw new RangeError("Choose a valid AniList media status.");
+  }
+  if (filters.format && formatIn && !formatIn.includes(filters.format as AniListMediaFormat)) {
+    throw new RangeError("AniList single-format and multi-format filters must agree.");
+  }
+  if (filters.status && statusIn && !statusIn.includes(filters.status as AniListMediaStatus)) {
+    throw new RangeError("AniList single-status and multi-status filters must agree.");
+  }
+  if (filters.statusNot && (filters.statusNot === filters.status
+    || statusIn?.includes(filters.statusNot) || statusNotIn?.includes(filters.statusNot))) {
+    throw new RangeError("AniList excluded status must not conflict with included status filters.");
+  }
+  if (filters.licensedBy !== undefined && !filters.licensedBy.trim()) {
+    throw new RangeError("AniList licensed-site filters cannot be empty.");
+  }
+
+  const season = filters.season?.trim().toUpperCase() as AniListMediaSeason | undefined;
+  if (season && !MEDIA_SEASONS.has(season)) throw new RangeError("Choose a valid AniList season.");
+  const seasonYear = boundedInteger(filters.seasonYear, "season year", 1, 2100);
+  if (seasonYear !== undefined && !season) {
+    throw new RangeError("AniList seasonYear requires a season.");
+  }
+  const yearFrom = boundedInteger(filters.yearFrom, "start year", 1, 2100);
+  const yearTo = boundedInteger(filters.yearTo, "end year", 1, 2100);
+  if (yearFrom !== undefined && yearTo !== undefined && yearFrom > yearTo) {
+    throw new RangeError("AniList start year cannot be later than end year.");
+  }
+
+  let startDateGreater = fuzzyDateInt(filters.startDateGreater, "start date lower bound");
+  let startDateLesser = fuzzyDateInt(filters.startDateLesser, "start date upper bound");
+  const endDateGreater = fuzzyDateInt(filters.endDateGreater, "end date lower bound");
+  const endDateLesser = fuzzyDateInt(filters.endDateLesser, "end date upper bound");
+  const lowerDateBounds = [
+    startDateGreater,
+    ...(yearFrom !== undefined ? [(yearFrom - 1) * 10000] : []),
+  ].filter((value): value is number => value !== undefined);
+  const upperDateBounds = [
+    startDateLesser,
+    ...(yearTo !== undefined ? [(yearTo + 1) * 10000] : []),
+  ].filter((value): value is number => value !== undefined);
+  startDateGreater = lowerDateBounds.length ? Math.max(...lowerDateBounds) : undefined;
+  startDateLesser = upperDateBounds.length ? Math.min(...upperDateBounds) : undefined;
+  if (startDateGreater !== undefined && startDateLesser !== undefined && startDateGreater > startDateLesser) {
+    throw new RangeError("AniList start date lower bound cannot exceed its upper bound.");
+  }
+  if (endDateGreater !== undefined && endDateLesser !== undefined && endDateGreater > endDateLesser) {
+    throw new RangeError("AniList end date lower bound cannot exceed its upper bound.");
+  }
+
+  const numericFilters: Array<[string, number | undefined, string, number, number?]> = [
+    ["episodesGreater", filters.episodesGreater, "minimum episode count", 0],
+    ["episodesLesser", filters.episodesLesser, "maximum episode count", 0],
+    ["durationGreater", filters.durationGreater, "minimum duration", 0],
+    ["durationLesser", filters.durationLesser, "maximum duration", 0],
+    ["chaptersGreater", filters.chaptersGreater, "minimum chapter count", 0],
+    ["chaptersLesser", filters.chaptersLesser, "maximum chapter count", 0],
+    ["volumesGreater", filters.volumesGreater, "minimum volume count", 0],
+    ["volumesLesser", filters.volumesLesser, "maximum volume count", 0],
+    ["averageScoreGreater", filters.averageScoreGreater, "minimum average score", 0, 100],
+    ["averageScoreLesser", filters.averageScoreLesser, "maximum average score", 0, 100],
+    ["popularityGreater", filters.popularityGreater, "minimum popularity", 0],
+    ["popularityLesser", filters.popularityLesser, "maximum popularity", 0],
+    ["averageScoreNot", filters.averageScoreNot, "excluded average score", 0, 100],
+    ["popularityNot", filters.popularityNot, "excluded popularity", 0],
+    ["id", filters.id, "media ID", 1],
+    ["idNot", filters.idNot, "excluded media ID", 1],
+    ["idMal", filters.idMal, "MyAnimeList media ID", 1],
+    ["idMalNot", filters.idMalNot, "excluded MyAnimeList media ID", 1],
+  ];
+  const numericValues = new Map<string, number>();
+  for (const [key, value, label, minimum, maximum] of numericFilters) {
+    const normalized = boundedInteger(value, label, minimum, maximum);
+    put(key, normalized);
+    if (normalized !== undefined) numericValues.set(key, normalized);
+  }
+  for (const [greater, lesser, label] of [
+    ["episodesGreater", "episodesLesser", "episode"],
+    ["durationGreater", "durationLesser", "duration"],
+    ["chaptersGreater", "chaptersLesser", "chapter"],
+    ["volumesGreater", "volumesLesser", "volume"],
+    ["averageScoreGreater", "averageScoreLesser", "average score"],
+    ["popularityGreater", "popularityLesser", "popularity"],
+  ] as const) {
+    const minimum = numericValues.get(greater);
+    const maximum = numericValues.get(lesser);
+    if (minimum !== undefined && maximum !== undefined && minimum > maximum) {
+      throw new RangeError(`AniList minimum ${label} cannot exceed its maximum.`);
+    }
+  }
+  const minimumTagRank = boundedInteger(filters.minimumTagRank, "minimum tag rank", 0, 100);
+  if (filters.countryOfOrigin && !/^[A-Za-z]{2}$/.test(filters.countryOfOrigin)) {
+    throw new RangeError("AniList country of origin must be a two-letter country code.");
+  }
+  const sort: AniListMediaSort[] = filters.sort === undefined
+    ? ["SEARCH_MATCH"]
+    : typeof filters.sort === "string" ? [filters.sort] : [...filters.sort];
+  if (!sort.length || sort.length > 5 || sort.some(item => !MEDIA_SORTS.has(item))) {
+    throw new RangeError("AniList sort contains an unsupported value or exceeds five sort fields.");
+  }
+
+  put("genreIn", genreIn);
+  put("genreNotIn", genreNotIn);
+  put("tagIn", tagIn);
+  put("tagNotIn", tagNotIn);
+  put("tagCategoryIn", tagCategoryIn);
+  put("tagCategoryNotIn", tagCategoryNotIn);
+  put("format", filters.format);
+  put("formatIn", formatIn);
+  put("formatNot", filters.formatNot);
+  put("formatNotIn", formatNotIn);
+  put("status", filters.status);
+  put("statusNot", filters.statusNot);
+  put("statusIn", statusIn);
+  put("statusNotIn", statusNotIn);
+  put("source", filters.source);
+  put("sourceIn", sourceIn);
+  put("isLicensed", filters.isLicensed);
+  put("licensedBy", filters.licensedBy?.trim());
+  put("licensedById", boundedInteger(filters.licensedById, "licensed site ID", 1));
+  put("licensedByIn", licensedByIn);
+  put("licensedByIdIn", licensedByIdIn);
+  put("countryOfOriginIn", countryOfOriginIn);
+  put("countryOfOriginNotIn", countryOfOriginNotIn);
+  put("idIn", boundedIntegerList(filters.idIn, "media ID", 1));
+  put("idNotIn", boundedIntegerList(filters.idNotIn, "excluded media ID", 1));
+  put("idMalIn", boundedIntegerList(filters.idMalIn, "MyAnimeList ID", 1));
+  put("idMalNotIn", boundedIntegerList(filters.idMalNotIn, "excluded MyAnimeList ID", 1));
+  if (filters.startDateLike !== undefined) put("startDateLike", normalizeFuzzyDateLike(filters.startDateLike, "start date pattern"));
+  if (filters.endDateLike !== undefined) put("endDateLike", normalizeFuzzyDateLike(filters.endDateLike, "end date pattern"));
+  put("startDateGreater", startDateGreater);
+  put("startDateLesser", startDateLesser);
+  put("endDateGreater", endDateGreater);
+  put("endDateLesser", endDateLesser);
+  put("season", season);
+  if (season) put("seasonYear", seasonYear);
+  put("countryOfOrigin", filters.countryOfOrigin?.toUpperCase());
+  
+  put("minimumTagRank", minimumTagRank);
+  put("sort", sort);
+  const page = boundedInteger(filters.page ?? 1, "page", 1, 5000);
+  const perPage = boundedInteger(filters.perPage ?? 10, "page size", 1, 50);
+  if (page * perPage > 5000) throw new RangeError("AniList pagination cannot request beyond the first 5,000 results.");
+  put("page", page);
+  put("perPage", perPage);
+  return values;
+}
 export interface AniListMedia {
   id:number; type:AniListMediaType;
   title:{romaji:string|null;english:string|null;native:string|null};
@@ -17,15 +367,58 @@ export interface AniListMedia {
   studios:string[];
   staff:string[];
   staffCredits:Array<{id:number;name:string;role:string;url:string;image:string|null}>;
-  characters:Array<{id:number;name:string;role:string;url:string;image:string|null}>;
-  tags:Array<{name:string;rank:number|null;isSpoiler:boolean}>;
+  characters:Array<{
+    id:number;name:string;role:string;url:string;image:string|null;
+    voiceActors?:Array<{id:number;name:string;url:string|null;image:string|null;language:string|null}>;
+  }>;
+  tags:Array<{
+    name:string;rank:number|null;isSpoiler:boolean;
+    id?:number;description?:string|null;category?:string|null;isGeneralSpoiler?:boolean;
+  }>;
   popularity:number|null;favourites:number|null;source:string|null;
   stats:{statusDistribution:Array<{status:string;amount:number}>;scoreDistribution:Array<{score:number;amount:number}>};
   recommendations:Array<{id:number;title:string;url:string;image:string|null}>;
   relations:Array<{id:number;title:string;relation:string;url:string;image:string|null;category:"anime"|"manga";status:string|null;startDate:{year:number|null;month:number|null;day:number|null}|null}>;
   trailer:{id:string;site:string;url:string}|null;
   nextAiringEpisode?:{airingAt:number;episode:number}|null;
+  endDate?:{year:number|null;month:number|null;day:number|null}|null;
+  season?:AniListMediaSeason|null;
+  seasonYear?:number|null;
+  duration?:number|null;
+  meanScore?:number|null;
+  trending?:number|null;
+  countryOfOrigin?:string|null;
+  hashtag?:string|null;
+  updatedAt?:number|null;
+  idMal?:number|null;
+  studioCredits?:Array<{id:number;name:string;url:string|null;isMain:boolean;isAnimationStudio:boolean|null}>;
+  externalLinks?:Array<{id:number;url:string;site:string;type:string|null;language:string|null;icon:string|null}>;
+  streamingEpisodes?:Array<{title:string;url:string;site:string;thumbnail:string|null}>;
+  rankings?:Array<{id:number;rank:number;type:string;format:string|null;year:number|null;season:string|null;allTime:boolean;context:string}>;
+  reviews?:AniListMediaReview[];
+  airingSchedule?:Array<{airingAt:number;episode:number}>;
 }
+export interface AniListMediaReview {
+  id:number;
+  url:string;
+  summary:string|null;
+  score:number|null;
+  rating:number|null;
+  ratingAmount:number|null;
+  createdAt:number|null;
+  userName:string|null;
+  userUrl:string|null;
+}
+
+export interface AniListSearchPage {
+  media:AniListMedia[];
+  pageInfo:{total:number|null;currentPage:number;lastPage:number|null;hasNextPage:boolean;perPage:number};
+}
+
+export type AniListDiscoveryFeed =
+  | "animeTrending" | "animePopular" | "animeTopRated"
+  | "mangaTrending" | "mangaPopular" | "mangaTopRated";
+
 export interface AniListCreator {
  id:number;name:string;url:string;image:string|null;description:string|null;
  occupations:string[];yearsActive:number[];media:Array<{title:string;url:string;image:string|null;role:string;type:AniListMediaType}>;
@@ -113,53 +506,293 @@ function parseTrailer(value:unknown):{id:string;site:string;url:string}|null {
  const url=buildAniListTrailerUrl(value.site,value.id);
  return url?{id:value.id,site:value.site,url}:null;
 }
+function parseDateParts(value: unknown): {year:number|null;month:number|null;day:number|null}|null {
+  if (!isObj(value)) return null;
+  const year = num(value.year);
+  const month = num(value.month);
+  const day = num(value.day);
+  if (year === null && month === null && day === null) return null;
+  if (year !== null && (!Number.isInteger(year) || year < 1 || year > 9999)) return null;
+  if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) return null;
+  if (day !== null && (!Number.isInteger(day) || day < 1 || day > 31)) return null;
+  if (year !== null && month !== null && day !== null) {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) return null;
+  }
+  return { year, month, day };
+}
+
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function anilistUrl(value: unknown): string | null {
+  const url = httpsUrl(value);
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname === "anilist.co" || parsed.hostname === "www.anilist.co" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseMedia(v:unknown):AniListMedia|null {
- if(!isObj(v)||typeof v.id!=="number"||(v.type!=="ANIME"&&v.type!=="MANGA")||v.isAdult===true)return null;
- const t=isObj(v.title)?v.title:{};const d=isObj(v.startDate)?v.startDate:null;const url=str(v.siteUrl);
- if(!url)return null;try{const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="anilist.co")return null;}catch{return null;}
- const studios=isObj(v.studios)&&Array.isArray(v.studios.nodes)?v.studios.nodes:[];
- const staffContainer=isObj(v.staff)?v.staff:{};
- const staff=Array.isArray(staffContainer.nodes)?staffContainer.nodes
-  :Array.isArray(staffContainer.edges)?staffContainer.edges.flatMap(edge=>isObj(edge)&&isObj(edge.node)?[{...edge.node,role:edge.role}]:[])
-  :[];
- const edges=isObj(v.relations)&&Array.isArray(v.relations.edges)?v.relations.edges:[];
- return {id:v.id,type:v.type,title:{romaji:str(t.romaji),english:str(t.english),native:str(t.native)},
- description:str(v.description),siteUrl:url,coverImage:imageOf(v.coverImage),
- bannerImage:str(v.bannerImage),averageScore:num(v.averageScore),status:str(v.status),format:str(v.format),
- startDate:d?{year:num(d.year),month:num(d.month),day:num(d.day)}:null,
- episodes:num(v.episodes),chapters:num(v.chapters),volumes:num(v.volumes),
- genres:Array.isArray(v.genres)?v.genres.filter((x):x is string=>typeof x==="string").slice(0,20):[],
- synonyms:Array.isArray(v.synonyms)?v.synonyms.filter((x):x is string=>typeof x==="string"&&Boolean(x.trim())).slice(0,30):[],
- studios:studios.flatMap(x=>isObj(x)&&typeof x.name==="string"?[x.name]:[]).slice(0,8),
- staff:staff.flatMap(x=>isObj(x)&&isObj(x.name)&&typeof x.name.full==="string"?[x.name.full]:[]).slice(0,8),
- staffCredits:staff.flatMap(x=>{
-   if(!isObj(x)||!isObj(x.name)||typeof x.id!=="number")return[];
-   const url=str(x.siteUrl);if(!url)return[];
-   try{const parsed=new URL(url);if(parsed.protocol!=="https:"||parsed.hostname!=="anilist.co")return[];}catch{return[];}
-   const id=num(x.id);if(id===null)return[];
-   return[{id,name:str(x.name.full)??"Unknown",role:str(x.role)??"Staff",url,image:imageOf(x.image)}];
-  }).slice(0,16),
-  characters:(isObj(v.characters)&&Array.isArray(v.characters.edges)?v.characters.edges:[]).flatMap(x=>{
-   if(!isObj(x)||!isObj(x.node)||typeof x.node.id!=="number"||x.node.isAdult===true)return[];
-   const node=x.node,name=isObj(node.name)?str(node.name.full):null;
-   if(!name)return[];
-   const id=num(node.id);if(id===null)return[];
-   return[{id,name,role:str(x.role)??"SUPPORTING",url:`https://anilist.co/character/${id}`,image:imageOf(node.image)}];
-  }).slice(0,24),
-  tags:(Array.isArray(v.tags)?v.tags:[]).flatMap(x=>isObj(x)&&typeof x.name==="string"&&!x.isAdult?[{name:x.name,rank:num(x.rank),isSpoiler:x.isMediaSpoiler===true}]:[]).slice(0,40),
-  popularity:num(v.popularity),favourites:num(v.favourites),source:str(v.source),
-  stats:{
-   statusDistribution:(isObj(v.stats)&&Array.isArray(v.stats.statusDistribution)?v.stats.statusDistribution:[]).flatMap(x=>isObj(x)&&typeof x.status==="string"?[{status:x.status,amount:num(x.amount)??0}]:[]),
-   scoreDistribution:(isObj(v.stats)&&Array.isArray(v.stats.scoreDistribution)?v.stats.scoreDistribution:[]).flatMap(x=>isObj(x)&&num(x.score)!==null?[{score:num(x.score)!,amount:num(x.amount)??0}]:[]),
-  },
-  recommendations:(isObj(v.recommendations)&&Array.isArray(v.recommendations.edges)?v.recommendations.edges:[]).flatMap(x=>{
-   if(!isObj(x)||!isObj(x.node)||!isObj(x.node.mediaRecommendation))return[];
-   const item=x.node.mediaRecommendation,u=str(item.siteUrl);
-   if(typeof item.id!=="number"||!u)return[];
-   try{const parsed=new URL(u);if(parsed.protocol!=="https:"||parsed.hostname!=="anilist.co")return[];}catch{return[];}
-   return[{id:item.id,title:titleOf(item.title),url:u,image:imageOf(item.coverImage)}];
-  }).slice(0,10),
-  relations:edges.flatMap(x=>{if(!isObj(x)||!isObj(x.node)||x.node.isAdult===true)return[];const n=x.node;const u=str(n.siteUrl);if(!u||typeof n.id!=="number"||(n.type!=="ANIME"&&n.type!=="MANGA"))return[];try{const parsed=new URL(u);if(parsed.protocol!=="https:"||parsed.hostname!=="anilist.co")return[];}catch{return[];}const date=isObj(n.startDate)?n.startDate:null;return[{id:n.id,title:titleOf(n.title),relation:str(x.relationType)??"RELATED",url:u,image:imageOf(n.coverImage),category:n.type==="ANIME"?"anime" as const:"manga" as const,status:str(n.status),startDate:date?{year:num(date.year),month:num(date.month),day:num(date.day)}:null}];}).slice(0,10),nextAiringEpisode:isObj(v.nextAiringEpisode)&&num(v.nextAiringEpisode.airingAt)!==null&&num(v.nextAiringEpisode.episode)!==null?{airingAt:num(v.nextAiringEpisode.airingAt)!,episode:num(v.nextAiringEpisode.episode)!}:null,trailer:parseTrailer(v.trailer)};
+  if (!isObj(v) || !Number.isSafeInteger(v.id) || typeof v.id !== "number"
+    || (v.type !== "ANIME" && v.type !== "MANGA") || v.isAdult === true) return null;
+  const title = isObj(v.title) ? v.title : {};
+  const url = anilistUrl(v.siteUrl);
+  if (!url) return null;
+
+  const studiosValue = isObj(v.studios) ? v.studios : {};
+  const studioNodes = Array.isArray(studiosValue.nodes) ? studiosValue.nodes : [];
+  const studioEdges = Array.isArray(studiosValue.edges) ? studiosValue.edges : [];
+  const studioCredits = studioEdges.flatMap(edge => {
+    if (!isObj(edge) || !isObj(edge.node) || !Number.isSafeInteger(edge.node.id)) return [];
+    const node = edge.node;
+    const name = str(node.name);
+    if (!name) return [];
+    return [{
+      id: node.id as number,
+      name,
+      url: anilistUrl(node.siteUrl),
+      isMain: edge.isMain === true,
+      isAnimationStudio: typeof node.isAnimationStudio === "boolean" ? node.isAnimationStudio : null,
+    }];
+  }).slice(0, 16);
+
+  const staffContainer = isObj(v.staff) ? v.staff : {};
+  const staff = Array.isArray(staffContainer.nodes) ? staffContainer.nodes
+    : Array.isArray(staffContainer.edges)
+      ? staffContainer.edges.flatMap(edge => isObj(edge) && isObj(edge.node)
+        ? [{ ...edge.node, role: edge.role }] : [])
+      : [];
+  const staffCredits = staff.flatMap(item => {
+    if (!isObj(item) || !isObj(item.name) || !Number.isSafeInteger(item.id)) return [];
+    const profileUrl = anilistUrl(item.siteUrl);
+    if (!profileUrl) return [];
+    return [{
+      id: item.id as number,
+      name: str(item.name.full) ?? "Unknown",
+      role: str(item.role) ?? "Staff",
+      url: profileUrl,
+      image: imageOf(item.image),
+    }];
+  }).slice(0, 16);
+
+  const characterEdges = isObj(v.characters) && Array.isArray(v.characters.edges) ? v.characters.edges : [];
+  const characters = characterEdges.flatMap(edge => {
+    if (!isObj(edge) || !isObj(edge.node) || !Number.isSafeInteger(edge.node.id) || edge.node.isAdult === true) return [];
+    const node = edge.node;
+    const name = isObj(node.name) ? str(node.name.full) : null;
+    const id = node.id as number;
+    if (!name) return [];
+    const voiceActors = Array.isArray(edge.voiceActors) ? edge.voiceActors.flatMap(actor => {
+      if (!isObj(actor) || !Number.isSafeInteger(actor.id)) return [];
+      const actorName = isObj(actor.name) ? str(actor.name.full) : null;
+      if (!actorName) return [];
+      return [{
+        id: actor.id as number,
+        name: actorName,
+        url: anilistUrl(actor.siteUrl) ?? `https://anilist.co/staff/${actor.id}`,
+        image: imageOf(actor.image),
+        language: str(actor.languageV2),
+      }];
+    }).slice(0, 8) : undefined;
+    return [{
+      id,
+      name,
+      role: str(edge.role) ?? "SUPPORTING",
+      url: `https://anilist.co/character/${id}`,
+      image: imageOf(node.image),
+      ...(voiceActors ? { voiceActors } : {}),
+    }];
+  }).slice(0, 24);
+
+  const relationEdges = isObj(v.relations) && Array.isArray(v.relations.edges) ? v.relations.edges : [];
+  const relations = relationEdges.flatMap(edge => {
+    if (!isObj(edge) || !isObj(edge.node) || edge.node.isAdult === true) return [];
+    const node = edge.node;
+    if (!Number.isSafeInteger(node.id) || (node.type !== "ANIME" && node.type !== "MANGA")) return [];
+    const relationUrl = anilistUrl(node.siteUrl);
+    if (!relationUrl) return [];
+    const date = parseDateParts(node.startDate);
+    return [{
+      id: node.id as number,
+      title: titleOf(node.title),
+      relation: str(edge.relationType) ?? "RELATED",
+      url: relationUrl,
+      image: imageOf(node.coverImage),
+      category: node.type === "ANIME" ? "anime" as const : "manga" as const,
+      status: str(node.status),
+      startDate: date,
+    }];
+  }).slice(0, 20);
+
+  const recommendationEdges = isObj(v.recommendations) && Array.isArray(v.recommendations.edges)
+    ? v.recommendations.edges : [];
+  const recommendations = recommendationEdges.flatMap(edge => {
+    if (!isObj(edge) || !isObj(edge.node) || !isObj(edge.node.mediaRecommendation)) return [];
+    const item = edge.node.mediaRecommendation;
+    if (item.isAdult === true || !Number.isSafeInteger(item.id)) return [];
+    const itemUrl = anilistUrl(item.siteUrl);
+    if (!itemUrl) return [];
+    return [{ id: item.id as number, title: titleOf(item.title), url: itemUrl, image: imageOf(item.coverImage) }];
+  }).slice(0, 10);
+
+  const tags = (Array.isArray(v.tags) ? v.tags : []).flatMap(tag =>
+    isObj(tag) && typeof tag.name === "string" && tag.isAdult !== true
+      ? [{
+        name: tag.name,
+        rank: num(tag.rank),
+        isSpoiler: tag.isMediaSpoiler === true,
+        ...(num(tag.id) !== null ? { id: num(tag.id)! } : {}),
+        description: str(tag.description),
+        category: str(tag.category),
+        isGeneralSpoiler: tag.isGeneralSpoiler === true,
+      }]
+      : [],
+  ).slice(0, 40);
+
+  const externalLinks = Array.isArray(v.externalLinks) ? v.externalLinks.flatMap(link => {
+    if (!isObj(link) || link.isDisabled === true) return [];
+    const linkUrl = httpsUrl(link.url);
+    const site = str(link.site);
+    if (!linkUrl || !site || !Number.isSafeInteger(link.id)) return [];
+    return [{
+      id: link.id as number,
+      url: linkUrl,
+      site,
+      type: str(link.type),
+      language: str(link.language),
+      icon: httpsUrl(link.icon),
+    }];
+  }).slice(0, 30) : undefined;
+
+  const streamingEpisodes = Array.isArray(v.streamingEpisodes) ? v.streamingEpisodes.flatMap(item => {
+    if (!isObj(item)) return [];
+    const itemUrl = httpsUrl(item.url);
+    const title = str(item.title);
+    const site = str(item.site);
+    if (!itemUrl || !title || !site) return [];
+    return [{ title, url: itemUrl, site, thumbnail: httpsUrl(item.thumbnail) }];
+  }).slice(0, 25) : undefined;
+
+  const rankings = Array.isArray(v.rankings) ? v.rankings.flatMap(item => {
+    if (!isObj(item) || !Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.rank)
+      || typeof item.type !== "string" || typeof item.context !== "string") return [];
+    return [{
+      id: item.id as number,
+      rank: item.rank as number,
+      type: item.type,
+      format: str(item.format),
+      year: num(item.year),
+      season: str(item.season),
+      allTime: item.allTime === true,
+      context: item.context,
+    }];
+  }).slice(0, 20) : undefined;
+
+  const reviews = isObj(v.reviews) && Array.isArray(v.reviews.edges) ? v.reviews.edges.flatMap(edge => {
+    if (!isObj(edge) || !isObj(edge.node) || !Number.isSafeInteger(edge.node.id)) return [];
+    const review = edge.node;
+    const reviewUrl = anilistUrl(review.siteUrl);
+    if (!reviewUrl) return [];
+    const user = isObj(review.user) ? review.user : {};
+    return [{
+      id: review.id as number,
+      url: reviewUrl,
+      summary: str(review.summary),
+      score: num(review.score),
+      rating: num(review.rating),
+      ratingAmount: num(review.ratingAmount),
+      createdAt: num(review.createdAt),
+      userName: str(user.name),
+      userUrl: anilistUrl(user.siteUrl),
+    }];
+  }).slice(0, 5) : undefined;
+
+  const airingConnection = isObj(v.airingSchedule) ? v.airingSchedule : {};
+  const airingEntries = Array.isArray(airingConnection.nodes) ? airingConnection.nodes
+    : Array.isArray(airingConnection.edges) ? airingConnection.edges.flatMap(edge =>
+      isObj(edge) && isObj(edge.node) ? [edge.node] : []) : [];
+  const airingSchedule = airingEntries.flatMap(entry => {
+    if (!isObj(entry)) return [];
+    const airingAt = num(entry.airingAt);
+    const episode = num(entry.episode);
+    return airingAt !== null && episode !== null ? [{ airingAt, episode }] : [];
+  }).slice(0, 25);
+
+  const statsValue = isObj(v.stats) ? v.stats : {};
+  const statusDistribution = Array.isArray(statsValue.statusDistribution)
+    ? statsValue.statusDistribution.flatMap(item => isObj(item) && typeof item.status === "string"
+      ? [{ status: item.status, amount: num(item.amount) ?? 0 }] : [])
+    : [];
+  const scoreDistribution = Array.isArray(statsValue.scoreDistribution)
+    ? statsValue.scoreDistribution.flatMap(item => isObj(item) && num(item.score) !== null
+      ? [{ score: num(item.score)!, amount: num(item.amount) ?? 0 }] : [])
+    : [];
+
+  return {
+    id: v.id,
+    type: v.type,
+    title: { romaji: str(title.romaji), english: str(title.english), native: str(title.native) },
+    description: str(v.description),
+    siteUrl: url,
+    coverImage: imageOf(v.coverImage),
+    bannerImage: httpsUrl(v.bannerImage),
+    averageScore: num(v.averageScore),
+    status: str(v.status),
+    format: str(v.format),
+    startDate: parseDateParts(v.startDate),
+    episodes: num(v.episodes),
+    chapters: num(v.chapters),
+    volumes: num(v.volumes),
+    genres: Array.isArray(v.genres) ? v.genres.filter((item): item is string => typeof item === "string").slice(0, 20) : [],
+    synonyms: Array.isArray(v.synonyms) ? v.synonyms.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).slice(0, 30) : [],
+    studios: [
+      ...studioNodes.flatMap(item => isObj(item) && typeof item.name === "string" ? [item.name] : []),
+      ...studioCredits.map(item => item.name),
+    ].filter((name, index, list) => list.indexOf(name) === index).slice(0, 16),
+    staff: staffCredits.map(item => item.name).slice(0, 16),
+    staffCredits,
+    characters,
+    tags,
+    popularity: num(v.popularity),
+    favourites: num(v.favourites),
+    source: str(v.source),
+    stats: { statusDistribution, scoreDistribution },
+    recommendations,
+    relations,
+    trailer: parseTrailer(v.trailer),
+    nextAiringEpisode: isObj(v.nextAiringEpisode)
+      && num(v.nextAiringEpisode.airingAt) !== null && num(v.nextAiringEpisode.episode) !== null
+      ? { airingAt: num(v.nextAiringEpisode.airingAt)!, episode: num(v.nextAiringEpisode.episode)! }
+      : null,
+    endDate: parseDateParts(v.endDate),
+    season: typeof v.season === "string" && MEDIA_SEASONS.has(v.season as AniListMediaSeason)
+      ? v.season as AniListMediaSeason : null,
+    seasonYear: num(v.seasonYear),
+    duration: num(v.duration),
+    meanScore: num(v.meanScore),
+    trending: num(v.trending),
+    countryOfOrigin: str(v.countryOfOrigin),
+    hashtag: str(v.hashtag),
+    updatedAt: num(v.updatedAt),
+    idMal: num(v.idMal),
+    ...(studioCredits.length ? { studioCredits } : {}),
+    ...(externalLinks ? { externalLinks } : {}),
+    ...(streamingEpisodes ? { streamingEpisodes } : {}),
+    ...(rankings ? { rankings } : {}),
+    ...(reviews ? { reviews } : {}),
+    ...(Array.isArray(v.airingSchedule) || isObj(v.airingSchedule) ? { airingSchedule } : {}),
+  };
 }
 export function parsePublicWork(value:unknown,role:string|null=null):AniListPublicWork|null {
  if(!isObj(value)||typeof value.id!=="number"||(value.type!=="ANIME"&&value.type!=="MANGA")||value.isAdult===true)return null;
@@ -297,7 +930,62 @@ function parseInterestSection(value:unknown):AniListUserInterests["anime"] {
  }
  return{genres:[...genres],tags:[...tags]};
 }
-const SEARCH=`query Search($search:String,$type:MediaType!,$format:MediaFormat,$sort:[MediaSort],$page:Int,$perPage:Int,$genreIn:[String],$startDateGreater:FuzzyDateInt,$startDateLesser:FuzzyDateInt,$status:MediaStatus,$season:MediaSeason,$seasonYear:Int){Page(page:$page,perPage:$perPage){media(search:$search,type:$type,format:$format,sort:$sort,genre_in:$genreIn,startDate_greater:$startDateGreater,startDate_lesser:$startDateLesser,status:$status,season:$season,seasonYear:$seasonYear){id type title{romaji english native} synonyms description(asHtml:false) siteUrl coverImage{large} bannerImage averageScore status format startDate{year month day} episodes chapters volumes genres tags{name rank isMediaSpoiler} studios{nodes{name}} staff(page:1,perPage:8){nodes{name{full}}} relations{edges{relationType node{id type isAdult siteUrl coverImage{large} title{romaji english} status startDate{year month day}}}} trailer{id site} isAdult}}}}`;
+const SEARCH = `query Search(
+  $search:String,$type:MediaType!,$format:MediaFormat,$formatIn:[MediaFormat],$sort:[MediaSort],
+  $page:Int,$perPage:Int,$genreIn:[String],$genreNotIn:[String],$tagIn:[String],$tagNotIn:[String],
+  $tagCategoryIn:[String],$tagCategoryNotIn:[String],$minimumTagRank:Int,$startDateGreater:FuzzyDateInt,
+  $startDateLesser:FuzzyDateInt,$endDateGreater:FuzzyDateInt,$endDateLesser:FuzzyDateInt,
+  $status:MediaStatus,$statusNot:MediaStatus,$statusIn:[MediaStatus],$statusNotIn:[MediaStatus],
+  $season:MediaSeason,$seasonYear:Int,$isLicensed:Boolean,$licensedBy:String,$licensedById:Int,
+  $licensedByIn:[String],$licensedByIdIn:[Int],
+  $episodesGreater:Int,$episodesLesser:Int,$durationGreater:Int,$durationLesser:Int,
+  $chaptersGreater:Int,$chaptersLesser:Int,$volumesGreater:Int,$volumesLesser:Int,
+  $averageScoreGreater:Int,$averageScoreLesser:Int,$popularityGreater:Int,$popularityLesser:Int,
+  $countryOfOrigin:CountryCode,$source:MediaSource,$sourceIn:[MediaSource],
+  $countryOfOriginIn:[CountryCode],$countryOfOriginNotIn:[CountryCode],
+  $formatNot:MediaFormat,$formatNotIn:[MediaFormat],$averageScoreNot:Int,$popularityNot:Int,
+  $id:Int,$idIn:[Int],$idNot:Int,$idNotIn:[Int],
+  $idMal:Int,$idMalIn:[Int],$idMalNot:Int,$idMalNotIn:[Int],
+  $startDateLike:String,$endDateLike:String
+) {
+  Page(page:$page,perPage:$perPage) {
+    pageInfo { total currentPage lastPage hasNextPage perPage }
+    media(
+      search:$search,type:$type,format:$format,format_in:$formatIn,sort:$sort,
+      genre_in:$genreIn,genre_not_in:$genreNotIn,tag_in:$tagIn,tag_not_in:$tagNotIn,
+      tagCategory_in:$tagCategoryIn,tagCategory_not_in:$tagCategoryNotIn,minimumTagRank:$minimumTagRank,
+      startDate_greater:$startDateGreater,startDate_lesser:$startDateLesser,
+      endDate_greater:$endDateGreater,endDate_lesser:$endDateLesser,
+      status:$status,status_not:$statusNot,status_in:$statusIn,status_not_in:$statusNotIn,
+      isLicensed:$isLicensed,licensedBy:$licensedBy,licensedById:$licensedById,
+      licensedBy_in:$licensedByIn,licensedById_in:$licensedByIdIn,
+      season:$season,seasonYear:$seasonYear,
+      episodes_greater:$episodesGreater,episodes_lesser:$episodesLesser,
+      duration_greater:$durationGreater,duration_lesser:$durationLesser,
+      chapters_greater:$chaptersGreater,chapters_lesser:$chaptersLesser,
+      volumes_greater:$volumesGreater,volumes_lesser:$volumesLesser,
+      averageScore_greater:$averageScoreGreater,averageScore_lesser:$averageScoreLesser,
+      popularity_greater:$popularityGreater,popularity_lesser:$popularityLesser,
+      countryOfOrigin:$countryOfOrigin,countryOfOrigin_in:$countryOfOriginIn,countryOfOrigin_not_in:$countryOfOriginNotIn,
+      source:$source,source_in:$sourceIn,format_not:$formatNot,format_not_in:$formatNotIn,
+      averageScore_not:$averageScoreNot,popularity_not:$popularityNot,
+      id:$id,id_in:$idIn,id_not:$idNot,id_not_in:$idNotIn,
+      idMal:$idMal,idMal_in:$idMalIn,idMal_not:$idMalNot,idMal_not_in:$idMalNotIn,
+      startDate_like:$startDateLike,endDate_like:$endDateLike,isAdult:false
+    ) {
+      id type isAdult title{romaji english native}
+      idMal synonyms description(asHtml:false) siteUrl coverImage{large} bannerImage hashtag updatedAt
+      averageScore meanScore status format startDate{year month day} endDate{year month day}
+      season seasonYear episodes duration chapters volumes genres tags{name rank isMediaSpoiler}
+      studios{nodes{name}}
+      staff(page:1,perPage:8,sort:RELEVANCE){edges{role node{id name{full} siteUrl image{large}}}}
+      popularity trending favourites source(version:3) countryOfOrigin
+      nextAiringEpisode{airingAt episode}
+      relations{edges{relationType node{id type isAdult siteUrl title{romaji english} status startDate{year month day} coverImage{large}}}}
+      trailer{id site}
+    }
+  }
+`;
 const STAFF_SEARCH=`query CreatorSearch($search:String,$page:Int,$perPage:Int){Page(page:$page,perPage:$perPage){staff(search:$search,sort:SEARCH_MATCH){id name{full} siteUrl image{large} description(asHtml:false) primaryOccupations yearsActive staffMedia(page:1,perPage:8,sort:POPULARITY_DESC){edges{staffRole node{id type isAdult siteUrl title{romaji english native} coverImage{large}}}}}}}}`;
 const STUDIO_SEARCH=`query StudioSearch($search:String,$page:Int,$perPage:Int){Page(page:$page,perPage:$perPage){studios(search:$search,sort:SEARCH_MATCH){id name siteUrl isAnimationStudio media(page:1,perPage:8,sort:POPULARITY_DESC){nodes{id type isAdult siteUrl title{romaji english native} coverImage{large}}}}}}`;
 const USER=`query User($name:String){User(name:$name){id name siteUrl avatar{large} bannerImage about(asHtml:false) statistics{anime{count meanScore episodesWatched minutesWatched statuses{status count} formats{format count} genres{genre count}} manga{count meanScore chaptersRead volumesRead statuses{status count} formats{format count} genres{genre count}}} favourites{anime(page:1,perPage:5){nodes{id siteUrl title{romaji english native} coverImage{large}}} manga(page:1,perPage:5){nodes{id siteUrl title{romaji english native} coverImage{large}}} characters(page:1,perPage:5){nodes{id siteUrl name{full} image{large}}} staff(page:1,perPage:5){nodes{id siteUrl name{full} image{large}}} studios(page:1,perPage:5){nodes{id siteUrl name}}}}}`;
@@ -308,7 +996,36 @@ const STAFF_DETAILS=`query StaffDetails($id:Int!){Staff(id:$id){id name{full} si
 const STUDIO_DETAILS=`query StudioDetails($id:Int!){Studio(id:$id){id name siteUrl isAnimationStudio media(page:1,perPage:12,sort:POPULARITY_DESC){nodes{id type isAdult title{romaji english native} siteUrl coverImage{large}}}}}`;
 const REVIEW_DETAILS=`query ReviewDetails($id:Int!){Review(id:$id){id summary body score rating ratingAmount createdAt siteUrl user{name siteUrl} media{id type isAdult title{romaji english native} siteUrl}}}`;
 const ACTIVITY_DETAILS=`query ActivityDetails($id:Int!){Activity(id:$id){... on TextActivity{id siteUrl createdAt text user{name siteUrl}} ... on MessageActivity{id siteUrl createdAt message user{name siteUrl} recipient{name}}}}`;
-const MEDIA_DETAILS=`query MediaDetails($id:Int!,$type:MediaType!){Media(id:$id,type:$type){id type isAdult title{romaji english native} synonyms description(asHtml:false) siteUrl coverImage{large} bannerImage averageScore status format startDate{year month day} endDate{year month day} episodes chapters volumes genres studios(isMain:true){nodes{name}} popularity favourites source staff(page:1,perPage:16,sort:RELEVANCE){edges{role node{id name{full} siteUrl image{large}}}} characters(page:1,perPage:24,sort:ROLE){edges{role node{id name{full} image{large} isAdult}}} tags{name rank isMediaSpoiler isAdult} stats{statusDistribution{status amount} scoreDistribution{score amount}} recommendations(sort:RATING,perPage:10){edges{node{mediaRecommendation{id siteUrl title{romaji english native} coverImage{large} isAdult}}}} relations{edges{relationType node{id type isAdult siteUrl title{romaji english} status startDate{year month day}}}} nextAiringEpisode{airingAt episode} trailer{id site}}}`;
+const MEDIA_DETAILS = `query MediaDetails($id:Int!,$type:MediaType!){
+  Media(id:$id,type:$type,isAdult:false){
+    id type isAdult title{romaji english native}
+    idMal synonyms description(asHtml:false) siteUrl coverImage{large} bannerImage hashtag updatedAt
+    averageScore meanScore status format startDate{year month day} endDate{year month day}
+    season seasonYear episodes duration chapters volumes genres popularity trending favourites source(version:3) countryOfOrigin
+    studios{edges{isMain node{id name siteUrl isAnimationStudio}}}
+    staff(page:1,perPage:16,sort:RELEVANCE){edges{role node{id name{full} siteUrl image{large}}}}
+    characters(page:1,perPage:24,sort:ROLE){
+      edges{
+        role
+        node{id name{full} siteUrl image{large} isAdult}
+        voiceActors(sort:RELEVANCE){id name{full} siteUrl image{large} languageV2}
+      }
+    }
+    tags{id name description category rank isGeneralSpoiler isMediaSpoiler isAdult}
+    stats{statusDistribution{status amount} scoreDistribution{score amount}}
+    recommendations(sort:RATING,perPage:10){
+      edges{node{mediaRecommendation{id type isAdult siteUrl title{romaji english native} coverImage{large}}}}
+    }
+    relations{edges{relationType node{id type isAdult siteUrl title{romaji english} status startDate{year month day} coverImage{large}}}}
+    reviews(limit:5,perPage:5){edges{node{id summary score rating ratingAmount createdAt siteUrl user{name siteUrl}}}}
+    nextAiringEpisode{airingAt episode}
+    airingSchedule(page:1,perPage:12,notYetAired:true){nodes{airingAt episode}}
+    externalLinks{id url site type language icon isDisabled}
+    streamingEpisodes{title thumbnail url site}
+    rankings{id rank type format year season allTime context}
+    trailer{id site}
+  }
+`;
 const AIRING=`query Airing($from:Int,$to:Int){Page(page:1,perPage:50){airingSchedules(airingAt_greater:$from,airingAt_lesser:$to,sort:TIME){airingAt episode media{id title{romaji english native} siteUrl coverImage{large} format status season seasonYear isAdult}}}}`;
 const AIRING_TITLE=`query TitleAiring($search:String!){Page(page:1,perPage:5){media(search:$search,type:ANIME,sort:SEARCH_MATCH,isAdult:false){id title{romaji english native} siteUrl coverImage{large} format status season seasonYear isAdult airingSchedule(notYetAired:true,perPage:10){nodes{airingAt episode}}}}}`;
 const AIRING_SEASON=`query SeasonAiring($season:MediaSeason,$year:Int){Page(page:1,perPage:50){media(type:ANIME,season:$season,seasonYear:$year,sort:POPULARITY_DESC,isAdult:false){id title{romaji english native} siteUrl coverImage{large} format status season seasonYear isAdult airingSchedule(notYetAired:true,perPage:10){nodes{airingAt episode}}}}}`;
@@ -327,29 +1044,175 @@ function parseAiringRows(rows:unknown[]):AniListAiring[]{
   }];
  });
 }
-export class AniListError extends Error {constructor(message:string,readonly statusCode?:number){super(message);this.name="AniListError";}}
+export class AniListError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode?: number,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+    this.name = "AniListError";
+  }
+}
+
+const DISCOVERY_FEED_ARGUMENTS: Record<AniListDiscoveryFeed, string> = {
+  animeTrending: "type:ANIME,sort:TRENDING_DESC,isAdult:false",
+  animePopular: "type:ANIME,sort:POPULARITY_DESC,isAdult:false",
+  animeTopRated: "type:ANIME,sort:SCORE_DESC,isAdult:false",
+  mangaTrending: "type:MANGA,sort:TRENDING_DESC,isAdult:false",
+  mangaPopular: "type:MANGA,sort:POPULARITY_DESC,isAdult:false",
+  mangaTopRated: "type:MANGA,sort:SCORE_DESC,isAdult:false",
+};
+
+function mediaSearchVariables(
+  type: AniListMediaType,
+  filters: AniListSearchFilters,
+  lightNovelOnly: boolean,
+): Record<string, unknown> {
+  const variables = filterVariables(filters);
+  if (type === "MANGA") {
+    const expectedFormat = lightNovelOnly ? "NOVEL" : "MANGA";
+    if (filters.format && filters.format !== expectedFormat) {
+      throw new Error("AniList manga searches separate MANGA records from light novels (NOVEL format).");
+    }
+    if (lightNovelOnly && filters.formatIn?.some(format => format !== "NOVEL")) {
+      throw new Error("Light-novel searches can only include the NOVEL format.");
+    }
+    if (!lightNovelOnly && filters.formatIn?.includes("NOVEL")) {
+      throw new Error("Use light-novel mode to include AniList NOVEL records in manga discovery.");
+    }
+    if (filters.formatIn?.length) {
+      delete variables.format;
+    } else {
+      variables.format = expectedFormat;
+    }
+  } else if (!filters.formatIn?.length) {
+    variables.format = filters.format ?? null;
+  }
+  variables.type = type;
+  return variables;
+}
+
+function retryAfterMilliseconds(headers: Headers): number | undefined {
+  const retryAfter = headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+    const date = Date.parse(retryAfter);
+    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+  }
+  const reset = Number(headers.get("x-ratelimit-reset"));
+  if (Number.isFinite(reset) && reset > 0) return Math.max(0, reset * 1000 - Date.now());
+  return undefined;
+}
+
+const FEED_MEDIA_FIELDS = `id type isAdult title{romaji english native} idMal
+  siteUrl coverImage{large} bannerImage hashtag updatedAt averageScore meanScore status format
+  startDate{year month day} endDate{year month day} season seasonYear
+  episodes duration chapters volumes genres popularity trending favourites
+  source(version:3) countryOfOrigin trailer{id site}`;
+
 export class AniListClient {
- constructor(private readonly endpoint="https://graphql.anilist.co",private readonly timeoutMs=10000,private readonly fetcher:typeof fetch=globalThis.fetch){}
- async search(query:string,type:AniListMediaType,lightNovelOnly=false,filters:AniListSearchFilters={}):Promise<AniListMedia[]>{
-  if(type==="MANGA"&&filters.format&&filters.format!==(lightNovelOnly?"NOVEL":"MANGA"))throw new Error("AniList manga searches separate MANGA records from light novels (NOVEL format).");
-  const variables={...filterVariables(filters),format:type==="MANGA"?(lightNovelOnly?"NOVEL":"MANGA"):(filters.format??null)};
-  return this.searchQuery({search:query.trim(),type,...variables,sort:"SEARCH_MATCH"});
- }
- async random(type:AniListMediaType,lightNovelOnly=false,filters:AniListSearchFilters={}):Promise<AniListMedia[]>{
-  if(type==="MANGA"&&filters.format&&filters.format!==(lightNovelOnly?"NOVEL":"MANGA"))throw new Error("AniList manga searches separate MANGA records from light novels (NOVEL format).");
-  const variables={...filterVariables(filters),format:type==="MANGA"?(lightNovelOnly?"NOVEL":"MANGA"):(filters.format??null)};
-  return this.searchQuery({type,...variables,sort:"POPULARITY_DESC",page:secureRandBelow(200)+1,perPage:10});
- }
- async trending(type:AniListMediaType,filters:AniListSearchFilters={},lightNovelOnly=false):Promise<AniListMedia[]>{
-  if(type==="MANGA"&&filters.format&&filters.format!==(lightNovelOnly?"NOVEL":"MANGA"))throw new Error("AniList manga searches separate MANGA records from light novels (NOVEL format).");
-  const variables={...filterVariables(filters),format:type==="MANGA"?(lightNovelOnly?"NOVEL":"MANGA"):(filters.format??null)};
-  return this.searchQuery({type,...variables,sort:"TRENDING_DESC"});
- }
+  private readonly inFlight = new Map<string, Promise<Obj>>();
+  private activeRequests = 0;
+  private readonly requestWaiters: Array<() => void> = [];
+  private rateLimitedUntil = 0;
+
+  constructor(
+    private readonly endpoint = "https://graphql.anilist.co",
+    private readonly timeoutMs = 10_000,
+    private readonly fetcher: typeof fetch = globalThis.fetch,
+  ) {}
+
+  async search(
+    query: string,
+    type: AniListMediaType,
+    lightNovelOnly = false,
+    filters: AniListSearchFilters = {},
+  ): Promise<AniListMedia[]> {
+    return (await this.searchPage(query, type, filters, lightNovelOnly)).media;
+  }
+
+  async searchPage(
+    query: string,
+    type: AniListMediaType,
+    filters: AniListSearchFilters = {},
+    lightNovelOnly = false,
+  ): Promise<AniListSearchPage> {
+    if (typeof query !== "string") throw new TypeError("AniList search term must be a string.");
+    const term = query.trim();
+    if (term.length > 100) throw new RangeError("AniList search terms must be 100 characters or fewer.");
+    const variables = mediaSearchVariables(type, filters, lightNovelOnly);
+    if (term) variables.search = term;
+    else delete variables.search;
+    const data = await this.graphql(SEARCH, variables, 600);
+    const page = isObj(data.Page) ? data.Page : {};
+    const pageInfo = isObj(page.pageInfo) ? page.pageInfo : {};
+    const media = Array.isArray(page.media) ? page.media.flatMap(value => {
+      const item = parseMedia(value);
+      return item && item.type === type ? [item] : [];
+    }) : [];
+    return {
+      media,
+      pageInfo: {
+        total: num(pageInfo.total),
+        currentPage: num(pageInfo.currentPage) ?? Number(variables.page ?? 1),
+        lastPage: num(pageInfo.lastPage),
+        hasNextPage: pageInfo.hasNextPage === true,
+        perPage: num(pageInfo.perPage) ?? Number(variables.perPage ?? 10),
+      },
+    };
+  }
+
+  async discoverFeeds(
+    feeds: readonly AniListDiscoveryFeed[],
+    perPage = 8,
+  ): Promise<Partial<Record<AniListDiscoveryFeed, AniListMedia[]>>> {
+    const selected = [...new Set(feeds)];
+    if (selected.some(feed => !Object.hasOwn(DISCOVERY_FEED_ARGUMENTS, feed))) {
+      throw new RangeError("AniList discovery feed contains an unsupported category.");
+    }
+    if (!selected.length) return {};
+    if (selected.length > 4) throw new RangeError("AniList feed batches are limited to four categories.");
+    if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 10) {
+      throw new RangeError("AniList feed page size must be between 1 and 10.");
+    }
+    const selections = selected.map(feed =>
+      `${feed}:Page(page:1,perPage:$perPage){media(${DISCOVERY_FEED_ARGUMENTS[feed]}){...AniListFeedMedia}}`,
+    ).join("\n");
+    const query = `query AniListDiscoveryFeeds($perPage:Int!){${selections}}
+      fragment AniListFeedMedia on Media{${FEED_MEDIA_FIELDS}}`;
+    const data = await this.graphql(query, { perPage }, 900);
+    const results: Partial<Record<AniListDiscoveryFeed, AniListMedia[]>> = {};
+    for (const feed of selected) {
+      const page = isObj(data[feed]) ? data[feed] : {};
+      results[feed] = (Array.isArray(page.media) ? page.media : []).flatMap(value => {
+        const media = parseMedia(value);
+        const expectedType = feed.startsWith("anime") ? "ANIME" : "MANGA";
+        return media && media.type === expectedType ? [media] : [];
+      });
+    }
+    return results;
+  }
+
+  async random(type: AniListMediaType, lightNovelOnly = false, filters: AniListSearchFilters = {}): Promise<AniListMedia[]> {
+    const variables = mediaSearchVariables(type, filters, lightNovelOnly);
+    variables.sort = ["POPULARITY_DESC"];
+    variables.page = secureRandBelow(200) + 1;
+    variables.perPage = 10;
+    return this.searchQuery(variables);
+  }
+
+  async trending(type: AniListMediaType, filters: AniListSearchFilters = {}, lightNovelOnly = false): Promise<AniListMedia[]> {
+    const variables = mediaSearchVariables(type, filters, lightNovelOnly);
+    variables.sort = ["TRENDING_DESC"];
+    return this.searchQuery(variables);
+  }
  async searchByGenres(type:AniListMediaType,genres:readonly string[],tags:readonly string[]=[],lightNovelOnly=false):Promise<AniListMedia[]>{
   const genreValues=[...new Set(genres.map(value=>value.trim()).filter(Boolean))].slice(0,3);
   const tagValues=[...new Set(tags.map(value=>value.trim()).filter(Boolean))].slice(0,3);
   if(!genreValues.length&&!tagValues.length)return[];
-  const query="query CrossMedia($type:MediaType!,$genres:[String],$tags:[String],$format:MediaFormat){Page(page:1,perPage:15){media(type:$type,genre_in:$genres,tag_in:$tags,format:$format,sort:POPULARITY_DESC,isAdult:false){id type isAdult title{romaji english native} description(asHtml:false) siteUrl coverImage{large} bannerImage averageScore status format startDate{year month day} episodes chapters volumes genres tags{name rank isMediaSpoiler isAdult} stats{statusDistribution{status amount} scoreDistribution{score amount}} recommendations{edges{node{mediaRecommendation{id siteUrl title{romaji english native} coverImage{large} isAdult}}}} relations{edges{relationType node{id type isAdult siteUrl title{romaji english} status startDate{year month day}}}} trailer{id site}}}}";
+  const query="query CrossMedia($type:MediaType!,$genres:[String],$tags:[String],$format:MediaFormat){Page(page:1,perPage:15){media(type:$type,genre_in:$genres,tag_in:$tags,format:$format,sort:POPULARITY_DESC,isAdult:false){id type isAdult title{romaji english native} description(asHtml:false) siteUrl coverImage{large} bannerImage averageScore status format startDate{year month day} episodes chapters volumes genres tags{id name description category rank isGeneralSpoiler isMediaSpoiler isAdult} stats{statusDistribution{status amount} scoreDistribution{score amount}} recommendations{edges{node{mediaRecommendation{id siteUrl title{romaji english native} coverImage{large} isAdult}}}} relations{edges{relationType node{id type isAdult siteUrl title{romaji english} status startDate{year month day}}}} trailer{id site}}}}";
   const format=type==="MANGA"?(lightNovelOnly?"NOVEL":"MANGA"):null;
   const data=await this.graphql(query,{type,genres:genreValues,tags:tagValues,format});
   const page=isObj(data.Page)?data.Page:{};
@@ -383,8 +1246,11 @@ export class AniListClient {
   return rec.flatMap(x=>isObj(x)&&parseMedia(x.mediaRecommendation)?[parseMedia(x.mediaRecommendation)!]:[]);
  }
  async recentlyFinished(type:AniListMediaType, after:Date, before:Date):Promise<AniListRecentlyFinishedMedia[]>{
+  if (!Number.isFinite(after.getTime()) || !Number.isFinite(before.getTime()) || after.getTime() > before.getTime()) {
+   throw new RangeError("AniList finished-media date range must contain valid dates in ascending order.");
+  }
   const dateKey=(value:Date)=>value.getUTCFullYear()*10000+(value.getUTCMonth()+1)*100+value.getUTCDate();
-  const query=`query RecentlyFinished($type:MediaType!,$after:Int!,$before:Int!){
+  const query=`query RecentlyFinished($type:MediaType!,$after:FuzzyDateInt!,$before:FuzzyDateInt!){
    Page(page:1,perPage:25){
     media(type:$type,status_in:[FINISHED,CANCELLED],sort:END_DATE_DESC,endDate_greater:$after,endDate_lesser:$before){
      id type title{romaji english native} description(asHtml:false) siteUrl coverImage{large}
@@ -440,13 +1306,13 @@ export class AniListClient {
  }
  async getMediaById(id:number,type:AniListMediaType):Promise<AniListMedia|null>{
   if(!Number.isSafeInteger(id)||id<1)throw new RangeError("AniList media ID must be a positive integer.");
-  const data=await this.graphql(MEDIA_DETAILS,{id,type});
+  const data=await this.graphql(MEDIA_DETAILS,{id,type},1800);
   return parseMedia(data.Media);
  }
  async getRecentActivities(username:string):Promise<AniListPublicActivity[]>{
   const profile=await this.getUser(username);
   if(!profile)return[];
-  const data=await this.graphql(USER_ACTIVITIES,{id:profile.id});
+  const data=await this.graphql(USER_ACTIVITIES,{id:profile.id},60);
   const user=isObj(data.User)?data.User:{};
   const rows=Array.isArray(user.activities)?user.activities:[];
   return rows.flatMap((value):AniListPublicActivity[]=>{
@@ -456,12 +1322,12 @@ export class AniListClient {
   }).slice(0,8);
  }
  async getUser(username:string):Promise<AniListUserProfile|null>{
-  const data=await this.graphql(USER,{name:username.trim()});if(!isObj(data.User))return null;const u=data.User;
-  const id=num(u.id),name=str(u.name),url=str(u.siteUrl);if(!id||!name||!url||!url.startsWith("https://anilist.co/"))return null;
+  const data=await this.graphql(USER,{name:username.trim()},300);if(!isObj(data.User))return null;const u=data.User;
+  const id=num(u.id),name=str(u.name),url=anilistUrl(u.siteUrl);if(!id||!name||!url)return null;
   const s=isObj(u.statistics)?u.statistics:{},f=isObj(u.favourites)?u.favourites:{};return{id,name,url,avatar:imageOf(u.avatar),banner:str(u.bannerImage),about:str(u.about),anime:stats(s.anime),manga:stats(s.manga),favorites:{anime:favoriteMedia(f.anime),manga:favoriteMedia(f.manga),characters:favoriteCharacters(f.characters),staff:favoritePeople(f.staff,"staff"),studios:favoritePeople(f.studios,"studio")}};
  }
  async getUserInterests(username:string):Promise<AniListUserInterests|null>{
-  const data=await this.graphql(TASTE,{name:username.trim()});
+  const data=await this.graphql(TASTE,{name:username.trim()},300);
   if(!isObj(data.anime)||!isObj(data.manga))return null;
   return{anime:parseInterestSection(data.anime),manga:parseInterestSection(data.manga)};
  }
@@ -475,10 +1341,11 @@ export class AniListClient {
   if(day&&!AIRING_DAYS.some(value=>value.toLowerCase()===day.toLowerCase()))throw new Error("Choose a valid UTC weekday.");
   const title=filters.title?.trim();
   if(title&&title.length>100)throw new Error("Airing title must be 100 characters or fewer.");
+  if (!Number.isFinite(now.getTime())) throw new RangeError("AniList airing reference time must be a valid date.");
   const from=Math.floor(now.getTime()/1000),to=from+days*86400;
   let rows:unknown[]=[];
   if(title){
-   const data=await this.graphql(AIRING_TITLE,{search:title});
+   const data=await this.graphql(AIRING_TITLE,{search:title},60);
    const page=isObj(data.Page)?data.Page:{};
    const mediaRows=Array.isArray(page.media)?page.media:[];
    const selected=mediaRows.find(value=>isObj(value)&&value.isAdult!==true&&isObj(value.airingSchedule)
@@ -486,8 +1353,8 @@ export class AniListClient {
    if(isObj(selected)&&isObj(selected.airingSchedule)&&Array.isArray(selected.airingSchedule.nodes)){
     rows=selected.airingSchedule.nodes.map(node=>({airingAt:isObj(node)?node.airingAt:null,episode:isObj(node)?node.episode:null,media:selected}));
    }
-  }else if(season||filters.year!==undefined){
-   const data=await this.graphql(AIRING_SEASON,{season:season??null,year:filters.year??null});
+  }else if(season){
+   const data=await this.graphql(AIRING_SEASON,{season:season??null,year:filters.year??null},60);
    const page=isObj(data.Page)?data.Page:{};
    const mediaRows=Array.isArray(page.media)?page.media:[];
    rows=mediaRows.flatMap(media=>{
@@ -495,7 +1362,7 @@ export class AniListClient {
     return media.airingSchedule.nodes.map(node=>({airingAt:isObj(node)?node.airingAt:null,episode:isObj(node)?node.episode:null,media}));
    });
   }else{
-   const data=await this.graphql(AIRING,{from,to});
+   const data=await this.graphql(AIRING,{from,to},60);
    const page=isObj(data.Page)?data.Page:{};
    rows=Array.isArray(page.airingSchedules)?page.airingSchedules:[];
   }
@@ -507,19 +1374,195 @@ export class AniListClient {
    .sort((left,right)=>left.airingAt-right.airingAt);
  }
  async upcomingAirings(from:Date,to:Date):Promise<AniListAiring[]>{
-  const data=await this.graphql(AIRING,{from:Math.floor(from.getTime()/1000),to:Math.floor(to.getTime()/1000)});
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from.getTime() >= to.getTime()) {
+   throw new RangeError("AniList airing range must contain valid dates in ascending order.");
+  }
+  const data=await this.graphql(AIRING,{from:Math.floor(from.getTime()/1000),to:Math.floor(to.getTime()/1000)},60);
   const p=isObj(data.Page)?data.Page:{};const rows=Array.isArray(p.airingSchedules)?p.airingSchedules:[];
   return parseAiringRows(rows);
  }
- private async searchQuery(vars:Record<string,unknown>):Promise<AniListMedia[]>{const d=await this.graphql(SEARCH,{page:1,perPage:10,...vars});const p=isObj(d.Page)?d.Page:{};return(Array.isArray(p.media)?p.media:[]).flatMap(x=>{const m=parseMedia(x);return m?[m]:[];});}
- private async graphql(query:string,variables:Record<string,unknown>):Promise<Obj>{
-  const cacheKey=createHash("sha256").update(JSON.stringify([query,variables])).digest("hex");
+ private async searchQuery(vars:Record<string,unknown>):Promise<AniListMedia[]>{
+  const data=await this.graphql(SEARCH,{page:1,perPage:10,...vars},600);
+  const page=isObj(data.Page)?data.Page:{};
+  return(Array.isArray(page.media)?page.media:[]).flatMap(value=>{
+   const media=parseMedia(value);
+   return media && (vars.type !== "ANIME" && vars.type !== "MANGA" || media.type === vars.type)
+    ?[media]:[];
+  });
+ }
+
+ private localRateWindowStartedAt = 0;
+  private localRateRequestCount = 0;
+
+  private async reserveRateLimitSlot():Promise<void>{
+    const shared = await cacheAllowRateLimit("anilist-provider","graphql",60_000,30);
+    if(shared){
+      if(!shared.allowed){
+        throw new AniListError(
+          "AniList rate limit reached; wait for the local provider window to reset.",
+          429,
+          Math.max(1,shared.reset_after_ms),
+        );
+      }
+      return;
+    }
+
+    const now = Date.now();
+    if(now-this.localRateWindowStartedAt>=60_000){
+      this.localRateWindowStartedAt=now;
+      this.localRateRequestCount=0;
+    }
+    if(this.localRateRequestCount>=30){
+      throw new AniListError(
+        "AniList local request limit reached; wait for the provider window to reset.",
+        429,
+        Math.max(1,60_000-(now-this.localRateWindowStartedAt)),
+      );
+    }
+    this.localRateRequestCount+=1;
+  }
+
+  private async acquireRequestSlot():Promise<()=>void>{
+  if(this.activeRequests>=3){
+   await new Promise<void>(resolve=>this.requestWaiters.push(resolve));
+  }else{
+   this.activeRequests+=1;
+  }
+  let released=false;
+  return()=>{
+   if(released)return;
+   released=true;
+   const next=this.requestWaiters.shift();
+   if(next)next();
+   else this.activeRequests=Math.max(0,this.activeRequests-1);
+  };
+ }
+
+ private async graphql(query:string,variables:Record<string,unknown>,cacheTtlSeconds=900):Promise<Obj>{
+  const cacheKey=createHash("sha256")
+   .update(JSON.stringify([this.endpoint,query,variables]))
+   .digest("hex");
   const cached=await cacheGet<Obj>("anilist-graphql",cacheKey);
   if(cached&&isObj(cached))return cached;
-  let response:Response;try{response=await fetchProviderResponse(this.fetcher,this.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(this.timeoutMs)},{retryPost:true});}catch(e){throw new AniListError(e instanceof Error&&["TimeoutError","AbortError"].includes(e.name)?"AniList request timed out.":"AniList could not be reached.");}
-  if(!response.ok)throw new AniListError("AniList returned HTTP "+response.status+".",response.status);
-  const payload:unknown=await response.json();if(!isObj(payload)||Array.isArray(payload.errors)||!isObj(payload.data))throw new AniListError("AniList returned no usable data.");
-  await cacheSet("anilist-graphql",cacheKey,payload.data,900);
-  return payload.data;
+
+  const pending=this.inFlight.get(cacheKey);
+  if(pending)return pending;
+
+  const request=this.fetchGraphql(query,variables,cacheKey,cacheTtlSeconds);
+  this.inFlight.set(cacheKey,request);
+  try{
+   return await request;
+  }finally{
+   if(this.inFlight.get(cacheKey)===request)this.inFlight.delete(cacheKey);
+  }
+ }
+
+ private async fetchGraphql(
+  query:string,
+  variables:Record<string,unknown>,
+  cacheKey:string,
+  cacheTtlSeconds:number,
+ ):Promise<Obj>{
+  const waitForRateLimit=this.rateLimitedUntil-Date.now();
+  if(waitForRateLimit>0){
+   throw new AniListError(
+    "AniList rate limit is active; retry after the provider cooldown.",
+    429,
+    waitForRateLimit,
+   );
+  }
+
+  await this.reserveRateLimitSlot();
+  const release=await this.acquireRequestSlot();
+  try{
+   const queuedWait=this.rateLimitedUntil-Date.now();
+   if(queuedWait>0){
+    throw new AniListError(
+     "AniList rate limit is active; retry after the provider cooldown.",
+     429,
+     queuedWait,
+    );
+   }
+
+   let response:Response;
+   try{
+    response=await fetchProviderResponse(
+     this.fetcher,
+     this.endpoint,
+     {
+      method:"POST",
+      headers:{"Content-Type":"application/json",Accept:"application/json"},
+      body:JSON.stringify({query,variables}),
+      signal:AbortSignal.timeout(this.timeoutMs),
+     },
+     {retryPost:true},
+    );
+   }catch(error){
+    if(error instanceof AniListError)throw error;
+    throw new AniListError(
+     error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)
+      ?"AniList request timed out."
+      :"AniList could not be reached.",
+    );
+   }
+
+   const remainingHeader=response.headers.get("x-ratelimit-remaining");
+   const remaining=remainingHeader===null?null:Number(remainingHeader);
+   const reset=Number(response.headers.get("x-ratelimit-reset"));
+   if(remaining===0&&Number.isFinite(reset)&&reset*1000>Date.now()){
+    this.rateLimitedUntil=Math.max(this.rateLimitedUntil,reset*1000);
+   }
+
+   if(!response.ok){
+    const retryAfter=retryAfterMilliseconds(response.headers)
+     ??(response.status===429?60_000:undefined);
+    if(response.status===429&&retryAfter!==undefined){
+     this.rateLimitedUntil=Math.max(this.rateLimitedUntil,Date.now()+retryAfter);
+    }
+    throw new AniListError(
+     response.status===429
+      ?"AniList rate limit reached; wait for the provider Retry-After interval."
+      :"AniList returned HTTP "+response.status+".",
+     response.status,
+     retryAfter,
+    );
+   }
+
+   let payload:unknown;
+   try{
+    payload=await response.json();
+   }catch{
+    throw new AniListError("AniList returned malformed JSON.");
+   }
+   if(!isObj(payload)){
+    throw new AniListError("AniList returned no usable data.");
+   }
+   const errors=Array.isArray(payload.errors)?payload.errors:[];
+   if(errors.length){
+    const providerError=errors.find(isObj);
+    const statusCode=providerError?num(providerError.status):null;
+    const retryAfter=statusCode===429
+     ?retryAfterMilliseconds(response.headers)??60_000
+     :retryAfterMilliseconds(response.headers);
+    if(statusCode===429&&retryAfter!==undefined){
+     this.rateLimitedUntil=Math.max(this.rateLimitedUntil,Date.now()+retryAfter);
+    }
+    throw new AniListError(
+     statusCode===429
+      ?"AniList rate limit reached; wait for the provider Retry-After interval."
+      :"AniList GraphQL query failed.",
+     statusCode??undefined,
+     retryAfter,
+    );
+   }
+   if(!isObj(payload.data)){
+    throw new AniListError("AniList returned no usable data.");
+   }
+
+   await cacheSet("anilist-graphql",cacheKey,payload.data,cacheTtlSeconds);
+   return payload.data;
+  }finally{
+   release();
+  }
  }
 }
