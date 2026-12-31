@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Agent as UndiciAgent } from "undici";
+import type { Dispatcher } from "undici";
 import { getProviderDispatcher } from "@/helpers/integration/provider-network.js";
 export { resolveProviderAddresses } from "@/helpers/integration/provider-network.js";
 import { cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
@@ -18,6 +18,7 @@ export interface ProviderHttpRetryOptions {
   maxResponseBytes?: number;
   cacheResponse?: (response: Response) => boolean | Promise<boolean>;
   sleep?: (milliseconds: number) => Promise<void>;
+  dispatcher?: Dispatcher;
 }
 
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
@@ -83,14 +84,15 @@ async function safeProviderFetch(
   fetcher: typeof fetch,
   input: RequestInfo | URL,
   init: RequestInit,
+  dispatcher?: Dispatcher,
 ): Promise<Response> {
   providerRequestUrl(input);
   if (fetcher !== globalThis.fetch) return fetcher(input, init);
 
   return fetcher(input, {
     ...init,
-    dispatcher: getProviderDispatcher(),
-  } as RequestInit & { dispatcher: UndiciAgent });
+    dispatcher: dispatcher ?? getProviderDispatcher(),
+  } as RequestInit & { dispatcher: Dispatcher });
 }
 
 function retryAfterMilliseconds(response: Response): number | null {
@@ -228,7 +230,7 @@ export async function fetchProviderResponse(
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const received = await providerHealth.run(
       resolveApiProviderId(input),
-      () => safeProviderFetch(fetcher, input, requestInit),
+      () => safeProviderFetch(fetcher, input, requestInit, options.dispatcher),
       value => isTransientProviderStatus(value.status),
     );
     const response = limitProviderResponse(received, options.maxResponseBytes);

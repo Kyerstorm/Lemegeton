@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { secureRandBelow } from "@/helpers/security/crypto-random.js";
-import { cacheAllowRateLimit, cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
-import { fetchProviderResponse } from "@/helpers/integration/provider-http.js";
+import { cacheGet, cacheSet } from "@/src/utility/database/Redis/cache.js";
+import {
+  cooldownProviderEgress,
+  fetchWithProviderEgress,
+  ProviderEgressUnavailableError,
+} from "@/helpers/integration/provider-egress.js";
 export type AniListMediaType = "ANIME" | "MANGA";
 export type AniListMediaFormat = "TV" | "TV_SHORT" | "MOVIE" | "SPECIAL" | "OVA" | "ONA" | "MUSIC" | "MANGA" | "NOVEL" | "ONE_SHOT";
 export type AniListMediaStatus = "FINISHED" | "RELEASING" | "NOT_YET_RELEASED" | "CANCELLED" | "HIATUS";
@@ -1135,7 +1139,6 @@ export class AniListClient {
   private readonly inFlight = new Map<string, Promise<Obj>>();
   private activeRequests = 0;
   private readonly requestWaiters: Array<() => void> = [];
-  private rateLimitedUntil = 0;
 
   constructor(
     private readonly endpoint = "https://graphql.anilist.co",
@@ -1428,39 +1431,8 @@ export class AniListClient {
   });
  }
 
- private localRateWindowStartedAt = 0;
-  private localRateRequestCount = 0;
-
-  private async reserveRateLimitSlot():Promise<void>{
-    const shared = await cacheAllowRateLimit("anilist-provider","graphql",60_000,30);
-    if(shared){
-      if(!shared.allowed){
-        throw new AniListError(
-          "AniList rate limit reached; wait for the local provider window to reset.",
-          429,
-          Math.max(1,shared.reset_after_ms),
-        );
-      }
-      return;
-    }
-
-    const now = Date.now();
-    if(now-this.localRateWindowStartedAt>=60_000){
-      this.localRateWindowStartedAt=now;
-      this.localRateRequestCount=0;
-    }
-    if(this.localRateRequestCount>=30){
-      throw new AniListError(
-        "AniList local request limit reached; wait for the provider window to reset.",
-        429,
-        Math.max(1,60_000-(now-this.localRateWindowStartedAt)),
-      );
-    }
-    this.localRateRequestCount+=1;
-  }
-
   private async acquireRequestSlot():Promise<()=>void>{
-  if(this.activeRequests>=3){
+   if(this.activeRequests>=3){
    await new Promise<void>(resolve=>this.requestWaiters.push(resolve));
   }else{
    this.activeRequests+=1;
@@ -1500,41 +1472,31 @@ export class AniListClient {
   cacheKey:string,
   cacheTtlSeconds:number,
  ):Promise<Obj>{
-  const waitForRateLimit=this.rateLimitedUntil-Date.now();
-  if(waitForRateLimit>0){
-   throw new AniListError(
-    "AniList rate limit is active; retry after the provider cooldown.",
-    429,
-    waitForRateLimit,
-   );
-  }
-
-  await this.reserveRateLimitSlot();
   const release=await this.acquireRequestSlot();
   try{
-   const queuedWait=this.rateLimitedUntil-Date.now();
-   if(queuedWait>0){
-    throw new AniListError(
-     "AniList rate limit is active; retry after the provider cooldown.",
-     429,
-     queuedWait,
-    );
-   }
+   const requestInit:RequestInit={
+    method:"POST",
+    headers:{"Content-Type":"application/json",Accept:"application/json"},
+    body:JSON.stringify({query,variables}),
+    signal:AbortSignal.timeout(this.timeoutMs),
+   };
 
    let response:Response;
+   let responseRouteId:string|null=null;
    try{
-    response=await fetchProviderResponse(
+    const result=await fetchWithProviderEgress(
+     "anilist",
      this.fetcher,
      this.endpoint,
-     {
-      method:"POST",
-      headers:{"Content-Type":"application/json",Accept:"application/json"},
-      body:JSON.stringify({query,variables}),
-      signal:AbortSignal.timeout(this.timeoutMs),
-     },
-     {retryPost:true},
+     requestInit,
+     {retryReadOnly:true},
     );
+    response=result.response;
+    responseRouteId=result.routeId;
    }catch(error){
+    if(error instanceof ProviderEgressUnavailableError){
+     throw new AniListError(error.message,error.statusCode,error.retryAfterMs);
+    }
     if(error instanceof AniListError)throw error;
     throw new AniListError(
      error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)
@@ -1543,19 +1505,9 @@ export class AniListClient {
     );
    }
 
-   const remainingHeader=response.headers.get("x-ratelimit-remaining");
-   const remaining=remainingHeader===null?null:Number(remainingHeader);
-   const reset=Number(response.headers.get("x-ratelimit-reset"));
-   if(remaining===0&&Number.isFinite(reset)&&reset*1000>Date.now()){
-    this.rateLimitedUntil=Math.max(this.rateLimitedUntil,reset*1000);
-   }
-
    if(!response.ok){
     const retryAfter=retryAfterMilliseconds(response.headers)
      ??(response.status===429?60_000:undefined);
-    if(response.status===429&&retryAfter!==undefined){
-     this.rateLimitedUntil=Math.max(this.rateLimitedUntil,Date.now()+retryAfter);
-    }
     throw new AniListError(
      response.status===429
       ?"AniList rate limit reached; wait for the provider Retry-After interval."
@@ -1582,7 +1534,7 @@ export class AniListClient {
      ?retryAfterMilliseconds(response.headers)??60_000
      :retryAfterMilliseconds(response.headers);
     if(statusCode===429&&retryAfter!==undefined){
-     this.rateLimitedUntil=Math.max(this.rateLimitedUntil,Date.now()+retryAfter);
+     cooldownProviderEgress("anilist",responseRouteId,retryAfter);
     }
     throw new AniListError(
      statusCode===429

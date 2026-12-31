@@ -36,6 +36,23 @@ end
 return { count, redis.call('PTTL', KEYS[1]) }
 "#;
 
+const GCRA_SCRIPT: &str = r#"
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local interval = tonumber(ARGV[1])
+local burst = tonumber(ARGV[2])
+local tolerance = (burst - 1) * interval
+local tat = tonumber(redis.call('GET', KEYS[1])) or now
+local allow_at = tat - tolerance
+if now < allow_at then
+  return { 0, math.ceil(allow_at - now) }
+end
+local next_tat = math.max(tat, now) + interval
+local ttl = math.ceil(next_tat - now + tolerance)
+redis.call('SET', KEYS[1], tostring(next_tat), 'PX', ttl)
+return { 1, 0 }
+"#;
+
 #[cfg(feature = "disk-cache")]
 const DISK_TABLE: TableDefinition<&str, &str> = TableDefinition::new("cache_entries_v1");
 
@@ -79,6 +96,13 @@ pub struct RateLimitDecision {
     pub count: u64,
     pub remaining: u64,
     pub reset_after_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RateLimitReservation {
+    pub allowed: bool,
+    pub wait_ms: u64,
+    pub distributed: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -256,6 +280,27 @@ impl RedisTier {
         Ok(())
     }
 
+    async fn reserve_gcra(&self, key: &str, interval_ms: u64, burst: u64) -> Result<(bool, u64), String> {
+        let mut connection = self.connection().await?;
+        let script = redis::Script::new(GCRA_SCRIPT);
+        let result = tokio::time::timeout(
+            self.connect_timeout,
+            script.key(key)
+                .arg(interval_ms)
+                .arg(burst)
+                .invoke_async::<(i64, i64)>(&mut connection),
+        ).await;
+        let result = match result {
+            Ok(Ok(result)) => result,
+            Ok(Err(error)) => return Err(error.to_string()),
+            Err(_) => {
+                self.timed_out().await;
+                return Err("Redis GCRA reservation timed out.".to_string());
+            }
+        };
+        Ok((result.0 == 1, u64::try_from(result.1.max(0)).unwrap_or(0)))
+    }
+
     async fn increment_rate(&self, key: &str, window_ms: u64) -> Result<(u64, u64), String> {
         let mut connection = self.connection().await?;
         let script = redis::Script::new(RATE_LIMIT_SCRIPT);
@@ -284,12 +329,19 @@ struct LocalRateWindow {
     resets_at: Instant,
 }
 
+#[derive(Clone)]
+struct LocalGcraWindow {
+    theoretical_arrival: Instant,
+    expires_at: Instant,
+}
+
 pub struct CacheManager {
     config: CacheConfig,
     l1: Cache<String, CacheEntry>,
     redis: Option<RedisTier>,
     stats: Arc<CacheStats>,
     local_rates: Mutex<HashMap<String, LocalRateWindow>>,
+    local_gcra_rates: Mutex<HashMap<String, LocalGcraWindow>>,
     #[cfg(feature = "disk-cache")]
     l3: Option<Arc<Database>>,
 }
@@ -340,6 +392,7 @@ impl CacheManager {
             redis,
             stats,
             local_rates: Mutex::new(HashMap::new()),
+            local_gcra_rates: Mutex::new(HashMap::new()),
             #[cfg(feature = "disk-cache")]
             l3: None,
         })
@@ -611,6 +664,86 @@ impl CacheManager {
             count: entry.count,
             remaining: limit.saturating_sub(entry.count),
             reset_after_ms: remaining_ms,
+        })
+    }
+
+    pub async fn reserve_rate_limit(
+        &self,
+        namespace: &str,
+        key: &str,
+        interval_ms: u64,
+        burst: u64,
+        require_distributed: bool,
+    ) -> Result<RateLimitReservation, String> {
+        validate_namespace(namespace)?;
+        if key.is_empty()
+            || key.len() > 512
+            || interval_ms == 0
+            || interval_ms > 3_600_000
+            || burst == 0
+            || burst > 1_000
+        {
+            return Err("A rate-limit key, interval from 1 ms to one hour, and burst from 1 to 1000 are required.".to_string());
+        }
+        self.stats.rate_limit_checks.fetch_add(1, Ordering::Relaxed);
+        let full_key = cache_key("rate-limit-gcra", &format!("{namespace}:{key}"))?;
+
+        if let Some(redis) = &self.redis {
+            match redis.reserve_gcra(&full_key, interval_ms, burst).await {
+                Ok((allowed, wait_ms)) => {
+                    return Ok(RateLimitReservation {
+                        allowed,
+                        wait_ms,
+                        distributed: true,
+                    });
+                }
+                Err(error) => {
+                    self.stats.redis_errors.fetch_add(1, Ordering::Relaxed);
+                    if require_distributed {
+                        return Err(format!("Distributed rate-limit coordination is unavailable: {error}"));
+                    }
+                }
+            }
+        } else if require_distributed {
+            return Err("Distributed rate-limit coordination requires REDIS_URL.".to_string());
+        }
+
+        self.stats.local_rate_limit_fallbacks.fetch_add(1, Ordering::Relaxed);
+        let now = Instant::now();
+        let interval = Duration::from_millis(interval_ms);
+        let tolerance = interval.saturating_mul(u32::try_from(burst.saturating_sub(1)).unwrap_or(u32::MAX));
+        let expires_at = now + interval + tolerance;
+        let mut rates = self.local_gcra_rates.lock().await;
+
+        if rates.get(&full_key).is_some_and(|entry| entry.expires_at <= now) {
+            rates.remove(&full_key);
+        }
+        if !rates.contains_key(&full_key) && rates.len() >= MAX_LOCAL_RATE_LIMIT_KEYS {
+            rates.retain(|_, entry| entry.expires_at > now);
+            if rates.len() >= MAX_LOCAL_RATE_LIMIT_KEYS {
+                return Err("The local GCRA limiter reached its configured key capacity.".to_string());
+            }
+        }
+
+        let entry = rates.entry(full_key).or_insert_with(|| LocalGcraWindow {
+            theoretical_arrival: now,
+            expires_at,
+        });
+        let allow_at = entry.theoretical_arrival.checked_sub(tolerance).unwrap_or(now);
+        if now < allow_at {
+            return Ok(RateLimitReservation {
+                allowed: false,
+                wait_ms: allow_at.saturating_duration_since(now).as_millis() as u64,
+                distributed: false,
+            });
+        }
+
+        entry.theoretical_arrival = entry.theoretical_arrival.max(now) + interval;
+        entry.expires_at = entry.theoretical_arrival + tolerance;
+        Ok(RateLimitReservation {
+            allowed: true,
+            wait_ms: 0,
+            distributed: false,
         })
     }
 
@@ -925,6 +1058,29 @@ pub async fn cache_allow_rate_limit(
 
 #[cfg(feature = "node-addon")]
 #[napi]
+pub async fn cache_reserve_rate_limit(
+    namespace: String,
+    key: String,
+    interval_ms: u32,
+    burst: u32,
+    require_distributed: bool,
+) -> NapiResult<String> {
+    let reservation = active_cache()
+        .await?
+        .reserve_rate_limit(
+            &namespace,
+            &key,
+            u64::from(interval_ms),
+            u64::from(burst),
+            require_distributed,
+        )
+        .await
+        .map_err(NapiError::from_reason)?;
+    serde_json::to_string(&reservation).map_err(|error| NapiError::from_reason(error.to_string()))
+}
+
+#[cfg(feature = "node-addon")]
+#[napi]
 pub async fn cache_stats() -> NapiResult<String> {
     let stats = active_cache().await?.stats();
     serde_json::to_string(&stats).map_err(|error| NapiError::from_reason(error.to_string()))
@@ -1052,6 +1208,35 @@ mod tests {
         assert!(manager.stats().evictions >= 1);
         manager.delete("bounded", "newer").await.unwrap();
         assert_eq!(manager.get_raw("bounded", "newer").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn local_gcra_reservations_enforce_spacing_and_report_wait_time() {
+        let manager = CacheManager::open(test_config()).await.unwrap();
+        let first = manager.reserve_rate_limit("anilist", "exit-a", 2_000, 1, false).await.unwrap();
+        let second = manager.reserve_rate_limit("anilist", "exit-a", 2_000, 1, false).await.unwrap();
+        assert!(first.allowed);
+        assert!(!first.distributed);
+        assert!(!second.allowed);
+        assert!(second.wait_ms > 0);
+    }
+
+    #[tokio::test]
+    async fn local_gcra_reservations_allow_only_the_configured_burst() {
+        let manager = CacheManager::open(test_config()).await.unwrap();
+        let first = manager.reserve_rate_limit("anilist", "exit-b", 2_000, 2, false).await.unwrap();
+        let second = manager.reserve_rate_limit("anilist", "exit-b", 2_000, 2, false).await.unwrap();
+        let third = manager.reserve_rate_limit("anilist", "exit-b", 2_000, 2, false).await.unwrap();
+        assert!(first.allowed);
+        assert!(second.allowed);
+        assert!(!third.allowed);
+    }
+
+    #[tokio::test]
+    async fn distributed_gcra_reservations_fail_closed_without_redis() {
+        let manager = CacheManager::open(test_config()).await.unwrap();
+        let result = manager.reserve_rate_limit("anilist", "exit-c", 2_000, 1, true).await;
+        assert!(result.is_err());
     }
 
     #[tokio::test]

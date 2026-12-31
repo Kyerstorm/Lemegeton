@@ -128,11 +128,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 lemegeton \
     && useradd --system --uid 10001 --gid 10001 --home-dir /app/runtime-home --shell /usr/sbin/nologin lemegeton \
-    && mkdir -p /app/data/bot /app/data/objects /app/data/backups /app/data/dashboard /app/logs /app/runtime-home /app/target/release /app/scripts /app/workers
+    && mkdir -p /app/data/bot /app/data/objects /app/data/backups /app/data/dashboard /app/logs /app/runtime-home /app/target/release /app/scripts /app/workers /app/deploy/egress
 WORKDIR /app
 COPY package.json ./package.json
 COPY scripts/start.sh ./scripts/start.sh
+COPY scripts/generate-provider-egress-gost-config.mjs ./scripts/generate-provider-egress-gost-config.mjs
 COPY scripts/alias-loader.mjs scripts/register-aliases.mjs ./scripts/
+COPY deploy/egress/mullvad-servers.json ./deploy/egress/mullvad-servers.json
 COPY --from=bot-builder /src/bot/node_modules ./node_modules
 COPY --from=bot-hardened-runtime-check /app/dist ./dist
 COPY --from=bot-hardened-runtime-check /app/build/Release ./build/Release

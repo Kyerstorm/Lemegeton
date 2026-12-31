@@ -49,6 +49,10 @@ import {
   removeGuildMemberProfileData,
 } from "@/helpers/profiles/profile.js";
 import { AniListClient } from "@/helpers/integration/anime/anilist.js";
+import {
+  closeProviderEgress,
+  configureProviderEgress,
+} from "@/helpers/integration/provider-egress.js";
 import { TmdbClient } from "@/helpers/integration/metadata/tmdb.js";
 import { IgdbClient } from "@/helpers/integration/gaming/igdb.js";
 import { handleAniListLinkMessage } from "@/src/integrations/anilist-embed.js";
@@ -189,6 +193,10 @@ import { configureCustomRoleIconSourceLimit } from "@/helpers/custom-roles/custo
 // Process-wide configuration and Discord clients.
 const config = loadConfig();
 configureProviderNetwork({ dnsServers: config.providerDnsServers });
+configureProviderEgress(config.providerEgressRoutes, {
+  requestsPerMinute: config.providerEgressRequestsPerMinute,
+  requireDistributed: config.providerEgressRoutes.length > 0,
+});
 
 configureLogger(config.logLevel);
 configureMediaStorage(config);
@@ -2313,6 +2321,11 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
 
   await closeAtlasBridge().catch(error => {
     logger.error("Atlas bridge shutdown failed", {
+      reason: error instanceof Error ? error.message : "Unknown error",
+    });
+  });
+  await closeProviderEgress().catch(error => {
+    logger.error("Provider egress shutdown failed", {
       reason: error instanceof Error ? error.message : "Unknown error",
     });
   });

@@ -9,6 +9,7 @@ interface NativeCache {
   cacheDelete(namespace: string, key: string): Promise<void>;
   cacheInvalidateNamespace(namespace: string): Promise<void>;
   cacheAllowRateLimit(namespace: string, key: string, windowMs: number, limit: number): Promise<string>;
+  cacheReserveRateLimit(namespace: string, key: string, intervalMs: number, burst: number, requireDistributed: boolean): Promise<string>;
   cacheStats(): Promise<string>;
   closeCache(): Promise<void>;
 }
@@ -41,6 +42,12 @@ export interface CacheRateLimitDecision {
   count: number;
   remaining: number;
   reset_after_ms: number;
+}
+
+export interface CacheRateLimitReservation {
+  allowed: boolean;
+  wait_ms: number;
+  distributed: boolean;
 }
 
 const require = createRequire(resolve(process.cwd(), "package.json"));
@@ -109,6 +116,27 @@ export async function cacheAllowRateLimit(
   if (!opened) return null;
   try {
     return JSON.parse(await native.cacheAllowRateLimit(namespace, key, windowMs, limit)) as CacheRateLimitDecision;
+  } catch {
+    return null;
+  }
+}
+
+export async function cacheReserveRateLimit(
+  namespace: string,
+  key: string,
+  intervalMs: number,
+  burst = 1,
+  requireDistributed = false,
+): Promise<CacheRateLimitReservation | null> {
+  if (!opened) return null;
+  try {
+    return JSON.parse(await native.cacheReserveRateLimit(
+      namespace,
+      key,
+      intervalMs,
+      burst,
+      requireDistributed,
+    )) as CacheRateLimitReservation;
   } catch {
     return null;
   }

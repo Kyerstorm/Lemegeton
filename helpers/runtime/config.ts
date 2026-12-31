@@ -1,4 +1,9 @@
 import { validateBackupEncryptionConfig } from "@/helpers/storage/backup/backup-encryption.js";
+import {
+  getMullvadEgressRoutes,
+  loadMullvadServerManifest,
+} from "@/helpers/integration/mullvad-servers.js";
+import type { ProviderEgressRoute } from "@/helpers/integration/provider-egress.js";
 import { isIP } from "node:net";
 import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
 import { z } from "zod";
@@ -8,7 +13,8 @@ export interface DatabaseConfig {
  primaryGuildId: string | null;
 }
 export interface BotConfig {
- discordToken:string; applicationId:string; anilistApiUrl:string; anilistTimeoutMs:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
+ discordToken:string; applicationId:string; anilistApiUrl:string; anilistTimeoutMs:number;
+ anilistMullvadRoutes:AniListMullvadRoute[]; anilistEgressProxyHost:string; anilistEgressRequestsPerMinute:number; botFeedbackChannelId:string|null; archiveGlobalModeratorIds:string[];
  database:DatabaseConfig; rocksDbPath:string; cacheRedisUrl:string|null; cacheL3Path:string|null; cacheL1MaxBytes:number; cacheL3MaxEntries:number; cacheL3MaxBytes:number; cacheMaxEntryBytes:number; cacheDefaultTtlSeconds:number; cacheRedisConnectTimeoutMs:number; providerDnsServers:string[]; backupDirectory:string; backupRetentionDays:number; backupIntervalHours:number; backupOffsiteUrl:string|null; backupOffsiteToken:string|null; adminDiscordId:string|null; dashboardBridgeSecret:string; dashboardBridgeHost:string; dashboardBridgePort:number; dashboardAtlasBridgePort:number;
  customRolePickerEnabled:boolean; customRolePickerHost:string; customRolePickerPort:number;
  customRolesReconcileMinutes:number; customRolesMassArchiveThreshold:number; customRolePickerIdleTtl:number; customRolePickerMaxTtl:number; customRolesPublicUrl:string;
@@ -120,6 +126,11 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const cacheDefaultTtlSeconds=positive(env.CACHE_DEFAULT_TTL_SECONDS,300,"CACHE_DEFAULT_TTL_SECONDS");
  const cacheRedisConnectTimeoutMs=positive(env.CACHE_REDIS_CONNECT_TIMEOUT_MS,1500,"CACHE_REDIS_CONNECT_TIMEOUT_MS");
  const providerDnsServers=providerDnsServerList(env.PROVIDER_DNS_SERVERS);
+ const mullvadServerManifest=loadMullvadServerManifest();
+ const providerEgressProxyHost=env.PROVIDER_EGRESS_PROXY_HOST?.trim()||"mullvad-vpn";
+ const providerEgressRoutes=getMullvadEgressRoutes(mullvadServerManifest,providerEgressProxyHost);
+ const providerEgressRequestsPerMinute=positive(env.PROVIDER_EGRESS_REQUESTS_PER_MINUTE,30,"PROVIDER_EGRESS_REQUESTS_PER_MINUTE");
+ if(providerEgressRoutes.length&&!cacheRedisUrl)throw new Error("Mullvad provider egress requires REDIS_URL for shared per-exit rate coordination.");
  const backupDirectory=env.BACKUP_DIRECTORY?.trim()||"./data/backups";
  const backupRetentionDays=positive(env.BACKUP_RETENTION_DAYS,30,"BACKUP_RETENTION_DAYS");
  const backupIntervalHours=positive(env.BACKUP_INTERVAL_HOURS,24,"BACKUP_INTERVAL_HOURS");
@@ -210,7 +221,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const myAnimeListClientId=env.MAL_CLIENT_ID?.trim()||undefined;
  const traktClientId=env.TRAKT_CLIENT_ID?.trim()||undefined;
  const musicPollIntervalMinutes=positive(env.MUSIC_POLL_INTERVAL_MINUTES,10,"MUSIC_POLL_INTERVAL_MINUTES");
- return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,providerDnsServers,backupDirectory,backupRetentionDays,backupIntervalHours,backupOffsiteUrl,backupOffsiteToken,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,
+ return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,providerDnsServers,backupDirectory,backupRetentionDays,backupIntervalHours,backupOffsiteUrl,backupOffsiteToken,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,providerEgressRoutes,providerEgressRequestsPerMinute,
  ...(env.TMDB_BEARER_TOKEN?.trim()?{tmdbBearerToken:env.TMDB_BEARER_TOKEN.trim()}:{}),
  ...(env.GOOGLE_BOOKS_API_KEY?.trim()?{googleBooksApiKey:env.GOOGLE_BOOKS_API_KEY.trim()}:{}),
  ...(env.IGDB_CLIENT_ID?.trim()?{igdbClientId:env.IGDB_CLIENT_ID.trim()}:{}),

@@ -25,6 +25,8 @@ services:
       BOTASAURUS_MODE: "remote"
       BOTASAURUS_WORKER_URL: "http://botasaurus-worker:8765"
       BOTASAURUS_WORKER_TOKEN: ${BOTASAURUS_WORKER_TOKEN:?Set BOTASAURUS_WORKER_TOKEN in .env}
+      PROVIDER_EGRESS_PROXY_HOST: "mullvad-vpn"
+      MULLVAD_SERVERS_FILE: "/app/deploy/egress/mullvad-servers.json"
     depends_on:
       botasaurus-worker:
         condition: service_healthy
@@ -34,6 +36,7 @@ services:
       - ./data:/app/data
       - ./logs:/app/logs
       - ./runtime-home:/app/runtime-home
+      - ./deploy/egress/mullvad-servers.json:/app/deploy/egress/mullvad-servers.json:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=256m
@@ -49,6 +52,77 @@ services:
       timeout: 5s
       start_period: 45s
       retries: 3
+
+  provider-egress-config:
+    profiles:
+      - provider-egress
+    image: lemegeton:local
+    user: "0:0"
+    network_mode: "none"
+    entrypoint: ["node"]
+    command: ["/app/scripts/generate-provider-egress-gost-config.mjs"]
+    environment:
+      MULLVAD_SERVERS_FILE: "/app/deploy/egress/mullvad-servers.json"
+      PROVIDER_EGRESS_GOST_CONFIG_PATH: "/config/provider-egress-gost.json"
+    volumes:
+      - ./deploy/egress/mullvad-servers.json:/app/deploy/egress/mullvad-servers.json:ro
+      - provider-egress-config:/config
+    restart: "no"
+
+  mullvad-vpn:
+    profiles:
+      - provider-egress
+    image: qmcgaw/gluetun:v3.41.4
+    restart: unless-stopped
+    init: true
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: "mullvad"
+      VPN_TYPE: "wireguard"
+      WIREGUARD_PRIVATE_KEY: ${MULLVAD_WIREGUARD_PRIVATE_KEY:?Set MULLVAD_WIREGUARD_PRIVATE_KEY in .env}
+      WIREGUARD_ADDRESSES: ${MULLVAD_WIREGUARD_ADDRESSES:?Set MULLVAD_WIREGUARD_ADDRESSES in .env}
+      FIREWALL_INPUT_PORTS: "18080-18111"
+      TZ: "Europe/Vienna"
+    expose:
+      - "18080-18111"
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  provider-egress-gost:
+    profiles:
+      - provider-egress
+    image: gogost/gost:3.3.3
+    restart: unless-stopped
+    init: true
+    network_mode: "service:mullvad-vpn"
+    depends_on:
+      mullvad-vpn:
+        condition: service_healthy
+      provider-egress-config:
+        condition: service_completed_successfully
+    command:
+      - "-C"
+      - "/etc/gost/provider-egress-gost.json"
+    volumes:
+      - provider-egress-config:/etc/gost:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    stop_grace_period: 15s
 
   botasaurus-worker:
     build:
@@ -93,3 +167,4 @@ services:
 
 volumes:
   botasaurus-data:
+  provider-egress-config:
