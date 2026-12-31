@@ -103,6 +103,8 @@ pub async fn check_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+    use std::net::Ipv4Addr;
 
     #[test]
     fn forwarded_ip_is_ignored_when_peer_is_not_trusted() {
@@ -126,5 +128,23 @@ mod tests {
             client_ip(&trusted, &headers, Some("10.0.0.1".parse().unwrap())),
             "198.51.100.42"
         );
+    }
+
+    proptest! {
+        #[test]
+        fn untrusted_forwarded_addresses_never_override_the_peer(
+            peer_bytes in any::<[u8; 4]>(),
+            forwarded_bytes in any::<[u8; 4]>(),
+        ) {
+            let peer = IpAddr::V4(Ipv4Addr::from(peer_bytes));
+            let forwarded = Ipv4Addr::from(forwarded_bytes);
+            let mut headers = HeaderMap::new();
+            headers.insert("x-forwarded-for", forwarded.to_string().parse().unwrap());
+
+            prop_assert_eq!(
+                client_ip(&HashSet::new(), &headers, Some(peer)),
+                peer.to_string()
+            );
+        }
     }
 }

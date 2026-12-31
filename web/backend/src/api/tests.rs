@@ -9,12 +9,12 @@ use std::collections::HashSet;
 fn test_state() -> AppState {
     AppState::new(AppConfig {
         client_id: "client".to_string(),
-        client_secret: "secret".to_string(),
+        client_secret: "secret".to_string().into(),
         redirect_uri: "https://dashboard.example/oauth/callback".to_string(),
         public_origin: "https://dashboard.example".to_string(),
         bridge_url: "http://127.0.0.1:8091".to_string(),
         atlas_bridge_url: "http://127.0.0.1:8093".to_string(),
-        bridge_secret: "bridge-secret-with-at-least-thirty-two-characters".to_string(),
+        bridge_secret: "bridge-secret-with-at-least-thirty-two-characters".to_string().into(),
         picker_url: "http://127.0.0.1:8092".to_string(),
         bind_host: "127.0.0.1".to_string(),
         port: 8080,

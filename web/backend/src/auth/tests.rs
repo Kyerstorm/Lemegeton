@@ -176,12 +176,12 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         let (mock_url, server) = mock_discord_server().await;
         let config = crate::state::AppConfig {
             client_id: "555555555555555555".to_string(),
-            client_secret: "acceptance-secret".to_string(),
+            client_secret: "acceptance-secret".to_string().into(),
             redirect_uri: "http://localhost:8080/oauth/callback".to_string(),
             public_origin: "http://localhost:8080".to_string(),
             bridge_url: mock_url.clone(),
             atlas_bridge_url: mock_url.clone(),
-            bridge_secret: "acceptance-bridge-secret-with-32-bytes".to_string(),
+            bridge_secret: "acceptance-bridge-secret-with-32-bytes".to_string().into(),
             picker_url: "http://127.0.0.1:8092".to_string(),
             bind_host: "127.0.0.1".to_string(),
             port: 8080,
@@ -299,10 +299,10 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
 
     fn test_state() -> AppState {
         AppState::new(crate::state::AppConfig {
-            client_id: String::new(), client_secret: String::new(),
+            client_id: String::new(), client_secret: String::new().into(),
             redirect_uri: "http://localhost:8080/oauth/callback".to_string(),
             public_origin: "http://localhost:8080".to_string(),
-            bridge_url: "http://127.0.0.1:8091".to_string(), atlas_bridge_url: "http://127.0.0.1:8093".to_string(), bridge_secret: String::new(),
+            bridge_url: "http://127.0.0.1:8091".to_string(), atlas_bridge_url: "http://127.0.0.1:8093".to_string(), bridge_secret: String::new().into(),
             picker_url: "http://127.0.0.1:8092".to_string(), bind_host: "127.0.0.1".to_string(),
             port: 8080, secure_cookie: false, session_ttl: 3600,
             owner_ids: HashSet::new(), session_db_path: crate::store::temporary_database_path(), legacy_session_db_path: None, trusted_proxy_ips: HashSet::new(),
@@ -352,7 +352,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         let (mock_url, server) = mock_discord_server().await;
         let mut config = test_state().config.as_ref().clone();
         config.client_id = "555555555555555555".to_string();
-        config.client_secret = "oauth-secret".to_string();
+        config.client_secret = "oauth-secret".to_string().into();
         let mut state = AppState::new(config);
         state.cap = CapConfig::from_values(mock_url.clone(), "0123456789", "sk-test-secret").unwrap();
         state.discord_api_base = mock_url;

@@ -7,6 +7,7 @@ import {
   ProviderEgressPool,
   ProviderEgressUnavailableError,
 } from "@/helpers/integration/provider-egress.js";
+import { resolveApiProviderId } from "@/helpers/api/registry.js";
 
 const routes = [
   { id: "relay-one", proxyUrl: "http://127.0.0.1:18080" },
@@ -150,6 +151,13 @@ test("direct provider egress allows concurrent requests without proxy routes", a
   first.release();
   second.release();
   await pool.close();
+});
+
+test("provider aliases share one rate-limit identity", () => {
+  assert.equal(resolveApiProviderId("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"), "steam");
+  assert.equal(resolveApiProviderId("https://steamcommunity.com/actions/SearchApps/example"), "steam");
+  assert.equal(resolveApiProviderId("https://secure.soundcloud.com/oauth/token"), "soundcloud");
+  assert.equal(resolveApiProviderId("https://feeds.soundcloud.com/users/example/sounds.rss"), "soundcloud");
 });
 
 test("unregistered destinations retain the validated direct HTTP dispatcher", async () => {

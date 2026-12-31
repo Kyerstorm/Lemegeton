@@ -34,13 +34,13 @@ use std::{
 
         let mut config = test_state().config.as_ref().clone();
         config.bridge_url = format!("http://{address}");
-        config.bridge_secret = "acceptance-bridge-secret-0123456789".to_string();
+        config.bridge_secret = "acceptance-bridge-secret-0123456789".to_string().into();
         let state = AppState::new(config);
         let result = bridge_json(&state, Method::GET, "/guilds", None).await.unwrap();
         assert_eq!(result["guilds"][0]["id"], "12345678901234567");
 
         let mut incorrect_config = state.config.as_ref().clone();
-        incorrect_config.bridge_secret = "incorrect-bridge-secret-0123456789".to_string();
+        incorrect_config.bridge_secret = "incorrect-bridge-secret-0123456789".to_string().into();
         let unauthorized = bridge_json(&AppState::new(incorrect_config), Method::GET, "/guilds", None)
             .await.unwrap_err();
         assert_eq!(unauthorized.status, StatusCode::SERVICE_UNAVAILABLE);
@@ -89,7 +89,7 @@ use std::{
 
         let mut config = test_state().config.as_ref().clone();
         config.bridge_url = format!("http://{redirect_address}");
-        config.bridge_secret = "acceptance-bridge-secret-0123456789".to_string();
+        config.bridge_secret = "acceptance-bridge-secret-0123456789".to_string().into();
         let state = AppState::new(config);
         let result = bridge_json(&state, Method::GET, "/guilds", None).await;
 
@@ -103,10 +103,10 @@ use std::{
 
     fn test_state() -> AppState {
         AppState::new(AppConfig {
-            client_id: "client".to_string(), client_secret: "secret".to_string(),
+            client_id: "client".to_string(), client_secret: "secret".to_string().into(),
             redirect_uri: "https://dashboard.example/oauth/callback".to_string(),
             public_origin: "https://dashboard.example".to_string(),
-            bridge_url: "http://127.0.0.1:8091".to_string(), atlas_bridge_url: "http://127.0.0.1:8093".to_string(), bridge_secret: "bridge".to_string(),
+            bridge_url: "http://127.0.0.1:8091".to_string(), atlas_bridge_url: "http://127.0.0.1:8093".to_string(), bridge_secret: "bridge".to_string().into(),
             picker_url: "http://127.0.0.1:8092".to_string(), bind_host: "127.0.0.1".to_string(),
             port: 8080, secure_cookie: true, session_ttl: 3600,
             owner_ids: HashSet::new(), session_db_path: crate::store::temporary_database_path(), legacy_session_db_path: None, trusted_proxy_ips: HashSet::new(),
