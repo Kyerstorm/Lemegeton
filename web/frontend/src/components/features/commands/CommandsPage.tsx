@@ -29,7 +29,6 @@ interface CommandsPageProps {
   loaded: boolean;
   errorStatus: number | null;
   onRetry: () => void;
-  commandGuideUrl: (command: Command) => string;
   onCopyCommand: (command: Command) => void;
   onOpenCommandAccess: (command: Command) => void;
   accessLoading: boolean;
@@ -76,7 +75,6 @@ export function CommandsPage({
   loaded,
   errorStatus,
   onRetry,
-  commandGuideUrl,
   onCopyCommand,
   onOpenCommandAccess,
   accessLoading,
@@ -167,7 +165,6 @@ export function CommandsPage({
           operationBusy={operationBusy}
           accessLoading={accessLoading}
           accessSaving={accessSaving}
-          guideUrl={commandGuideUrl}
           onCopy={copyCommandInvocation}
           onOpenAccess={openCommandAccess}
           onToggle={toggleCommand}

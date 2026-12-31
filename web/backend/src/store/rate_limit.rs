@@ -10,7 +10,7 @@ impl DashboardStore {
         window_seconds: u64,
         maximum: usize,
     ) -> Result<bool, String> {
-        let subject = if scope == "write" {
+        let subject = if matches!(scope, "write" | "admin-mfa") {
             super::session_storage_key(subject)
         } else {
             subject.to_string()

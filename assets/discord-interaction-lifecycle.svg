@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="interaction-title interaction-desc" focusable="false">
+  <title id="interaction-title">Lemegeton Discord interaction lifecycle</title>
+  <desc id="interaction-desc">A Discord interaction enters the single gateway listener in bot.ts, passes through telemetry and routeInteraction, then guild interactions pass the ordered consent, command-access, feature-availability and retention gates before registry dispatch. Command handlers preserve autocomplete, modal, reply and component-update acknowledgements. Direct-message Relay invitations use a narrow separate path. Errors are sanitized, security-audited, linked to a diagnostic reference when guild-scoped, and answered according to the interaction's acknowledgement state.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .eyebrow { font-size: 12px; font-weight: 650; letter-spacing: 1.8px; fill: #737873; }
+      .title { font-size: 35px; font-weight: 600; letter-spacing: -1px; fill: #202320; }
+      .subtitle { font-size: 15px; fill: #656b65; }
+      .card { fill: #fbfbf8; stroke: #c9cdc6; stroke-width: 1.15; }
+      .focus { fill: #f7f3ef; stroke: #9c7668; stroke-width: 1.4; }
+      .soft { fill: #f0f1ed; stroke: #d7dad4; stroke-width: 1; }
+      .rule { stroke: #d8dbd5; stroke-width: 1; }
+      .arrow { fill: none; stroke: #7d837c; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
+      .dash { fill: none; stroke: #9b8176; stroke-width: 1.4; stroke-dasharray: 5 5; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#focus-arrow); }
+      .index { font-size: 10px; font-weight: 650; letter-spacing: 1.2px; fill: #858b83; }
+      .heading { font-size: 18px; font-weight: 650; fill: #252a25; }
+      .code { font-size: 12px; font-weight: 600; fill: #3a403a; }
+      .body { font-size: 12px; fill: #626a62; }
+      .small { font-size: 11px; fill: #7a8179; }
+      .branch-title { font-size: 16px; font-weight: 650; fill: #272d28; }
+      .tag { font-size: 10px; font-weight: 650; letter-spacing: 1px; fill: #8a756d; }
+    </style>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#7d837c"/>
+    </marker>
+    <marker id="focus-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#9b8176"/>
+    </marker>
+  </defs>
+
+  <rect width="1440" height="900" fill="#f7f7f4"/>
+  <text x="64" y="58" class="eyebrow">LEMEGETON / DISCORD ROUTING</text>
+  <text x="64" y="108" class="title">Every interaction crosses the same gates.</text>
+  <text x="64" y="138" class="subtitle">One gateway listener, one command registry, and acknowledgement paths that respect Discord's response rules.</text>
+
+  <text x="64" y="190" class="eyebrow">01 / INGRESS → POLICY → DISPATCH</text>
+
+  <g>
+    <rect x="64" y="218" width="190" height="174" rx="8" class="card"/>
+    <text x="84" y="246" class="index mono">01 · GATEWAY</text>
+    <text x="84" y="280" class="heading">Discord client</text>
+    <path d="M84 296 H234" class="rule"/>
+    <text x="84" y="325" class="code mono">InteractionCreate</text>
+    <text x="84" y="350" class="body">Slash · autocomplete</text>
+    <text x="84" y="371" class="body">Buttons · selects · modals</text>
+
+    <path d="M254 305 H286" class="arrow"/>
+
+    <rect x="294" y="218" width="220" height="174" rx="8" class="card"/>
+    <text x="314" y="246" class="index mono">02 · ROUTER</text>
+    <text x="314" y="280" class="heading">bot.ts</text>
+    <path d="M314 296 H494" class="rule"/>
+    <text x="314" y="325" class="code mono">withTelemetrySpan()</text>
+    <text x="314" y="350" class="code mono">routeInteraction()</text>
+    <text x="314" y="371" class="body">DM and guild paths split here.</text>
+
+    <path d="M514 305 H546" class="arrow"/>
+
+    <rect x="554" y="218" width="260" height="174" rx="8" class="focus"/>
+    <text x="574" y="246" class="tag mono">03 · GLOBAL ENFORCEMENT</text>
+    <text x="574" y="280" class="heading">Guild policy gates</text>
+    <path d="M574 296 H794" class="rule"/>
+    <text x="574" y="324" class="body">Consent action · channel/role access</text>
+    <text x="574" y="347" class="body">Current consent · feature availability</text>
+    <text x="574" y="370" class="body">Retention setup · disabled controls</text>
+
+    <path d="M814 305 H846" class="arrow"/>
+
+    <rect x="854" y="218" width="200" height="174" rx="8" class="card"/>
+    <text x="874" y="246" class="index mono">04 · RESOLUTION</text>
+    <text x="874" y="280" class="heading">Command map</text>
+    <path d="M874 296 H1034" class="rule"/>
+    <text x="874" y="325" class="code mono">commandByName</text>
+    <text x="874" y="350" class="body">Built from</text>
+    <text x="874" y="371" class="code mono">src/registry.ts</text>
+
+    <path d="M1054 305 H1086" class="arrow"/>
+
+    <rect x="1094" y="218" width="282" height="174" rx="8" class="card"/>
+    <text x="1114" y="246" class="index mono">05 · HANDLER + ACK</text>
+    <text x="1114" y="280" class="heading">Command execution</text>
+    <path d="M1114 296 H1356" class="rule"/>
+    <text x="1114" y="325" class="body">Autocomplete → respond()</text>
+    <text x="1114" y="348" class="body">Slash / modal → reply path</text>
+    <text x="1114" y="371" class="body">Component → update or reply</text>
+  </g>
+
+  <path d="M404 392 V438 H254" class="dash"/>
+  <path d="M1235 392 V438 H1120" class="dash"/>
+
+  <rect x="64" y="454" width="430" height="230" rx="10" class="soft"/>
+  <text x="88" y="488" class="index mono">EXCEPTION / NO GUILD CONTEXT</text>
+  <text x="88" y="522" class="branch-title">Direct-message route</text>
+  <path d="M88 538 H470" class="rule"/>
+  <text x="88" y="567" class="body">Only verified Relay invitation buttons proceed.</text>
+  <text x="88" y="591" class="body">Accept checks consent, retention setup and Relay enabled.</text>
+  <text x="88" y="615" class="body">Other DMs receive the server-only response;</text>
+  <text x="88" y="639" class="body">autocomplete returns an empty list.</text>
+  <text x="88" y="666" class="small">Decline remains available without the accept-only gates.</text>
+
+  <rect x="522" y="454" width="854" height="230" rx="10" class="card"/>
+  <text x="546" y="488" class="index mono">ACKNOWLEDGEMENT / RESPONSE CONTRACT</text>
+  <text x="546" y="522" class="branch-title">Loading is selected by interaction type, not guessed after execution.</text>
+  <path d="M546 538 H1352" class="rule"/>
+
+  <rect x="546" y="558" width="246" height="96" rx="7" class="soft"/>
+  <text x="564" y="584" class="code mono">Chat input</text>
+  <text x="564" y="609" class="body">Modal-opening actions reply</text>
+  <text x="564" y="632" class="body">directly; other actions use</text>
+  <text x="564" y="648" class="small mono">withFakeLoading("reply")</text>
+
+  <rect x="810" y="558" width="246" height="96" rx="7" class="soft"/>
+  <text x="828" y="584" class="code mono">Components</text>
+  <text x="828" y="609" class="body">Modal launch stays direct;</text>
+  <text x="828" y="632" class="body">other handlers use reply or update</text>
+  <text x="828" y="648" class="small mono">withFakeLoading("reply" | "update")</text>
+
+  <rect x="1074" y="558" width="278" height="96" rx="7" class="soft"/>
+  <text x="1092" y="584" class="code mono">Modal submit</text>
+  <text x="1092" y="609" class="body">Uses the ephemeral reply loading</text>
+  <text x="1092" y="632" class="body">path; handled results keep the</text>
+  <text x="1092" y="648" class="small">command's established response.</text>
+
+  <rect x="64" y="722" width="1312" height="112" rx="10" class="focus"/>
+  <text x="88" y="756" class="tag mono">FAILURE PATH / CENTRAL ERROR BOUNDARY</text>
+  <text x="88" y="788" class="branch-title">Safe message → security event → issue reference (guild scope) → state-aware Discord response</text>
+  <text x="88" y="814" class="body">respondWithError chooses an initial reply, editReply or ephemeral followUp from the interaction's deferred/replied state.</text>
+
+  <text x="64" y="872" class="small">The diagram summarizes bot.ts routing. Command-specific permission checks and domain validation remain inside their feature handlers.</text>
+  <text x="1376" y="872" class="small mono" text-anchor="end">INTERACTION / V3</text>
+</svg>

@@ -22,12 +22,13 @@ import {
   consentRequestSchema,
   createSaveCommandSettingsRequestSchema,
   dashboardIssueRequestSchema,
+  adminPrincipalRequestSchema,
   saveCommandAccessRequestSchema,
   setCommandRequestSchema,
 } from "./request-schemas.js";
 import { createIssueLog } from "../runtime/issue-logs.js";
 import { getCommandAccessPolicies, saveCommandAccessPolicy, type RoleAccessMode, type ChannelAccessMode } from "../commands/command-access.js";
-import { isBotModerator } from "../commands/moderation.js";
+import { changeGlobalAdminPrincipal, getGlobalAdminAccess, listGlobalAdminPrincipals } from "./admin.js";
 import { dashboardConsentStatus, saveCurrentConsent } from "../security/terms-consent.js";
 import {
   atlasProviderReference,
@@ -825,11 +826,47 @@ async function handleRequest(
     return;
   }
 
+  const adminAccessRoute = /^\/admin\/access\/(\d{17,20})$/.exec(url.pathname);
+  if (request.method === "GET" && adminAccessRoute) {
+    jsonResponse(response, 200, await getGlobalAdminAccess(adminAccessRoute[1]!, config.adminDiscordId));
+    return;
+  }
+
   const moderatorRoute = /^\/moderators\/(\d{17,20})$/.exec(url.pathname);
   if (request.method === "GET" && moderatorRoute) {
-    jsonResponse(response, 200, {
-      moderator: await isBotModerator(moderatorRoute[1]!, config.adminDiscordId),
-    });
+    const access = await getGlobalAdminAccess(moderatorRoute[1]!, config.adminDiscordId);
+    jsonResponse(response, 200, { moderator: access.developer || access.owner });
+    return;
+  }
+
+  if (request.method === "GET" && url.pathname === "/admin/principals") {
+    const actorId = url.searchParams.get("actor_id") ?? "";
+    const access = await getGlobalAdminAccess(actorId, config.adminDiscordId);
+    if (!access.owner && !access.developer) {
+      errorResponse(response, 403, "Only developers can inspect the global administrator registry.");
+      return;
+    }
+    jsonResponse(response, 200, await listGlobalAdminPrincipals());
+    return;
+  }
+
+  if ((request.method === "POST" || request.method === "DELETE") && url.pathname === "/admin/principals") {
+    let body: Record<string, unknown>;
+    try { body = await readJson(request); }
+    catch {
+      errorResponse(response, 400, "The administrator change request is invalid.");
+      return;
+    }
+    const parsed = adminPrincipalRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      errorResponse(response, 400, "The administrator change request contains invalid fields.");
+      return;
+    }
+    const result = await changeGlobalAdminPrincipal(
+      client, config.adminDiscordId, parsed.data.actor_id, parsed.data.user_id,
+      parsed.data.role, request.method === "POST" ? "add" : "remove",
+    );
+    jsonResponse(response, 200, result);
     return;
   }
 

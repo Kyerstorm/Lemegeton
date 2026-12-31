@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { open } from "node:fs/promises";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 
@@ -30,6 +31,7 @@ const startedAt = new Date().toISOString();
 const runStarted = performance.now();
 const results = [];
 const findings = [];
+let reportCreated = false;
 let completedLevels = 0;
 let attemptedRequests = 0;
 let successfulRequests = 0;
@@ -37,7 +39,7 @@ let totalFailures = 0;
 
 async function persistReport(status) {
   if (!reportPath) return;
-  await writeFile(reportPath, JSON.stringify({
+  const report = JSON.stringify({
     schema_version: 1,
     status,
     base_url: baseUrl,
@@ -68,7 +70,16 @@ async function persistReport(status) {
     },
     levels: results,
     findings,
-  }, null, 2) + "\n", "utf8");
+  }, null, 2) + "\n";
+  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_NOFOLLOW
+    | (reportCreated ? fsConstants.O_TRUNC : fsConstants.O_EXCL);
+  const file = await open(reportPath, flags, 0o600);
+  try {
+    await file.writeFile(report, "utf8");
+    reportCreated = true;
+  } finally {
+    await file.close();
+  }
 }
 
 try {
@@ -88,7 +99,7 @@ try {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     redirect: "manual",
   });
-  if (warmup.status !== 200) throw new Error("Dashboard warm-up failed: HTTP " + warmup.status + ".");
+  if (warmup.status !== 200) throw new Error("Dashboard warm-up returned an unexpected response.");
   await warmup.arrayBuffer();
 
   process.stdout.write("Dashboard stress profile: 50 levels; full-scale Level 50 = " +
@@ -124,11 +135,11 @@ try {
           const body = await response.arrayBuffer();
           if (response.status !== 200 || (route.requireBody && body.byteLength === 0)) {
             failures += 1;
-            if (failureSamples.length < 20) failureSamples.push(route.path + ": HTTP " + response.status + ", " + body.byteLength + " bytes");
+            if (failureSamples.length < 20) failureSamples.push(route.path + ": unexpected HTTP response");
           }
         } catch (error) {
           failures += 1;
-          if (failureSamples.length < 20) failureSamples.push(route.path + ": " + (error?.message ?? String(error)));
+          if (failureSamples.length < 20) failureSamples.push(route.path + ": request failed");
         } finally {
           latencies.push(performance.now() - requestStarted);
           completed += 1;
@@ -182,10 +193,10 @@ try {
         signal: AbortSignal.timeout(5000), redirect: "manual",
       });
       if (response.status === 200) recoveryPassed += 1;
-      else findings.push("Recovery probe " + (index + 1) + ": HTTP " + response.status + ".");
+      else findings.push("Recovery readiness probe returned an unexpected response.");
       await response.arrayBuffer();
     } catch (error) {
-      findings.push("Recovery probe " + (index + 1) + ": " + (error?.message ?? String(error)) + ".");
+      findings.push("Recovery readiness probe failed.");
     }
   }
   if (completedLevels !== LEVELS) findings.push("Only " + completedLevels + " of " + LEVELS + " stress levels completed.");

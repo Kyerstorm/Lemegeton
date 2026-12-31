@@ -5,8 +5,10 @@ ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_BASE_URL=${NEXT_PUBLIC_BASE_URL} \
     NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 COPY web/frontend/package.json web/frontend/tsconfig.json web/frontend/next.config.ts web/frontend/next-env.d.ts ./
+COPY web/frontend/postcss.config.mjs ./postcss.config.mjs
 COPY web/frontend/app ./app
 COPY web/frontend/src ./src
+COPY web/frontend/public ./public
 COPY web/frontend/scripts ./scripts
 COPY docs/legal /src/docs/legal
 RUN npm install --no-audit --no-fund \
@@ -67,9 +69,9 @@ COPY bot.ts ./
 COPY src ./src
 COPY --from=bla-native-header /tmp/bla_shield.h ./src/utility/database/rocksdb/bla_shield.h
 COPY helpers ./helpers
-COPY web/frontend/src/Components/Features/CustomRoles ./web/frontend/src/Components/Features/CustomRoles
-COPY web/frontend/src/Components/Features/Overview ./web/frontend/src/Components/Features/Overview
-COPY web/frontend/src/Lib/api.ts ./web/frontend/src/Lib/api.ts
+COPY web/frontend/src/components/features/customroles ./web/frontend/src/components/features/customroles
+COPY web/frontend/src/components/features/overview ./web/frontend/src/components/features/overview
+COPY web/frontend/src/lib/api.ts ./web/frontend/src/lib/api.ts
 COPY --from=rust-builder /src/target/release/liblemegeton_storage_node.so ./build/Release/lemegeton_storage.node
 ENV LEMEGETON_PREBUILT_LIBSQL_ADDON=1
 RUN npm install --no-audit --no-fund \

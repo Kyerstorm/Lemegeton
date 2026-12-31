@@ -127,6 +127,10 @@ impl DashboardStore {
             "DELETE FROM dashboard_rate_events WHERE scope = 'write' AND subject = ?1",
             vec![text(session_key)],
         ).await?;
+        transaction.query(
+            "DELETE FROM dashboard_admin_sessions WHERE session_id = ?1",
+            vec![text(super::session_storage_key(session_id))],
+        ).await?;
         transaction.commit().await?;
         Ok(())
     }

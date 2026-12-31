@@ -32,6 +32,6 @@ When touching issue references, update and test all of these together:
 - `src/utility/database/libsql/database.ts`: `issue_logs.issue_hash` check constraint.
 - `src/standalone/feedback.ts`: modal max length, placeholder, validation text, and originating-guild check.
 - `src/standalone/log.ts`: required option length, help text, moderator authorization, full sanitized JSON attachment, and source-message link when the failed event originated from a Discord message.
-- `tests/issue-logs.test.ts`: exact length, hex format, per-occurrence uniqueness, and invalid-length cases.
+- `src/tests/issue-logs.test.ts`: exact length, hex format, per-occurrence uniqueness, and invalid-length cases.
 
 Never make only the generator change. The schema, both command surfaces, and tests must keep the same 40-character contract.

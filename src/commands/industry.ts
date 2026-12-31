@@ -7,7 +7,6 @@ import {
   EmbedBuilder,
   MessageFlags,
   SlashCommandBuilder,
-  StringSelectMenuBuilder,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,

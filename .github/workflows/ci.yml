@@ -484,7 +484,7 @@ jobs:
       - name: Validate Cap Compose configuration
         env:
           ADMIN_KEY: cap-ci-compose-validation-only
-        run: docker compose --env-file /dev/null --file web/cap/docker-compose.yml config --quiet
+        run: docker compose --env-file /dev/null --file web/docker-compose.yml config --quiet
       - name: Build complete production image
         id: image
         run: docker build --pull --progress=plain --tag lemegeton:ci .
@@ -496,7 +496,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$(docker image inspect lemegeton:ci --format '{{.Config.User}}')" = "10001:10001"
-          docker image inspect lemegeton:ci --format '{{.Config.Healthcheck.Test}}' | grep -Fq 'http://127.0.0.1:8080/login'
+          docker image inspect lemegeton:ci --format '{{.Config.Healthcheck.Test}}' | grep -Fq 'http://127.0.0.1:8080/health/ready'
           docker run --rm --entrypoint /bin/bash lemegeton:ci -ec '
             test "$(id -u)" = "10001"
             test -x /app/scripts/start.sh

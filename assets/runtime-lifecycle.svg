@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="runtime-title runtime-desc">
+  <title id="runtime-title">Lemegeton v3 runtime startup and shutdown</title>
+  <desc id="runtime-desc">Five ordered startup stages initialize telemetry and keys, open and verify the database, prepare cache and schemas, bind the private Atlas bridge and log in to Discord, then start gateway-ready workers and schedulers. Four shutdown stages stop timers and drain active work, stop scheduled services, stop workers and bridges before destroying the Discord client, then close cache, RocksDB, libSQL and telemetry.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .eyebrow { font-size: 13px; font-weight: 650; letter-spacing: 2px; fill: #737873; }
+      .title { font-size: 36px; font-weight: 600; letter-spacing: -1.1px; fill: #202320; }
+      .subtitle { font-size: 15px; fill: #656b65; }
+      .lane { fill: #f0f1ed; stroke: #d7dad4; stroke-width: 1; }
+      .node { fill: #fbfbf8; stroke: #c9cdc6; stroke-width: 1.15; }
+      .focal { fill: #f7f3ef; stroke: #9c7668; stroke-width: 1.4; }
+      .rule { stroke: #d8dbd5; stroke-width: 1; }
+      .arrow { fill: none; stroke: #7d837c; stroke-width: 1.6; stroke-linecap: round; }
+      .index { font-size: 11px; font-weight: 650; letter-spacing: 1.2px; fill: #838982; }
+      .node-title { font-size: 17px; font-weight: 650; fill: #272b27; }
+      .code { font-size: 12px; font-weight: 600; fill: #3a403a; }
+      .detail { font-size: 12px; fill: #656c65; }
+      .step { font-size: 10px; font-weight: 650; letter-spacing: 1px; fill: #8a756d; }
+      .footer { font-size: 12px; fill: #767d75; }
+    </style>
+    <marker id="runtime-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#7d837c"/>
+    </marker>
+  </defs>
+
+  <rect width="1440" height="900" fill="#f7f7f4"/>
+  <text x="64" y="58" class="eyebrow">LEMEGETON / RUNTIME</text>
+  <text x="64" y="108" class="title">Startup is gated. Shutdown is ordered.</text>
+  <text x="64" y="138" class="subtitle">One Node.js process owns the Discord client, private bridges, workers and shared storage lifecycle.</text>
+
+  <rect x="64" y="178" width="1312" height="284" rx="12" class="lane"/>
+  <text x="88" y="212" class="eyebrow">01 / STARTUP — BEFORE AND AFTER GATEWAY READY</text>
+
+  <g>
+    <rect x="88" y="244" width="224" height="184" rx="8" class="node"/>
+    <text x="108" y="272" class="index mono">01 · FOUNDATION</text>
+    <text x="108" y="307" class="node-title">Telemetry &amp; keys</text>
+    <path d="M108 322 H292" class="rule"/>
+    <text x="108" y="350" class="code mono">initializeTelemetry()</text>
+    <text x="108" y="376" class="code mono">activeBackupEncryptionKeyId()</text>
+    <text x="108" y="404" class="detail">Validate required key material.</text>
+
+    <path d="M312 336 H337" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="344" y="244" width="224" height="184" rx="8" class="node"/>
+    <text x="364" y="272" class="index mono">02 · DURABLE STATE</text>
+    <text x="364" y="307" class="node-title">Database &amp; audit</text>
+    <path d="M364 322 H548" class="rule"/>
+    <text x="364" y="350" class="code mono">initDatabase()</text>
+    <text x="364" y="376" class="code mono">verifySecurityAuditLedger()</text>
+    <text x="364" y="404" class="detail">Fail startup if integrity fails.</text>
+
+    <path d="M568 336 H593" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="600" y="244" width="224" height="184" rx="8" class="node"/>
+    <text x="620" y="272" class="index mono">03 · LOCAL STATE</text>
+    <text x="620" y="307" class="node-title">Cache &amp; schemas</text>
+    <path d="M620 322 H804" class="rule"/>
+    <text x="620" y="350" class="code mono">openCache()</text>
+    <text x="620" y="376" class="code mono">init*Schema()</text>
+    <text x="620" y="404" class="detail">Start backup scheduling.</text>
+
+    <path d="M824 336 H849" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="856" y="244" width="224" height="184" rx="8" class="focal"/>
+    <text x="876" y="272" class="step mono">04 · CONNECTION GATE</text>
+    <text x="876" y="307" class="node-title">Bind &amp; log in</text>
+    <path d="M876 322 H1060" class="rule"/>
+    <text x="876" y="350" class="code mono">startAtlasBridge()</text>
+    <text x="876" y="376" class="code mono">client.login()</text>
+    <text x="876" y="404" class="detail">Private bridge, then Discord.</text>
+
+    <path d="M1080 336 H1105" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="1112" y="244" width="240" height="184" rx="8" class="node"/>
+    <text x="1132" y="272" class="index mono">05 · CLIENT READY</text>
+    <text x="1132" y="307" class="node-title">Start services</text>
+    <path d="M1132 322 H1332" class="rule"/>
+    <text x="1132" y="350" class="code mono">outbox · schedulers</text>
+    <text x="1132" y="376" class="code mono">picker · dashboard bridge</text>
+    <text x="1132" y="404" class="detail">Reconcile guild state and work.</text>
+  </g>
+
+  <rect x="64" y="498" width="1312" height="304" rx="12" class="lane"/>
+  <text x="88" y="532" class="eyebrow">02 / SHUTDOWN — SIGNAL HANDLERS SHARE ONE IDEMPOTENT PATH</text>
+
+  <g>
+    <rect x="88" y="568" width="288" height="198" rx="8" class="node"/>
+    <text x="108" y="596" class="index mono">01 · QUIESCE</text>
+    <text x="108" y="632" class="node-title">Stop new cycles</text>
+    <path d="M108 648 H356" class="rule"/>
+    <text x="108" y="678" class="code mono">clearInterval()</text>
+    <text x="108" y="704" class="code mono">drain dailyWorkerPromise</text>
+    <text x="108" y="738" class="detail">Stop outbox and backup scheduler.</text>
+
+    <path d="M376 667 H409" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="416" y="568" width="288" height="198" rx="8" class="node"/>
+    <text x="436" y="596" class="index mono">02 · SCHEDULED SERVICES</text>
+    <text x="436" y="632" class="node-title">Stop feature workers</text>
+    <path d="M436 648 H684" class="rule"/>
+    <text x="436" y="678" class="code mono">notifications · music</text>
+    <text x="436" y="704" class="code mono">capsules · council · expedition</text>
+    <text x="436" y="738" class="detail">Stop tracker and audit timer.</text>
+
+    <path d="M704 667 H737" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="744" y="568" width="288" height="198" rx="8" class="node"/>
+    <text x="764" y="596" class="index mono">03 · INGRESS &amp; WORKERS</text>
+    <text x="764" y="632" class="node-title">Close private surfaces</text>
+    <path d="M764 648 H1012" class="rule"/>
+    <text x="764" y="678" class="code mono">Botasaurus · Firecrawl</text>
+    <text x="764" y="704" class="code mono">picker · dashboard · Discord</text>
+    <text x="764" y="738" class="detail">Close Atlas after client destroy.</text>
+
+    <path d="M1032 667 H1065" class="arrow" marker-end="url(#runtime-arrow)"/>
+
+    <rect x="1072" y="568" width="280" height="198" rx="8" class="node"/>
+    <text x="1092" y="596" class="index mono">04 · PERSISTENCE</text>
+    <text x="1092" y="632" class="node-title">Close storage</text>
+    <path d="M1092 648 H1332" class="rule"/>
+    <text x="1092" y="678" class="code mono">closeCache()</text>
+    <text x="1092" y="704" class="code mono">closeRocksDb() · closeDatabase()</text>
+    <text x="1092" y="738" class="detail">Flush telemetry last.</text>
+  </g>
+
+  <text x="64" y="850" class="footer">Startup order reflects bot.ts and the ClientReady listener. Shutdown continues after individual stop failures so later resources can still close.</text>
+  <text x="1376" y="850" text-anchor="end" class="footer mono">RUNTIME / V3</text>
+</svg>

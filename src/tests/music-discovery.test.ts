@@ -34,8 +34,28 @@ test("MusicBrainz artist search normalizes identity and origin metadata", () => 
     beginDate: "2012",
     disambiguation: "Irish band",
     score: 98,
+    providerLinks: [],
   });
   assert.deepEqual(parseMusicBrainzArtists({ artists: [{ name: "Missing ID" }] }), []);
+
+  const linked = parseMusicBrainzArtists({
+    artists: [{
+      id: "12345678-1234-1234-1234-123456789012",
+      name: "Artist",
+      relations: [
+        { url: { resource: "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb" } },
+        { url: { resource: "https://www.youtube.com/channel/UC1234567890123456789012" } },
+        { url: { resource: "https://soundcloud.com/artist-name" } },
+        { url: { resource: "https://example.com/artist-name" } },
+        { url: { resource: "http://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb" } },
+      ],
+    }],
+  });
+  assert.deepEqual(linked[0]?.providerLinks, [
+    { provider: "spotify", url: "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb" },
+    { provider: "youtube", url: "https://www.youtube.com/channel/UC1234567890123456789012" },
+    { provider: "soundcloud", url: "https://soundcloud.com/artist-name" },
+  ]);
 });
 
 test("MusicBrainz discography groups release editions by release-group identity", () => {
@@ -55,6 +75,65 @@ test("MusicBrainz discography groups release editions by release-group identity"
     secondaryTypes: ["Live"],
     firstReleaseDate: "2024-04-01",
   });
+});
+
+test("MusicBrainz release search separates recent and upcoming catalogue results", async () => {
+  const recentDate = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const futureDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const oldDate = new Date(Date.now() - 500 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const requests: URL[] = [];
+  const fetcher: typeof fetch = async input => {
+    requests.push(new URL(String(input)));
+    return new Response(JSON.stringify({
+      "release-groups": [
+        {
+          id: "52345678-1234-1234-1234-123456789012",
+          title: "Recent release",
+          "primary-type": "Album",
+          "first-release-date": recentDate,
+          "artist-credit": [{ name: "Example Artist" }],
+        },
+        {
+          id: "62345678-1234-1234-1234-123456789012",
+          title: "Upcoming release",
+          "primary-type": "Single",
+          "first-release-date": futureDate,
+          "artist-credit": [{ name: "Example Artist" }],
+        },
+        {
+          id: "72345678-1234-1234-1234-123456789012",
+          title: "Outside the window",
+          "primary-type": "Album",
+          "first-release-date": oldDate,
+          "artist-credit": [{ name: "Example Artist" }],
+        },
+        {
+          id: "82345678-1234-1234-1234-123456789012",
+          title: "No date",
+          "primary-type": "EP",
+          "artist-credit": [{ name: "Example Artist" }],
+        },
+      ],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const discovery = new MusicDiscovery({} as never, fetcher, 0);
+  const recent = await discovery.searchReleaseGroups("Example Artist", "recent");
+  const upcoming = await discovery.searchReleaseGroups("Example Artist", "upcoming");
+  await discovery.searchReleaseGroups("AC/DC (Live)", "recent");
+
+  assert.deepEqual(recent.map(group => group.title), ["Recent release"]);
+  assert.deepEqual(upcoming.map(group => group.title), ["Upcoming release"]);
+  assert.equal(recent[0]?.artistCredit, "Example Artist");
+  assert.ok(requests.every(url => url.hostname === "musicbrainz.org" && url.pathname === "/ws/2/release-group"));
+  const recentQuery = requests[0]?.searchParams.get("query") ?? "";
+  const escapedQuery = requests[2]?.searchParams.get("query") ?? "";
+  assert.match(recentQuery, /releasegroup:/);
+  assert.match(recentQuery, /artistname:/);
+  assert.match(recentQuery, /firstreleasedate:/);
+  assert.equal(requests[0]?.searchParams.get("limit"), "50");
+  assert.notEqual(requests[0]?.searchParams.get("query"), requests[1]?.searchParams.get("query"));
+  assert.ok(escapedQuery.includes("AC\\/DC"));
+  assert.ok(escapedQuery.includes("\\(Live\\)"));
 });
 
 test("Release Radar filters, sorts and excludes future or out-of-window MusicBrainz records", async () => {

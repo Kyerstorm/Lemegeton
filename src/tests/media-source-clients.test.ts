@@ -5,6 +5,7 @@ import {
   MediaSourceClients,
   parseBookBrainzSearch,
   parseMalResults,
+  parseTvdbSearch,
   parseRedditSearch,
   parseShikimoriResults,
 } from "../../helpers/integration/metadata/media-source-clients.js";
@@ -22,6 +23,15 @@ test("MyAnimeList parsing keeps only general-audience and teen ratings", () => {
   assert.deepEqual(results.map(item => item.title), ["General title", "Teen title"]);
   assert.deepEqual(results.map(item => item.ageRating), ["G", "PG-13"]);
   assert.ok(results.every(item => item.url.includes("/anime/")));
+});
+
+test("provider summaries decode only one entity layer", () => {
+  const results = parseTvdbSearch({ data: [{
+    id: 21,
+    name: "Example series",
+    overview: "&amp;quot;quoted&amp;quot;",
+  }] });
+  assert.equal(results[0]?.summary, "&quot;quoted&quot;");
 });
 
 test("Shikimori parsing keeps only G, PG and PG-13 records", () => {

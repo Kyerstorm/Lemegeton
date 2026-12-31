@@ -1,1 +1,48 @@
-import {readFile} from "node:fs/promises";import {createHash} from "node:crypto";import path from "node:path";const file=process.env.BACKUP_MANIFEST;if(!file){console.log("SKIP: set BACKUP_MANIFEST; this check is read-only");process.exit(0);}try{const m=JSON.parse(await readFile(file,"utf8")),base=path.dirname(path.resolve(file));if(!Array.isArray(m.files)||!m.files.length)throw Error("manifest files[] is required");for(const item of m.files){const p=path.resolve(base,item.path);if(!p.startsWith(base+path.sep))throw Error("manifest path escapes backup directory");const sum=createHash("sha256").update(await readFile(p)).digest("hex");if(sum!==item.sha256)throw Error(item.path+": SHA-256 mismatch");console.log(item.path+": verified");}console.log("Backup components verified; no restore or live-store writes performed.");}catch(e){console.error(e.message);process.exitCode=1;}
+const backupId = process.env.BACKUP_ID?.trim();
+
+if (!backupId) {
+  console.log("SKIP: set BACKUP_ID to an existing verified backup UUID.");
+  process.exit(0);
+}
+
+if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backupId)) {
+  throw new Error("BACKUP_ID must be a valid backup UUID.");
+}
+
+const [{ loadConfig }, database, backups] = await Promise.all([
+  import("../../dist/helpers/runtime/config.js"),
+  import("../../dist/src/utility/database/libsql/database.js"),
+  import("../../dist/helpers/storage/backup/database-backups.js"),
+]);
+
+const config = loadConfig();
+let databaseReady = false;
+
+try {
+  await database.initDatabase(config.database);
+  databaseReady = true;
+
+  const verified = await backups.verifyDatabaseBackup(backupId, config);
+  if (verified.status !== "verified") {
+    throw new Error("The backup did not reach the verified state.");
+  }
+
+  const rehearsal = await backups.rehearseDatabaseBackup(backupId, config);
+  console.log(JSON.stringify({
+    backupId: rehearsal.backupId,
+    database: rehearsal.databaseName,
+    tables: rehearsal.tableCount,
+    status: "restore-rehearsal-passed",
+  }, null, 2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Backup restore rehearsal failed.");
+  process.exitCode = 1;
+} finally {
+  if (databaseReady) {
+    await database.closeDatabase().catch(error => {
+      console.error("Could not close the libSQL connection after backup acceptance.");
+      console.error(error instanceof Error ? error.message : "Unknown database shutdown error.");
+      process.exitCode = 1;
+    });
+  }
+}

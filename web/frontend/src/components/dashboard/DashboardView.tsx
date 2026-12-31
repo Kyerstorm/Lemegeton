@@ -143,7 +143,6 @@ export function DashboardView() {
     saveCommandAccess,
     synchronizeCommands,
     resetCommands,
-    commandGuideUrl
   } = useDashboardController();
 
   const bot = overview.bot || {};
@@ -252,7 +251,7 @@ export function DashboardView() {
             search, setSearch, category, setCategory, commandState, setCommandState, commandError,
             loading: sectionStates.commands.loading, loaded: sectionStates.commands.loaded,
             errorStatus: sectionStates.commands.errorStatus, onRetry: () => { void refreshData(guildId); },
-            commandGuideUrl, onCopyCommand: copyCommandInvocation, onOpenCommandAccess: openCommandAccess,
+            onCopyCommand: copyCommandInvocation, onOpenCommandAccess: openCommandAccess,
             accessLoading, accessError, accessErrorStatus, onRetryAccess: () => {
               const target = commands.find(command => command.fullname === accessTarget);
               if (target) void openCommandAccess(target);

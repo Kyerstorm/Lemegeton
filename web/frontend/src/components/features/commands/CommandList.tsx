@@ -2,7 +2,7 @@ import type { Command } from "../../../types/dashboard";
 import { Empty, Skeleton, StatusPill, Switch } from "../../ui";
 import { CommandDetails } from "./CommandDetails";
 
-export function CommandList({ commands, filteredCommands, loading, loaded, error, saving, operationBusy, accessLoading, accessSaving, guideUrl, onCopy, onOpenAccess, onToggle }: {
+export function CommandList({ commands, filteredCommands, loading, loaded, error, saving, operationBusy, accessLoading, accessSaving, onCopy, onOpenAccess, onToggle }: {
   commands: Command[];
   filteredCommands: Command[];
   loading: boolean;
@@ -12,7 +12,6 @@ export function CommandList({ commands, filteredCommands, loading, loaded, error
   operationBusy: boolean;
   accessLoading: boolean;
   accessSaving: boolean;
-  guideUrl: (command: Command) => string;
   onCopy: (command: Command) => void;
   onOpenAccess: (command: Command) => void;
   onToggle: (command: Command) => void;
@@ -27,7 +26,7 @@ export function CommandList({ commands, filteredCommands, loading, loaded, error
         : !filteredCommands.length ? <Empty>No commands match this search and filter.</Empty>
         : filteredCommands.map(command => (
           <article className="grid grid-cols-[minmax(0,1fr)_auto_43px] items-center gap-5 border-b border-[var(--line-soft)] bg-[#090909] border-[#292929] px-[18px] py-[17px] transition-[border-color,background-color,transform] duration-[220ms] hover:-translate-y-px hover:border-[#505050] hover:bg-[var(--surface-2)] last:border-b-0 motion-reduce:transition-none max-[960px]:grid-cols-[minmax(0,1fr)_40px] max-[960px]:gap-2.5 max-[960px]:p-[15px] max-[480px]:px-3 max-[480px]:py-[14px] [@media(hover:none)]:hover:transform-none [@media(hover:none)]:hover:bg-transparent" key={command.fullname}>
-            <CommandDetails command={command} guideUrl={guideUrl} onCopy={onCopy} onOpenAccess={onOpenAccess} disabled={accessLoading || accessSaving} />
+            <CommandDetails command={command} onCopy={onCopy} onOpenAccess={onOpenAccess} disabled={accessLoading || accessSaving} />
             <div className="justify-self-end max-[960px]:col-start-1 max-[960px]:row-start-2 max-[960px]:justify-self-start"><StatusPill ok={command.enabled && !command.protected}>{command.protected ? "Protected / always on" : command.enabled ? "Enabled" : "Disabled"}</StatusPill></div>
             <Switch
               checked={Boolean(command.enabled)}

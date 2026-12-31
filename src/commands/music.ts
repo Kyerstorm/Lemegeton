@@ -61,6 +61,8 @@ import {
   type MusicReleaseKind,
   type MusicProvider,
   type MusicTracker,
+  type ResolvedMusicArtist,
+  type MusicCatalogueArtist,
 } from "../../helpers/integration/music/music.js";
 
 type MusicPayload = {
@@ -171,6 +173,40 @@ function exploreArtistModal(): ModalBuilder {
     );
 }
 
+function releaseSearchModal(scope: "recent" | "upcoming"): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId("music:release-search:" + scope)
+    .setTitle(scope === "upcoming" ? "Find upcoming releases" : "Search recent releases")
+    .addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder()
+          .setCustomId("query")
+          .setLabel("Artist, album or release-group")
+          .setPlaceholder("Search by artist or release-group name")
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(100),
+      ),
+    );
+}
+
+function catalogueSearchModal(kind: "album" | "video"): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId("music:catalogue-" + kind + "-search")
+    .setTitle(kind === "album" ? "Search album catalogues" : "Search music videos")
+    .addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder()
+          .setCustomId("query")
+          .setLabel(kind === "album" ? "Album or artist" : "Artist, song or channel")
+          .setPlaceholder(kind === "album" ? "Album title or artist name" : "Search official music videos")
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(100),
+      ),
+    );
+}
+
 function albumLinksModal(): ModalBuilder {
   return new ModalBuilder()
     .setCustomId("music:album-links")
@@ -231,6 +267,187 @@ export class MusicCommand implements FeatureCommand {
     this.discovery = new MusicDiscovery(config);
   }
 
+  private async searchArtistCandidates(queryText: string): Promise<Array<{ value: string; label: string; description: string }>> {
+    const [musicBrainz, catalogue] = await Promise.all([
+      this.discovery.searchArtists(queryText).catch(() => []),
+      this.runtime.searchCatalogueArtists(queryText).catch(() => []),
+    ]);
+    const results = [
+      ...musicBrainz.map(artist => ({
+        value: "mb:" + artist.id,
+        label: artist.name.slice(0, 100),
+        description: ["MusicBrainz", artist.type, artist.country, artist.disambiguation].filter(Boolean).join(" · ").slice(0, 100),
+      })),
+      ...catalogue.map(artist => ({
+        value: artist.provider + ":" + artist.providerId,
+        label: artist.name.slice(0, 100),
+        description: [providerName(artist.provider), "Verified provider profile"].join(" · ").slice(0, 100),
+      })),
+    ];
+    return results.slice(0, 25);
+  }
+
+  private async createTracker(
+    interaction: MusicInteraction,
+    channelId: string,
+    artistName: string,
+    resolved: ResolvedMusicArtist,
+  ): Promise<void> {
+    if (!interaction.guildId || !interaction.guild || !this.canManage(interaction)) {
+      await interaction.editReply({ content: "Manage Server permission is required to manage music trackers." });
+      return;
+    }
+    if (!resolved.providers.length) {
+      await interaction.editReply({
+        content: "No configured music provider could verify this artist. Use a provider profile URL or choose a result with an available integration.",
+      });
+      return;
+    }
+
+    const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
+    if (!channel || channel.type !== ChannelType.GuildText) {
+      await interaction.editReply({ content: "That announcement channel is unavailable. Start again and choose another text channel." });
+      return;
+    }
+    const botMember = await interaction.guild.members.fetchMe();
+    const permissions = channel.permissionsFor(botMember);
+    const required = [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.EmbedLinks,
+    ];
+    if (required.some(permission => !permissions?.has(permission))) {
+      await interaction.editReply({ content: "I cannot publish releases in that channel. Grant View Channel, Send Messages and Embed Links, then try again." });
+      return;
+    }
+
+    if ((await listMusicTrackers(interaction.guildId)).length >= 25) {
+      await interaction.editReply({ content: "This server has reached its limit of 25 music trackers. Remove one before adding another." });
+      return;
+    }
+
+    const tracker: MusicTracker = {
+      id: randomUUID(),
+      guild_id: interaction.guildId,
+      channel_id: channelId,
+      artist_name: artistName,
+      providers: resolved.providers,
+      spotify_target: resolved.spotify_target,
+      youtube_target: resolved.youtube_target,
+      soundcloud_target: resolved.soundcloud_target,
+      mention_mode: "user",
+      mention_user_id: interaction.user.id,
+      mention_role_id: null,
+      enabled: true,
+      created_by: interaction.user.id,
+      created_at: new Date().toISOString(),
+      last_checked_at: null,
+      last_success_at: null,
+      last_notification_at: null,
+      next_check_at: null,
+      release_types: ["album", "ep", "single", "compilation", "track", "video"],
+      notification_mode: "individual",
+      provider_state: {},
+      seen_ids: [],
+    };
+
+    const baseline = await this.runtime.latest(tracker);
+    tracker.seen_ids = baseline.map(musicReleaseKey).slice(-75);
+    try {
+      await addMusicTracker(tracker);
+      await this.audit(interaction, "music.add", "tracker=" + tracker.id + ";artist=" + tracker.artist_name + ";providers=" + tracker.providers.join(",") + ";channel=" + tracker.channel_id);
+    } catch (error) {
+      if (error instanceof Error && error.message === "MUSIC_TRACKER_LIMIT") {
+        await interaction.editReply({ content: "This server has reached its limit of 25 music trackers. Remove one before adding another." });
+        return;
+      }
+      throw error;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOURS.success)
+      .setTitle(emoji.success + " Artist tracking enabled")
+      .setDescription(
+        "Lemegeton will check **" + cleanMusicText(artistName, 180) + "** for new releases and announce them in <#" + channelId + ">.",
+      )
+      .addFields(
+        { name: "Platforms", value: providerNames(tracker.providers), inline: true },
+        { name: "Initial history", value: baseline.length + " release(s) synchronized without notifications", inline: true },
+        { name: "Tracker ID", value: tracker.id, inline: false },
+      )
+      .setFooter({ text: emoji.music + " New releases · Manage this tracker from /music" });
+    await interaction.editReply({ embeds: [embed] });
+  }
+
+  private async addSelectedArtist(
+    interaction: MusicInteraction,
+    channelId: string,
+    value: string,
+  ): Promise<void> {
+    const [provider, providerId] = value.split(":");
+    if (!providerId) {
+      await interaction.editReply({ content: "That artist selection is invalid. Search again." });
+      return;
+    }
+
+    if (provider === "mb") {
+      const artist = await this.discovery.artist(providerId);
+      if (!artist) {
+        await interaction.editReply({ content: "That MusicBrainz artist is no longer available. Search again." });
+        return;
+      }
+      const resolved = await this.runtime.resolveArtistLinks(artist.providerLinks);
+      await this.createTracker(interaction, channelId, artist.name, resolved);
+      return;
+    }
+
+    if (provider !== "spotify" && provider !== "youtube" && provider !== "soundcloud") {
+      await interaction.editReply({ content: "That provider selection is invalid. Search again." });
+      return;
+    }
+    const profile = await this.runtime.catalogueArtist(provider, providerId);
+    if (!profile) {
+      await interaction.editReply({ content: "That provider profile could not be verified. Search again or use its profile URL." });
+      return;
+    }
+    const resolved = await this.runtime.resolveArtistLinks([{ provider, url: profile.url }]);
+    await this.createTracker(interaction, channelId, profile.name, resolved);
+  }
+
+  private addProfileChannelPayload(provider: MusicProvider, providerId: string): MusicPayload {
+    const select = new ChannelSelectMenuBuilder()
+      .setCustomId("music:add-profile-channel:" + provider + ":" + providerId)
+      .setPlaceholder("Select a text channel")
+      .setChannelTypes(ChannelType.GuildText)
+      .setMinValues(1)
+      .setMaxValues(1);
+    return {
+      embeds: [new EmbedBuilder()
+        .setColor(EMBED_COLOURS.primary)
+        .setTitle(emoji.calendar + " Choose an announcement channel")
+        .setDescription("The selected provider profile will be tracked only in this server.")],
+      components: [new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select)],
+      allowedMentions: { parse: [] },
+    };
+  }
+
+  private addVerifiedArtistChannelPayload(artistId: string): MusicPayload {
+    const select = new ChannelSelectMenuBuilder()
+      .setCustomId("music:add-mb-channel:" + artistId)
+      .setPlaceholder("Select a text channel")
+      .setChannelTypes(ChannelType.GuildText)
+      .setMinValues(1)
+      .setMaxValues(1);
+    return {
+      embeds: [new EmbedBuilder()
+        .setColor(EMBED_COLOURS.primary)
+        .setTitle(emoji.calendar + " Choose an announcement channel")
+        .setDescription("Only supported provider profiles linked to this MusicBrainz artist will be added to the server tracker.")],
+      components: [new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select)],
+      allowedMentions: { parse: [] },
+    };
+  }
+
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     if (!interaction.guildId) {
       await interaction.reply({ content: "Music tracking is only available inside a server.", flags: MessageFlags.Ephemeral });
@@ -248,7 +465,7 @@ export class MusicCommand implements FeatureCommand {
 
     const [, action, trackerId] = interaction.customId.split(":");
     const managementActions = new Set([
-      "add", "list", "pause", "resume", "remove", "remove-confirm", "remove-cancel", "test", "settings", "details",
+      "add", "add-profile", "add-artist", "list", "pause", "resume", "remove", "remove-confirm", "remove-cancel", "test", "settings", "details",
     ]);
     if (action && managementActions.has(action) && !this.canManage(interaction)) {
       await interaction.reply({ content: "Manage Server permission is required to manage music trackers.", flags: MessageFlags.Ephemeral });
@@ -260,6 +477,40 @@ export class MusicCommand implements FeatureCommand {
     }
     if (action === "add") {
       await interaction.update(this.addChannelPayload());
+      return true;
+    }
+    if (action === "add-profile" && trackerId) {
+      const provider = trackerId;
+      const providerId = interaction.customId.split(":")[3] ?? "";
+      if ((provider === "spotify" || provider === "youtube" || provider === "soundcloud") && providerId) {
+        await interaction.update(this.addProfileChannelPayload(provider, providerId));
+      } else {
+        await interaction.reply({ content: "That provider profile is invalid. Search again.", flags: MessageFlags.Ephemeral });
+      }
+      return true;
+    }
+    if (action === "add-artist" && trackerId) {
+      if (!/^[0-9a-f-]{36}$/i.test(trackerId)) {
+        await interaction.reply({ content: "That MusicBrainz artist is invalid. Search again.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.update(this.addVerifiedArtistChannelPayload(trackerId));
+      return true;
+    }
+    if (action === "releases") {
+      await interaction.update(this.releasesMenuPayload());
+      return true;
+    }
+    if (action === "releases-recent" || action === "releases-upcoming") {
+      await interaction.showModal(releaseSearchModal(action === "releases-upcoming" ? "upcoming" : "recent"));
+      return true;
+    }
+    if (action === "album-search") {
+      await interaction.showModal(catalogueSearchModal("album"));
+      return true;
+    }
+    if (action === "video-search") {
+      await interaction.showModal(catalogueSearchModal("video"));
       return true;
     }
     if (action === "list") {
@@ -295,7 +546,7 @@ export class MusicCommand implements FeatureCommand {
     }
     if (action === "artist" && trackerId) {
       await interaction.deferUpdate();
-      await interaction.editReply(await this.artistPayload(trackerId));
+      await interaction.editReply(await this.artistPayload(trackerId, this.canManage(interaction)));
       return true;
     }
     if (action === "discography" && trackerId) {
@@ -304,17 +555,29 @@ export class MusicCommand implements FeatureCommand {
       await interaction.editReply(await this.discographyPayload(trackerId, Number.isFinite(offset) ? offset : 0));
       return true;
     }
+    if (action === "radar-upcoming" && trackerId) {
+      await interaction.deferUpdate();
+      try {
+        await interaction.editReply(await this.releaseRadarPayload(trackerId, "all", 0, "upcoming"));
+      } catch (error) {
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Upcoming releases are temporarily unavailable." });
+      }
+      return true;
+    }
     if (action === "radar" && trackerId) {
       const parts = interaction.customId.split(":");
       const requestedFilter = parts[3] ?? "";
       const filter: ReleaseRadarFilter = isReleaseRadarFilter(requestedFilter) ? requestedFilter : "all";
-      const offset = Number(parts[4] ?? "0");
+      const scope: "recent" | "upcoming" = parts[4] === "upcoming" ? "upcoming" : "recent";
+      const offsetIndex = parts[4] === "recent" || parts[4] === "upcoming" ? 5 : 4;
+      const offset = Number(parts[offsetIndex] ?? "0");
       await interaction.deferUpdate();
       try {
         await interaction.editReply(await this.releaseRadarPayload(
           trackerId,
           filter,
           Number.isSafeInteger(offset) ? offset : 0,
+          scope,
         ));
       } catch (error) {
         logger.warn("Music release radar lookup failed", {
@@ -504,7 +767,8 @@ export class MusicCommand implements FeatureCommand {
 
     const trackerSettingsSelect = interaction.customId.startsWith("music:release-types:")
       || interaction.customId.startsWith("music:notification-mode:")
-      || interaction.customId.startsWith("music:mention-mode:");
+      || interaction.customId.startsWith("music:mention-mode:")
+      || interaction.customId.startsWith("music:add-candidate-select:");
     if ((interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || trackerSettingsSelect
       || interaction.customId === "music:tracker-select") && !this.canManage(interaction)) {
       await interaction.reply({ content: "Manage Server permission is required to manage music trackers.", flags: MessageFlags.Ephemeral });
@@ -540,6 +804,44 @@ export class MusicCommand implements FeatureCommand {
       return true;
     }
 
+    if (interaction.isChannelSelectMenu() && interaction.customId.startsWith("music:add-profile-channel:")) {
+      const [, , providerValue, providerId] = interaction.customId.split(":");
+      const channelId = interaction.values[0];
+      if (!channelId || !/^\d{17,20}$/.test(channelId)
+        || (providerValue !== "spotify" && providerValue !== "youtube" && providerValue !== "soundcloud")
+        || !providerId) {
+        await interaction.reply({ content: "That profile or channel selection is invalid. Start again.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const profile = await this.runtime.catalogueArtist(providerValue, providerId);
+      if (!profile) {
+        await interaction.editReply({ content: "That provider profile could not be verified. Search again." });
+        return true;
+      }
+      const resolved = await this.runtime.resolveArtistLinks([{ provider: providerValue, url: profile.url }]);
+      await this.createTracker(interaction, channelId, profile.name, resolved);
+      return true;
+    }
+
+    if (interaction.isChannelSelectMenu() && interaction.customId.startsWith("music:add-mb-channel:")) {
+      const artistId = interaction.customId.slice("music:add-mb-channel:".length);
+      const channelId = interaction.values[0];
+      if (!/^[0-9a-f-]{36}$/i.test(artistId) || !channelId || !/^\d{17,20}$/.test(channelId)) {
+        await interaction.reply({ content: "That artist or channel selection is invalid. Start again.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const artist = await this.discovery.artist(artistId);
+      if (!artist) {
+        await interaction.editReply({ content: "That MusicBrainz artist is no longer available. Search again." });
+        return true;
+      }
+      const resolved = await this.runtime.resolveArtistLinks(artist.providerLinks);
+      await this.createTracker(interaction, channelId, artist.name, resolved);
+      return true;
+    }
+
     if (interaction.isChannelSelectMenu() && interaction.customId === "music:add-channel") {
       const channelId = interaction.values[0];
       if (!channelId || !/^\d{17,20}$/.test(channelId)) {
@@ -547,6 +849,39 @@ export class MusicCommand implements FeatureCommand {
         return true;
       }
       await interaction.showModal(addArtistModal(channelId));
+      return true;
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId === "music:catalogue-select") {
+      const selected = interaction.values[0] ?? "";
+      const [provider, providerId] = selected.split(":");
+      if (!providerId) {
+        await interaction.reply({ content: "Select a valid artist result.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferUpdate();
+      if (provider === "mb") {
+        await interaction.editReply(await this.artistPayload(providerId, this.canManage(interaction)));
+      } else if (provider === "spotify" || provider === "youtube" || provider === "soundcloud") {
+        const profile = await this.runtime.catalogueArtist(provider, providerId);
+        await interaction.editReply(profile
+          ? this.catalogueArtistPayload(profile, this.canManage(interaction))
+          : { content: "That provider profile is no longer available. Search again.", embeds: [], components: [] });
+      } else {
+        await interaction.editReply({ content: "That provider selection is invalid. Search again.", embeds: [], components: [] });
+      }
+      return true;
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith("music:add-candidate-select:")) {
+      const channelId = interaction.customId.slice("music:add-candidate-select:".length);
+      const selected = interaction.values[0] ?? "";
+      if (!/^\d{17,20}$/.test(channelId) || !selected) {
+        await interaction.reply({ content: "That artist selection is invalid. Start again.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await this.addSelectedArtist(interaction, channelId, selected);
       return true;
     }
 
@@ -562,15 +897,16 @@ export class MusicCommand implements FeatureCommand {
     }
 
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith("music:radar-filter:")) {
-      const artistId = interaction.customId.slice("music:radar-filter:".length);
+      const [, , artistId, scopeValue] = interaction.customId.split(":");
+      const scope: "recent" | "upcoming" = scopeValue === "upcoming" ? "upcoming" : "recent";
       const filterValue = interaction.values[0] ?? "";
-      if (!/^[0-9a-f-]{36}$/i.test(artistId) || !isReleaseRadarFilter(filterValue)) {
+      if (!/^[0-9a-f-]{36}$/i.test(artistId ?? "") || !isReleaseRadarFilter(filterValue)) {
         await interaction.reply({ content: "That Release Radar filter is invalid. Open the artist again.", flags: MessageFlags.Ephemeral });
         return true;
       }
       await interaction.deferUpdate();
       try {
-        await interaction.editReply(await this.releaseRadarPayload(artistId, filterValue, 0));
+        await interaction.editReply(await this.releaseRadarPayload(artistId, filterValue, 0, scope));
       } catch (error) {
         await interaction.editReply({ content: error instanceof Error ? error.message : "Release Radar is temporarily unavailable." });
       }
@@ -663,36 +999,95 @@ export class MusicCommand implements FeatureCommand {
         return true;
       }
       try {
-        const artists = await this.discovery.searchArtists(queryText);
-        if (!artists.length) {
-          await interaction.editReply({ content: "No matching artists were found in MusicBrainz." });
+        const candidates = await this.searchArtistCandidates(queryText);
+        if (!candidates.length) {
+          await interaction.editReply({ content: "No artist results were returned by MusicBrainz or the configured Spotify, YouTube and SoundCloud catalogues." });
           return true;
         }
         const select = new StringSelectMenuBuilder()
-          .setCustomId("music:artist-select")
-          .setPlaceholder("Choose an artist")
+          .setCustomId("music:catalogue-select")
+          .setPlaceholder("Choose an artist and provider")
           .setMinValues(1)
           .setMaxValues(1)
-          .addOptions(artists.map(artist => ({
-            label: artist.name.slice(0, 100),
-            description: [artist.type, artist.country, artist.disambiguation].filter(Boolean).join(" · ").slice(0, 100) || "MusicBrainz artist",
-            value: artist.id,
-          })));
+          .addOptions(candidates);
         const embed = new EmbedBuilder()
           .setColor(EMBED_COLOURS.primary)
           .setTitle(emoji.music + " Artist results")
-          .setDescription("Choose the correct artist. Disambiguation and origin are included when available.")
-          .setFooter({ text: "Source: MusicBrainz" });
+          .setDescription("Results are separated by provider. Choose a MusicBrainz entry to inspect its verified platform links, or open a provider-specific profile.")
+          .setFooter({ text: "Sources: MusicBrainz and configured provider catalogues" });
         await interaction.editReply({
           embeds: [embed],
           components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
           allowedMentions: { parse: [] },
         });
       } catch (error) {
-        await interaction.editReply({ content: error instanceof Error ? error.message : "MusicBrainz search is temporarily unavailable." });
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Music catalogue search is temporarily unavailable." });
       }
       return true;
     }
+
+    if (interaction.customId.startsWith("music:release-search:")) {
+      if (!interaction.guildId) {
+        await interaction.reply({ content: "Music discovery is available inside a server.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      const scopeValue = interaction.customId.slice("music:release-search:".length);
+      if (scopeValue !== "recent" && scopeValue !== "upcoming") {
+        await interaction.reply({ content: "That release search is invalid. Start again.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const queryText = interaction.fields.getTextInputValue("query").trim();
+      if (queryText.length < 2 || queryText.length > 100) {
+        await interaction.editReply({ content: "Enter at least two characters and no more than 100." });
+        return true;
+      }
+      try {
+        await interaction.editReply(await this.releaseSearchPayload(queryText, scopeValue));
+      } catch (error) {
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Music release search is temporarily unavailable." });
+      }
+      return true;
+    }
+
+    if (interaction.customId === "music:catalogue-album-search") {
+      if (!interaction.guildId) {
+        await interaction.reply({ content: "Album search is available inside a server.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const queryText = interaction.fields.getTextInputValue("query").trim();
+      if (queryText.length < 2 || queryText.length > 100) {
+        await interaction.editReply({ content: "Enter at least two characters and no more than 100." });
+        return true;
+      }
+      try {
+        await interaction.editReply(await this.albumSearchPayload(queryText));
+      } catch (error) {
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Album catalogue search is temporarily unavailable." });
+      }
+      return true;
+    }
+
+    if (interaction.customId === "music:catalogue-video-search") {
+      if (!interaction.guildId) {
+        await interaction.reply({ content: "Music video search is available inside a server.", flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const queryText = interaction.fields.getTextInputValue("query").trim();
+      if (queryText.length < 2 || queryText.length > 100) {
+        await interaction.editReply({ content: "Enter at least two characters and no more than 100." });
+        return true;
+      }
+      try {
+        await interaction.editReply(await this.videoSearchPayload(queryText));
+      } catch (error) {
+        await interaction.editReply({ content: error instanceof Error ? error.message : "Music video search is temporarily unavailable." });
+      }
+      return true;
+    }
+
     if (interaction.customId === "music:album-links") {
       if (!interaction.guildId) {
         await interaction.reply({ content: "Album discovery is available inside a server.", flags: MessageFlags.Ephemeral });
@@ -777,101 +1172,47 @@ export class MusicCommand implements FeatureCommand {
       return true;
     }
 
-    const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
-    if (!channel || channel.type !== ChannelType.GuildText) {
-      await interaction.editReply({ content: "That announcement channel is unavailable. Start again and choose another text channel." });
-      return true;
-    }
-    const botMember = await interaction.guild.members.fetchMe();
-    const permissions = channel.permissionsFor(botMember);
-    const required = [
-      PermissionFlagsBits.ViewChannel,
-      PermissionFlagsBits.SendMessages,
-      PermissionFlagsBits.EmbedLinks,
-    ];
-    const missing = required.filter(permission => !permissions?.has(permission));
-    if (missing.length) {
-      await interaction.editReply({ content: "I cannot publish releases in that channel. Grant View Channel, Send Messages and Embed Links, then try again." });
+    const direct = await this.runtime.resolveArtist(artist);
+    if (direct.providers.length) {
+      await this.createTracker(interaction, channelId, artist, direct);
       return true;
     }
 
-    if ((await listMusicTrackers(interaction.guildId)).length >= 25) {
-      await interaction.editReply({ content: "This server has reached its limit of 25 music trackers. Remove one before adding another." });
-      return true;
-    }
-
-    const resolved = await this.runtime.resolveArtist(artist);
-    if (!resolved.providers.length) {
-      const status = this.runtime.providerStatus();
-      await interaction.editReply({
-        embeds: [new EmbedBuilder()
-          .setColor(EMBED_COLOURS.danger)
-          .setTitle(emoji.warning + " Artist not resolved")
-          .setDescription(
-            "I could not confidently identify **" + cleanMusicText(artist, 150) + "** on a supported provider.\n\n" +
-            "Use a Spotify artist URL, YouTube channel or handle, or SoundCloud profile URL. " +
-            "Name search requires the corresponding provider credentials.",
-          )
-          .addFields(
-            { name: "Spotify", value: status.spotify ? "Ready" : "SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET required", inline: false },
-            { name: "YouTube Music", value: status.youtube ? "Ready" : "YOUTUBE_API_KEY required", inline: false },
-            { name: "SoundCloud", value: status.soundcloudSearch ? "Name search ready" : "Profile URLs work without SoundCloud app credentials", inline: false },
-          )],
-      });
-      return true;
-    }
-
-    const tracker: MusicTracker = {
-      id: randomUUID(),
-      guild_id: interaction.guildId,
-      channel_id: channelId,
-      artist_name: artist,
-      providers: resolved.providers,
-      spotify_target: resolved.spotify_target,
-      youtube_target: resolved.youtube_target,
-      soundcloud_target: resolved.soundcloud_target,
-      mention_mode: "user",
-      mention_user_id: interaction.user.id,
-      mention_role_id: null,
-      enabled: true,
-      created_by: interaction.user.id,
-      created_at: new Date().toISOString(),
-      last_checked_at: null,
-      last_success_at: null,
-      last_notification_at: null,
-      next_check_at: null,
-      release_types: ["album", "ep", "single", "compilation", "track", "video"],
-      notification_mode: "individual",
-      provider_state: {},
-      seen_ids: [],
-    };
-
-    const baseline = await this.runtime.latest(tracker);
-    tracker.seen_ids = baseline.map(musicReleaseKey).slice(-75);
     try {
-      await addMusicTracker(tracker);
-      await this.audit(interaction, "music.add", "tracker=" + tracker.id + ";artist=" + tracker.artist_name + ";providers=" + tracker.providers.join(",") + ";channel=" + tracker.channel_id);
-    } catch (error) {
-      if (error instanceof Error && error.message === "MUSIC_TRACKER_LIMIT") {
-        await interaction.editReply({ content: "This server has reached its limit of 25 music trackers. Remove one before adding another." });
+      const candidates = await this.searchArtistCandidates(artist.slice(0, 100));
+      if (!candidates.length) {
+        const status = this.runtime.providerStatus();
+        await interaction.editReply({
+          embeds: [new EmbedBuilder()
+            .setColor(EMBED_COLOURS.warning)
+            .setTitle(emoji.warning + " No verified artist results")
+            .setDescription("No matching artists were returned. Use a canonical provider profile URL or try a more specific artist name.")
+            .addFields(
+              { name: "Spotify", value: status.spotify ? "Catalogue search ready" : "Not configured", inline: true },
+              { name: "YouTube", value: status.youtube ? "Catalogue search ready" : "Not configured", inline: true },
+              { name: "SoundCloud", value: status.soundcloudSearch ? "Catalogue search ready" : "Profile URLs only", inline: true },
+            )],
+        });
         return true;
       }
-      throw error;
+      const select = new StringSelectMenuBuilder()
+        .setCustomId("music:add-candidate-select:" + channelId)
+        .setPlaceholder("Choose the exact artist profile")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .addOptions(candidates);
+      await interaction.editReply({
+        embeds: [new EmbedBuilder()
+          .setColor(EMBED_COLOURS.primary)
+          .setTitle(emoji.music + " Confirm artist identity")
+          .setDescription("Select the correct artist. Provider-specific results stay separate; MusicBrainz selections can add only their verified linked profiles.")
+          .setFooter({ text: "Tracker setup · Manage Server permission rechecked when you select a result" })],
+        components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
+        allowedMentions: { parse: [] },
+      });
+    } catch (error) {
+      await interaction.editReply({ content: error instanceof Error ? error.message : "Artist catalogue search is temporarily unavailable." });
     }
-
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOURS.success)
-      .setTitle(emoji.success + " Artist tracking enabled")
-      .setDescription(
-        "Lemegeton will check **" + cleanMusicText(artist, 180) + "** for new releases and announce them in <#" + channelId + ">.",
-      )
-      .addFields(
-        { name: "Platforms", value: providerNames(tracker.providers), inline: true },
-        { name: "Initial history", value: baseline.length + " release(s) synchronized without notifications", inline: true },
-        { name: "Tracker ID", value: tracker.id, inline: false },
-      )
-      .setFooter({ text: emoji.music + " New releases · Manage this tracker from /music" });
-    await interaction.editReply({ embeds: [embed] });
     return true;
   }
 
@@ -904,7 +1245,7 @@ export class MusicCommand implements FeatureCommand {
       .setColor(EMBED_COLOURS.primary)
       .setTitle(emoji.music + " Music")
       .setDescription(
-        "Explore albums and artists, compare ratings, find similar tracks and browse charts and live setlists from one Music panel.",
+        "Explore artists and releases, search supported catalogues, compare album sources, browse charts and live setlists, or configure release alerts for this server.",
       )
       .addFields(
         { name: "Trackers", value: trackers.length + " / 25 configured\n" + active + " active", inline: true },
@@ -912,7 +1253,7 @@ export class MusicCommand implements FeatureCommand {
         { name: "Providers", value:
           "Spotify: " + (status.spotify ? "Ready" : "Not configured") + "\n" +
           "YouTube Music: " + (status.youtube ? "Ready" : "Not configured") + "\n" +
-          "SoundCloud: " + (status.soundcloudSearch ? "Name search ready" : "Profile URLs only") + "\n" +
+          "SoundCloud: " + (status.soundcloudSearch ? "Catalogue search ready" : "Profile URLs only") + "\n" +
           "MusicBrainz: " + (discoveryStatus.musicbrainz ? "Ready" : "Unavailable") + "\n" +
           "Last.fm charts: " + (discoveryStatus.lastfm ? "Ready" : "Not configured") + "\n" +
           "setlist.fm: " + (discoveryStatus.setlistfm ? "Ready" : "Not configured"), inline: false },
@@ -930,13 +1271,110 @@ export class MusicCommand implements FeatureCommand {
           button("music:charts", "Music charts", ButtonStyle.Secondary, !discoveryStatus.lastfm),
         ),
         new ActionRowBuilder<ButtonBuilder>().addComponents(
-          button("music:album-links", "Album Links", ButtonStyle.Primary),
+          button("music:releases", "Browse releases", ButtonStyle.Primary, !discoveryStatus.musicbrainz),
+          button("music:album-search", "Search albums", ButtonStyle.Secondary, !status.spotify && !status.soundcloudSearch),
+          button("music:video-search", "Music videos", ButtonStyle.Secondary, !status.youtube),
+        ),
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          button("music:album-links", "Album Links", ButtonStyle.Secondary),
         ),
       ],
       allowedMentions: { parse: [] },
     };
   }
 
+  private releasesMenuPayload(): MusicPayload {
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOURS.primary)
+      .setTitle(emoji.music + " Music releases")
+      .setDescription("Search MusicBrainz release groups by album title or credited artist across the catalogue. Recent results cover the last 12 months; upcoming entries require an exact future release date.")
+      .setFooter({ text: "Source: MusicBrainz · Release groups combine multiple editions" });
+    return {
+      embeds: [embed],
+      components: [
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          button("music:releases-recent", "Recent releases", ButtonStyle.Primary),
+          button("music:releases-upcoming", "Upcoming releases", ButtonStyle.Secondary),
+          button("music:home", "Music home", ButtonStyle.Secondary),
+        ),
+      ],
+      allowedMentions: { parse: [] },
+    };
+  }
+
+  private async releaseSearchPayload(queryText: string, scope: "recent" | "upcoming"): Promise<MusicPayload> {
+    const groups = await this.discovery.searchReleaseGroups(queryText, scope, "all");
+    const lines = groups.map(group => {
+      const artist = group.artistCredit ? cleanMusicText(group.artistCredit, 100) : "Artist not supplied";
+      const type = cleanMusicText(group.type ?? "Release", 40);
+      const date = group.firstReleaseDate ?? "Date not supplied";
+      const url = "https://musicbrainz.org/release-group/" + encodeURIComponent(group.id);
+      return "**" + date + "** · [" + cleanMusicText(group.title, 130) + "](" + url + ")\n" + artist + " · " + type;
+    });
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOURS.primary)
+      .setTitle(emoji.music + " " + (scope === "upcoming" ? "Upcoming" : "Recent") + " releases")
+      .setDescription(lines.join("\n\n").slice(0, 4_000) || "No releases matched this query and date range.")
+      .setFooter({ text: "MusicBrainz · Search: " + cleanMusicText(queryText, 80) + " · " + (groups.length ? groups.length + " results" : "No results") });
+    return {
+      embeds: [embed],
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+        button("music:releases-" + (scope === "upcoming" ? "upcoming" : "recent"), "Search again", ButtonStyle.Primary),
+        button("music:home", "Music home", ButtonStyle.Secondary),
+      )],
+      allowedMentions: { parse: [] },
+    };
+  }
+
+  private async albumSearchPayload(queryText: string): Promise<MusicPayload> {
+    const results = await this.runtime.searchAlbums(queryText);
+    const lines = results.flatMap(result => {
+      const domain = result.provider === "spotify" ? "open.spotify.com" : "soundcloud.com";
+      const url = safeProviderLink(result.url, domain);
+      if (!url) return [];
+      const date = result.release_date ? " · " + result.release_date : "";
+      const kind = result.kind ? " · " + result.kind : "";
+      return ["**" + cleanMusicText(result.title, 140) + "** — " + cleanMusicText(result.artist, 120) +
+        "\n" + providerName(result.provider) + date + kind + "\n[Open album](" + url + ")"];
+    });
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOURS.primary)
+      .setTitle(emoji.album + " Album catalogue results")
+      .setDescription(lines.join("\n\n").slice(0, 4_000) || "No verified album results were returned by the configured Spotify or SoundCloud catalogues.")
+      .setFooter({ text: "Sources: Spotify and SoundCloud · Availability depends on configured credentials" });
+    return {
+      embeds: [embed],
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+        button("music:album-search", "Search again", ButtonStyle.Primary),
+        button("music:album-links", "Album Links", ButtonStyle.Secondary),
+        button("music:home", "Music home", ButtonStyle.Secondary),
+      )],
+      allowedMentions: { parse: [] },
+    };
+  }
+
+  private async videoSearchPayload(queryText: string): Promise<MusicPayload> {
+    const releases = await this.runtime.searchMusicVideos(queryText);
+    const lines = releases.flatMap(release => {
+      const url = safeProviderLink(release.url, "youtube.com");
+      if (!url) return [];
+      return ["**" + cleanMusicText(release.title, 160) + "** — " + cleanMusicText(release.artist, 120) +
+        (release.release_date ? " · " + cleanMusicText(release.release_date, 40) : "") + "\n[Watch on YouTube](" + url + ")"];
+    });
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOURS.primary)
+      .setTitle(emoji.music + " Music video results")
+      .setDescription(lines.join("\n\n").slice(0, 4_000) || "No music videos were returned by the configured YouTube Data API.")
+      .setFooter({ text: "Source: YouTube Data API · Official video results are not a playback feature" });
+    return {
+      embeds: [embed],
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+        button("music:video-search", "Search again", ButtonStyle.Primary),
+        button("music:home", "Music home", ButtonStyle.Secondary),
+      )],
+      allowedMentions: { parse: [] },
+    };
+  }
   private chartsMenuPayload(): MusicPayload {
     const status = this.discovery.providerStatus();
     const embed = new EmbedBuilder()
@@ -984,7 +1422,7 @@ export class MusicCommand implements FeatureCommand {
     };
   }
 
-  private async artistPayload(artistId: string): Promise<MusicPayload> {
+  private async artistPayload(artistId: string, canManage = false): Promise<MusicPayload> {
     const artist = await this.discovery.artist(artistId);
     if (!artist) {
       return {
@@ -1004,20 +1442,61 @@ export class MusicCommand implements FeatureCommand {
         { name: "Area", value: artist.beginArea ?? "Unknown", inline: true },
         { name: "Active since", value: artist.beginDate ?? "Unknown", inline: true },
         { name: "MusicBrainz ID", value: artist.id, inline: false },
+        {
+          name: "Verified provider profiles",
+          value: artist.providerLinks.length
+            ? artist.providerLinks.map(link => providerName(link.provider) + " · " + link.url).join("\n").slice(0, 1_000)
+            : "No supported provider profile links are recorded for this artist.",
+          inline: false,
+        },
       );
     setProviderFooter(embed, "MusicBrainz", "Artist profile");
     const status = this.discovery.providerStatus();
     return {
       embeds: [embed],
-      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-        button("music:discography:" + artist.id + ":0", "Discography", ButtonStyle.Primary),
-        button("music:radar:" + artist.id + ":all:0", "Release Radar", ButtonStyle.Secondary),
-        button("music:setlists:" + artist.id, "Live setlists", ButtonStyle.Secondary, !status.setlistfm),
-        button("music:explore", "Search another", ButtonStyle.Secondary),
-        button("music:home", "Music home", ButtonStyle.Secondary),
-      )],
+      components: [
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          button("music:discography:" + artist.id + ":0", "Discography", ButtonStyle.Primary),
+          button("music:radar:" + artist.id + ":all:0", "Release Radar", ButtonStyle.Secondary),
+          button("music:setlists:" + artist.id, "Live setlists", ButtonStyle.Secondary, !status.setlistfm),
+          button("music:explore", "Search another", ButtonStyle.Secondary),
+          button("music:home", "Music home", ButtonStyle.Secondary),
+        ),
+        ...(canManage && artist.providerLinks.length
+          ? [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            button("music:add-artist:" + artist.id, "Track verified profiles", ButtonStyle.Success),
+          )]
+          : []),
+      ],
       allowedMentions: { parse: [] },
     };
+  }
+
+  private catalogueArtistPayload(artist: MusicCatalogueArtist, canManage: boolean): MusicPayload {
+    const domain = artist.provider === "spotify" ? "open.spotify.com"
+      : artist.provider === "youtube" ? "youtube.com" : "soundcloud.com";
+    const url = safeProviderLink(artist.url, domain);
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOURS.primary)
+      .setTitle(cleanMusicText(artist.name, 240))
+      .setDescription(artist.summary ? cleanMusicText(artist.summary, 800) : providerName(artist.provider) + " artist profile")
+      .addFields(
+        { name: "Provider", value: providerName(artist.provider), inline: true },
+        { name: "Provider ID", value: artist.providerId, inline: true },
+      )
+      .setFooter({ text: "Source: " + providerName(artist.provider) + " · Provider-specific profile" });
+    if (url) embed.setURL(url);
+    const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+    if (canManage) {
+      rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+        button("music:add-profile:" + artist.provider + ":" + artist.providerId, "Track this profile", ButtonStyle.Primary),
+      ));
+    }
+    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      button("music:explore", "Search another", ButtonStyle.Secondary),
+      button("music:home", "Music home", ButtonStyle.Secondary),
+    ));
+    return { embeds: [embed], components: rows, allowedMentions: { parse: [] } };
   }
 
   private async discographyPayload(artistId: string, offset: number): Promise<MusicPayload> {
@@ -1047,6 +1526,7 @@ export class MusicCommand implements FeatureCommand {
     artistId: string,
     filter: ReleaseRadarFilter,
     offset: number,
+    scope: "recent" | "upcoming" = "recent",
   ): Promise<MusicPayload> {
     const artist = await this.discovery.artist(artistId);
     if (!artist) {
@@ -1066,6 +1546,7 @@ export class MusicCommand implements FeatureCommand {
     const groups = await this.discovery.recentReleases(
       artistId,
       filter === "all" ? "all" : filter as MusicReleaseType,
+      scope,
     );
     const pageOffset = Math.max(0, Math.min(90, Math.floor(offset / 10) * 10));
     const page = groups.slice(pageOffset, pageOffset + 10);
@@ -1078,7 +1559,7 @@ export class MusicCommand implements FeatureCommand {
         + cleanMusicText(type + secondary + " · " + date, 120);
     });
     const filterMenu = new StringSelectMenuBuilder()
-      .setCustomId("music:radar-filter:" + artistId)
+      .setCustomId("music:radar-filter:" + artistId + ":" + scope)
       .setPlaceholder("Filter release type")
       .addOptions(
         { label: "All release types", value: "all", default: filter === "all" },
@@ -1088,9 +1569,11 @@ export class MusicCommand implements FeatureCommand {
       );
     const embed = new EmbedBuilder()
       .setColor(EMBED_COLOURS.primary)
-      .setTitle(emoji.music + " Release Radar · " + cleanMusicText(artist.name, 150))
+      .setTitle(emoji.music + " " + (scope === "upcoming" ? "Upcoming releases" : "Release Radar") + " · " + cleanMusicText(artist.name, 150))
       .setDescription([
-        "MusicBrainz first-release records from the current and previous calendar year.",
+        scope === "upcoming"
+          ? "Future release records with a day-level date in the next 12 months."
+          : "MusicBrainz first-release records from the current and previous calendar year.",
         "Partial dates keep their supplied precision. Future month/day entries are omitted; year-only dates are not treated as exact release dates.",
         "",
         lines.join("\n") || "No matching releases were returned for this artist and filter.",
@@ -1101,10 +1584,11 @@ export class MusicCommand implements FeatureCommand {
       components: [
         new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(filterMenu),
         new ActionRowBuilder<ButtonBuilder>().addComponents(
-          button("music:radar:" + artistId + ":" + filter + ":" + Math.max(0, pageOffset - 10), "Previous", ButtonStyle.Secondary, pageOffset <= 0),
-          button("music:radar:" + artistId + ":" + filter + ":" + (pageOffset + 10), "Next", ButtonStyle.Secondary, pageOffset + 10 >= groups.length || pageOffset >= 90),
+          button("music:radar:" + artistId + ":" + filter + ":" + scope + ":" + Math.max(0, pageOffset - 10), "Previous", ButtonStyle.Secondary, pageOffset <= 0),
+          button("music:radar:" + artistId + ":" + filter + ":" + scope + ":" + (pageOffset + 10), "Next", ButtonStyle.Secondary, pageOffset + 10 >= groups.length || pageOffset >= 90),
+          button("music:radar-upcoming:" + artistId, scope === "upcoming" ? "Upcoming" : "Upcoming", ButtonStyle.Secondary, scope === "upcoming"),
+          button("music:radar:" + artistId + ":all:recent:0", "Recent", ButtonStyle.Secondary, scope === "recent"),
           button("music:artist:" + artistId, "Artist", ButtonStyle.Secondary),
-          button("music:home", "Music home", ButtonStyle.Secondary),
         ),
       ],
       allowedMentions: { parse: [] },

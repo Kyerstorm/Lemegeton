@@ -31,6 +31,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
     fn dashboard_oauth_return_paths_allow_only_internal_dashboard_destinations() {
         for path in [
             "/dashboard",
+            "/admin",
             "/dashboard/111111111111111111/222222222222222222",
             "/dashboard/111111111111111111/222222222222222222/commands",
             "/dashboard/111111111111111111/222222222222222222/atlas?atlas_title=Death%20Note&atlas_category=ANIME",
@@ -42,6 +43,7 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
             "//example.com/dashboard",
             "https://example.com/dashboard",
             "/login",
+            "/admin?return_to=https://evil.example",
             "/invite",
             "/dashboard/111111111111111111/222222222222222222/unknown",
             "/dashboard/users/222222222222222222/commands",
@@ -283,6 +285,17 @@ use http::{header, HeaderMap, HeaderValue, StatusCode};
         server.stop(true).await;
     }
 
+
+    #[actix_web::test]
+    async fn configured_owner_receives_developer_level_diagnostics_access() {
+        let owner_id = "123456789012345678";
+        let mut config = test_state().config.as_ref().clone();
+        config.owner_ids.insert(owner_id.to_string());
+        let state = AppState::new(config);
+
+        assert!(crate::state::is_owner(&state, owner_id));
+        assert!(crate::state::is_bot_moderator(&state, owner_id).await.unwrap());
+    }
 
     fn test_state() -> AppState {
         AppState::new(crate::state::AppConfig {

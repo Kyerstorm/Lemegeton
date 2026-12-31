@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc" focusable="false">
   <title id="title">Lemegeton dashboard API authorization and mutation sequence</title>
-  <desc id="desc">A browser request reaches Axum. The backend validates the session, and for writes it verifies Origin, CSRF, and rate limits. Guild operations resolve the user's current Discord permissions and bot installation. Axum then authenticates to the loopback bot bridge, which re-checks actor authority before using shared libSQL or the bot object store. The response is safe JSON or an explicit error.</desc>
+  <desc id="desc">A browser request reaches Actix Web. The backend validates the session, and for writes it verifies Origin, CSRF, and rate limits. Guild operations resolve the user's current Discord permissions and bot installation. Actix Web then authenticates to the loopback bot bridge, which re-checks actor authority before using shared libSQL or the bot object store. The response is safe JSON or an explicit error.</desc>
   <defs>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#252a27" opacity=".05"/></pattern>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#7b857d"/></marker>
@@ -37,7 +37,7 @@
     <text x="162" y="231" text-anchor="middle" class="actor">Browser</text>
     <rect x="306" y="184" width="180" height="62" rx="7" class="card"/>
     <text x="396" y="210" text-anchor="middle" class="tag mono">02 / EDGE</text>
-    <text x="396" y="231" text-anchor="middle" class="actor">Axum router</text>
+    <text x="396" y="231" text-anchor="middle" class="actor">Actix Web router</text>
     <rect x="540" y="184" width="180" height="62" rx="7" class="soft"/>
     <text x="630" y="210" text-anchor="middle" class="tag mono">03 / SESSION</text>
     <text x="630" y="231" text-anchor="middle" class="actor">Session + CSRF</text>

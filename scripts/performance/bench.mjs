@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { arch, cpus, availableParallelism, platform, release, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -269,8 +270,8 @@ try {
   };
   const reportPath = process.env.PERFORMANCE_REPORT_PATH
     ? resolve(process.env.PERFORMANCE_REPORT_PATH)
-    : join(tmpdir(), "lemegeton-performance-" + Date.now() + ".json");
-  await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+    : join(tmpdir(), "lemegeton-performance-" + randomUUID() + ".json");
+  await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n", { encoding: "utf8", flag: "wx", mode: 0o600 });
   process.stdout.write("Benchmark requests: " + benchmarkTotals.attemptedRequests.toLocaleString() +
     " attempted; " + benchmarkTotals.failedRequests + " failed.\n");
   if (benchmarkTotals.attemptedRequests < 596_000) {

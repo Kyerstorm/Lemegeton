@@ -8,9 +8,28 @@ import { submitArchiveEntry } from "../../helpers/archive/archive.js";
 import {
   createRelayBranch, createRelayChain, createRelayInvitation, finishRelayArchivePublication,
   formatRelayCompilation, getRelayChain, hideRelayContribution, joinRelayChain, listRelayChains, reserveRelayArchivePublication,
-  respondRelayInvitation, reviewRelayContribution, submitRelayContribution, voteRelayContribution,
+  parseRelayInvitationResponse, respondRelayInvitation, reviewRelayContribution, submitRelayContribution, voteRelayContribution,
   type RelayDetails,
 } from "../../helpers/community/relay.js";
+
+test("Relay invitation response IDs are strictly scoped to an action, guild and invitation", () => {
+  const guildId = "111111111111111111";
+  assert.deepEqual(parseRelayInvitationResponse("relay:invite-accept:" + guildId + ":42"), {
+    action: "accept", guildId, invitationId: "42",
+  });
+  assert.deepEqual(parseRelayInvitationResponse("relay:invite-decline:" + guildId + ":42"), {
+    action: "decline", guildId, invitationId: "42",
+  });
+  for (const customId of [
+    "relay:invite-accept:123:42",
+    "relay:invite-accept:" + guildId + ":not-a-number",
+    "relay:invite-other:" + guildId + ":42",
+    "relay:invite-accept:" + guildId + ":42:extra",
+    "other:invite-accept:" + guildId + ":42",
+  ]) {
+    assert.equal(parseRelayInvitationResponse(customId), null);
+  }
+});
 
 test("Relay Markdown export includes completed accepted turns only and keeps turn order", () => {
   const details: RelayDetails = {

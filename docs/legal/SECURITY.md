@@ -35,4 +35,4 @@ The maintainers will review reports in good faith and may request a minimal foll
 
 ## Scope notes
 
-The security controls described in [the security audit](../SECURITY_AUDIT.md) are source-level findings, not a guarantee that every deployment is secure. Production OAuth registration, HTTPS termination, host firewalls, database backups, provider credentials, and live Discord permissions require deployment-specific verification.
+The [security architecture](../SECURITY_ARCHITECTURE.md) and [security checklist](../SECURITY_CHECKLIST.md) document source-informed controls and open verification work; neither is an independent security audit or a guarantee that every deployment is secure. Production OAuth registration, HTTPS termination, host firewalls, database backups, provider credentials, and live Discord permissions require deployment-specific verification.

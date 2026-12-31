@@ -337,7 +337,7 @@ test("Novel Updates retries only Cloudflare challenges through Botasaurus", asyn
   }
 });
 
-test("Novel Updates is always searched without the source allowlist while other providers remain gated", async () => {
+test("every registered webnovel source requires explicit operator allowlisting", async () => {
   const calls: string[] = [];
   const providers: WebNovelSearchProvider[] = [
     {
@@ -358,13 +358,17 @@ test("Novel Updates is always searched without the source allowlist while other 
     },
   ];
 
-  const result = await new WebNovelDiscoveryClient(providers).searchDetailed("Example Story");
-  assert.deepEqual(calls, ["novel-updates"]);
-  assert.deepEqual(result.results.map(item => item.provider), ["Novel Updates"]);
-  assert.deepEqual(result.disabledProviders, ["NovelFire"]);
-  assert.deepEqual(result.unavailableProviders, []);
-});
+  const disabled = await new WebNovelDiscoveryClient(providers).searchDetailed("Example Story");
+  assert.deepEqual(calls, []);
+  assert.deepEqual(disabled.results, []);
+  assert.deepEqual(disabled.disabledProviders, ["Novel Updates", "NovelFire"]);
 
+  const allowed = await new WebNovelDiscoveryClient(providers, ["novel-updates"]).searchDetailed("Example Story");
+  assert.deepEqual(calls, ["novel-updates"]);
+  assert.deepEqual(allowed.results.map(item => item.provider), ["Novel Updates"]);
+  assert.deepEqual(allowed.disabledProviders, ["NovelFire"]);
+  assert.deepEqual(allowed.unavailableProviders, []);
+});
 
 test("Novel Updates does not send unrelated CAPTCHA challenges to Botasaurus", async () => {
   let workerRequests = 0;

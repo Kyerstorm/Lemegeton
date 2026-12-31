@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1280" role="img" aria-labelledby="title desc">
   <title id="title">Lemegeton v3 database security and reliability architecture</title>
-  <desc id="desc">The TypeScript Discord bot and Next.js dashboard use a Rust Axum authorization boundary and a private TypeScript bot bridge. Both services use one authoritative libSQL database; the bot stores private binary objects in RocksDB and uses disposable Moka, Redis and redb cache tiers. libSQL owns versioned migrations, guild-scoped FTS5 indexes, an event outbox and encrypted dashboard session data. Scheduled backups package a libSQL snapshot, RocksDB checkpoint and manifest, encrypt the bundle with ChaCha20-Poly1305, verify restore components and optionally upload to an operator-managed HTTPS endpoint.</desc>
+  <desc id="desc">The TypeScript Discord bot and Next.js dashboard use a Rust Actix Web authorization boundary and a private TypeScript bot bridge. Both services use one authoritative libSQL database; the bot stores private binary objects in RocksDB and uses disposable Moka, Redis and redb cache tiers. libSQL owns versioned migrations, guild-scoped FTS5 indexes, an event outbox and encrypted dashboard session data. Scheduled backups package a libSQL snapshot, RocksDB checkpoint and manifest, encrypt the bundle with ChaCha20-Poly1305, verify restore components and optionally upload to an operator-managed HTTPS endpoint.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#9aa5a2"/>
@@ -59,7 +59,7 @@
 
     <rect x="752" y="392" width="616" height="154" rx="8" class="panel-accent"/>
     <text x="780" y="424" class="mono accent eyebrow">BROWSER SECURITY BOUNDARY</text>
-    <text x="780" y="462" class="heading">Rust / Axum API</text>
+    <text x="780" y="462" class="heading">Rust / Actix API</text>
     <text x="780" y="490" class="soft body">Discord OAuth + PKCE · encrypted sessions · CSRF</text>
     <text x="780" y="516" class="muted small">Current guild authority · rate limits · private bridge proxy</text>
   </g>

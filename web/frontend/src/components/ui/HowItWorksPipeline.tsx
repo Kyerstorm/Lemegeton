@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import gsap from "gsap";
 import { Icon, type IconName } from "../icons";
-import { rm as useReducedMotion } from "../../hook/ui";
+import { useReducedMotion } from "../../hooks/ui";
 
 export interface PipelineStage {
   id: string;

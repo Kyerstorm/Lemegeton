@@ -8,6 +8,7 @@ use crate::security::is_discord_snowflake;
 use std::{collections::HashMap, time::Instant};
 use crate::state::{authorized_guild, authorize_setup_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
 
+pub mod admin;
 mod atlas;
 mod commands;
 mod picker;

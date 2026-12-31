@@ -3,7 +3,8 @@
 import { motion } from "motion/react";
 import { Icon } from "../icons";
 import { GlowEffect } from "./GlowEffect";
-import { useReducedMotion } from "../hooks/useReducedMotion";
+import { useReducedMotion } from "../../hooks/ui";
+import { TextShimmerWave } from "./TextShimmerWave";
 
 export interface LaunchHeroProps {
   title?: string;
@@ -35,7 +36,7 @@ export function LaunchHero({
       <motion.p className="hiw-eyebrow hiw-hero-eyebrow" {...enter(0.05)}>
         <span className="hiw-live-mark" /> MULTI-GUILD DISCORD BOT <span className="hiw-eyebrow-divider">/</span> SYSTEM OVERVIEW
       </motion.p>
-      <motion.h1 {...enter(0.16)}>{title}<br /><span>{emphasis}</span></motion.h1>
+      <motion.h1 {...enter(0.16)}>{title}<br /><span><TextShimmerWave>{emphasis}</TextShimmerWave></span></motion.h1>
       <motion.p className="hiw-hero-copy" {...enter(0.3)}>{description}</motion.p>
       <motion.div className="hiw-hero-actions" {...enter(0.42)}>
         <a className="hiw-button hiw-button-primary" href={primaryHref}>{primaryLabel} <Icon name="chevron-down" size={15} /></a>

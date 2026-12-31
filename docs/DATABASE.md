@@ -28,7 +28,7 @@ The dashboard Rust service and the TypeScript bot use the same Rust storage crat
 3. `libsql-client.ts` loads the compiled `lemegeton_storage.node` N-API module.
 4. The Rust N-API crate calls the shared `lemegeton_storage` crate.
 5. The storage crate manages local libSQL connections, transactions, integrity inspection, and snapshots.
-6. The dashboard Rust/Axum backend uses that shared Rust crate for the same database file.
+6. The dashboard Rust/Actix Web backend uses that shared Rust crate for the same database file.
 
 The TypeScript facade is the normal bot application API. Feature commands should not load the native addon directly or create another database connection.
 
@@ -160,7 +160,7 @@ Avoid holding transactions open while waiting for Discord, a provider API, user 
 `src/utility/database/libsql/sql.ts` contains the compatibility translator `toLibSqlSql()`. Current translations include selected PostgreSQL-style placeholders/casts, timestamp and interval expressions, array membership, JSON functions, selected aggregate functions, identity/serial and schema data types, and regex-like operators. This is a deliberately bounded compatibility surface.
 
 - Add a translation only when an actual application query needs it.
-- Add a focused regression test in `tests/storage-sql.test.ts` for every new translation.
+- Add a focused regression test in `src/tests/storage-sql.test.ts` for every new translation.
 - Prefer native libSQL-compatible SQL for new statements when it remains clear and maintainable.
 - Keep canonical schema statements and idempotent compatibility changes in `database.ts`.
 - Do not add a competing migration runner or a second schema source.

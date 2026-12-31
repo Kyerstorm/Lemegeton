@@ -89,7 +89,7 @@ sudo install -o root -g root -m 0600 /dev/null /etc/lemegeton/cap.env
 sudoedit /etc/lemegeton/cap.env
 # Add: ADMIN_KEY=<output of openssl rand -hex 24>
 cd /opt/lemegeton
-sudo docker compose --env-file /etc/lemegeton/cap.env --file web/cap/docker-compose.yml up -d
+sudo docker compose --env-file /etc/lemegeton/cap.env --file web/docker-compose.yml up -d
 ```
 
 The Compose file binds capd to `127.0.0.1:3000` and passes only `ADMIN_KEY` to the Cap container. Valkey and Cap data persist in their named volumes. Do not copy the full dashboard or bot environment file into the Cap service.
@@ -121,7 +121,7 @@ Review logs with `journalctl -u lemegeton-bot -u lemegeton-dashboard`. A missing
 
 ## Optional local dashboard load balancing
 
-This option scales only the Rust/Axum dashboard; do not start multiple bot services or scale the combined Docker bot-plus-dashboard container.
+This option scales only the Rust/Actix Web dashboard; do not start multiple bot services or scale the combined Docker bot-plus-dashboard container.
 
 ```sh
 sudo install -o root -g root -m 0644 deploy/vps/systemd/lemegeton-dashboard@.service /etc/systemd/system/

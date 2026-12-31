@@ -21,7 +21,7 @@ The model is specific to the source topology and currently visible controls. It 
 | Z0 — External principals | Discord users, guild administrators, browser clients, internet clients | Untrusted; identity claims must be verified |
 | Z1 — External platforms | Discord API/gateway, metadata APIs, public source sites, GitHub | Third-party availability and responses are not under application control |
 | Z2 — Public delivery | HTTPS reverse proxy, static dashboard export, public dashboard routes | Internet reachable; every request and payload is hostile until validated |
-| Z3 — Application authority | Rust/Axum API, Node.js Discord bot, command handlers, TypeScript bridge | Trusted only after local authentication and authorisation checks |
+| Z3 — Application authority | Rust/Actix Web API, Node.js Discord bot, command handlers, TypeScript bridge | Trusted only after local authentication and authorisation checks |
 | Z4 — Isolated execution | Custom Roles picker, Botasaurus worker, Firecrawl Local worker | Restricted capability; never inherit bot or database authority unnecessarily |
 | Z5 — Private persistence | libSQL, RocksDB, backups, local logs | Sensitive state; access must be limited to approved services and operators |
 | Z6 — Build and control plane | GitHub repository, Actions, dependency registries, release artifacts, operator secrets | High-value supply-chain boundary; compromise can become production compromise |
@@ -31,7 +31,7 @@ A trust boundary exists wherever data or authority crosses zones. Examples inclu
 ### 2.1 Data-flow overview
 
 1. Discord sends an interaction to the Node.js bot. The bot obtains guild and actor context, checks consent and feature/command policy, dispatches the command and uses shared helpers.
-2. The browser loads the static Next.js dashboard and sends same-origin requests to the Rust/Axum API. The API validates the session, CSRF/origin for writes, rate limits, guild access and bot-moderator authority before proxying an approved operation.
+2. The browser loads the static Next.js dashboard and sends same-origin requests to the Rust/Actix Web API. The API validates the session, CSRF/origin for writes, rate limits, guild access and bot-moderator authority before proxying an approved operation.
 3. Rust calls the TypeScript bridge over loopback using a bearer secret. The bridge independently checks that secret and resolves current guild/member permissions before performing a mutation.
 4. The Custom Roles picker uses a scoped, expiring link token and a separate HTTP service. External image fetches are a second untrusted network boundary.
 5. Provider adapters and isolated scraping workers fetch third-party content. Responses are parsed as untrusted data and normalised before entering application logic.

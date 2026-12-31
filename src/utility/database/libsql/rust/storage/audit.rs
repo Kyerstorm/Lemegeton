@@ -194,6 +194,10 @@ fn valid_event_type(value: &str) -> bool {
         | "runtime.integrity.failed" | "audit.integrity.failed"
         | "discord.interaction.failed" | "discord.authorization.denied" | "discord.retention.changed"
         | "discord.command_access.denied"
+        | "admin.mfa.enrollment.started" | "admin.mfa.enabled" | "admin.mfa.verified"
+        | "admin.mfa.recovery.denied" | "admin.mfa.recovery.used" | "admin.mfa.disabled"
+        | "admin.principal.added" | "admin.principal.removed"
+        | "admin.audit.checkpoint.created"
     )
 }
 
@@ -657,6 +661,26 @@ mod tests {
     }
 
     fn uuid() -> String { Uuid::new_v4().to_string() }
+
+    #[test]
+    fn global_administrator_events_are_registered() {
+        for event_type in [
+            "admin.mfa.enrollment.started",
+            "admin.mfa.enabled",
+            "admin.mfa.verified",
+            "admin.mfa.recovery.denied",
+            "admin.mfa.recovery.used",
+            "admin.mfa.disabled",
+            "admin.principal.added",
+            "admin.principal.removed",
+            "admin.audit.checkpoint.created",
+        ] {
+            assert!(valid_event_type(event_type), "{event_type}");
+            let mut item = event(&uuid());
+            item.event_type = event_type.to_string();
+            assert!(item.validate().is_ok(), "{event_type}");
+        }
+    }
 
     #[tokio::test]
     async fn concurrent_writers_are_serialized_and_idempotent() {

@@ -19,7 +19,7 @@
 
 This document defines the minimum security properties Lemegeton must preserve while it is designed, implemented, tested, deployed and operated. It is an engineering contract for contributors and operators. It is not a claim that every control is implemented, that a deployment is secure, or that Lemegeton is certified against any external standard.
 
-The requirements are tailored to the v3 system actually present in the repository: a multi-guild Discord bot, a Next.js dashboard, a Rust/Axum dashboard API, a private TypeScript bridge, the Custom Roles picker, public-source integrations, isolated scraping workers, shared libSQL persistence, private RocksDB objects, backups and GitHub Actions.
+The requirements are tailored to the v3 system actually present in the repository: a multi-guild Discord bot, a Next.js dashboard, a Rust/Actix Web dashboard API, a private TypeScript bridge, the Custom Roles picker, public-source integrations, isolated scraping workers, shared libSQL persistence, private RocksDB objects, backups and GitHub Actions.
 
 ### 1.1 Normative language
 

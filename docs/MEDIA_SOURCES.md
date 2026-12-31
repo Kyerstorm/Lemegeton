@@ -23,7 +23,7 @@ Lemegeton's source inventory is broader than its currently enabled provider clie
 | Music | 6 |
 | **Total** | **64** |
 
-The registry intentionally deduplicates repeated source names from the original Command Expansions inventory. It records source identity, category, acceptable method(s), readiness status, homepage and access notes.
+The registry deduplicates repeated source names from the original source inventory. It records source identity, category, acceptable method(s), readiness status, homepage and access notes.
 
 ## Reading the status and route fields
 
@@ -32,7 +32,7 @@ The two labels are separate:
 - **Registry status** describes readiness or a restriction: implemented, credential-required, licensed-access, license-review, terms-review, mediawiki-conditional, manual-reference, needs-review, restricted-noncommercial or retired.
 - **Integration route** describes the evaluated access path: API, credentialed API, licensed API, restricted API, MediaWiki, public-page scraping, feed, manual reference or retired.
 
-An `implemented` status does not mean all provider features are connected to every command. Conversely, a `scrape` route does not mean requests are currently enabled: the four webnovel parsers remain `terms-review` and are disabled unless an operator explicitly adds the corresponding IDs to `MEDIA_SOURCE_SCRAPE_ALLOWLIST`.
+An `implemented` status does not mean all provider features are connected to every command. Conversely, a `scrape` route does not mean requests are currently enabled: all five registered webnovel parsers are disabled by default and require explicit IDs in `MEDIA_SOURCE_SCRAPE_ALLOWLIST`; each source still requires current access and terms review before an operator enables it.
 
 **A registry row is not permission to scrape or redistribute content.** Each source still needs its own current access, licence, attribution, rate-limit and content-scope review. Some entries intentionally have no homepage or a manual/citation-only route.
 
@@ -90,10 +90,10 @@ This path resolves only an eligible Cloudflare/Turnstile anti-bot challenge. It 
 
 The optional Python worker is a browser service only; the single Rust Firecrawl source embeds the pinned Firecrawl Local library as a separate worker package. Neither is a second bot runtime. The primary Lemegeton bot runtime remains TypeScript/Node.js.
 
-## Webnovel discovery: active, gated and inactive code paths
+## Webnovel discovery: registered, gated and inactive code paths
 
 <p align="center">
-  <img src="../assets/webnovel-discovery.svg" alt="Novel Updates always-on metadata discovery with Cloudflare retry, four allowlist-gated webnovel parsers, inactive ScribbleHub helper, and separate Royal Road RSS" width="100%" />
+  <img src="../assets/webnovel-discovery.svg" alt="Five allowlist-gated webnovel metadata adapters, an inactive unregistered helper, and separate story-specific RSS" width="100%" />
 </p>
 
 ### Five registered metadata search providers
@@ -108,7 +108,7 @@ The `WEBNOVEL_SEARCH_PROVIDERS` array currently contains:
 | Wuxia Click | Server-rendered `__NEXT_DATA__` search/details | `terms-review` |
 | Noveli.to | Paginated JSON search/details | `terms-review` |
 
-Novel Updates is always included in webnovel discovery and does not require `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. The other four providers remain disabled unless their IDs are explicitly allowlisted. Novel Updates retries a request through Botasaurus only after a Cloudflare-specific challenge is identified, or when its static result requires browser rendering; that request sets `cfBypass: true`. Generic CAPTCHA challenges, authentication gates, paywalls, denials, rate limits and other blocked responses remain blocked. Return factual catalogue fields and canonical source links only; do not extract synopsis text, reviews, artwork or chapter contents. Mature/adult-labelled entries are filtered before they can appear in member-facing search results.
+All five registered providers remain disabled unless their source IDs are explicitly listed in `MEDIA_SOURCE_SCRAPE_ALLOWLIST`. One provider is still marked `needs-review`; do not enable it until the deployment operator confirms current access terms and authorization. The other four are marked `terms-review` and require the same operator review before opt-in. When enabled, the reviewed challenge-retry path uses Botasaurus only for its configured challenge/rendering cases; generic CAPTCHA challenges, authentication gates, paywalls, denials, rate limits and other blocked responses remain blocked. Return factual catalogue fields and canonical source links only; do not extract synopsis text, reviews, artwork or chapter contents. Mature/adult-labelled entries are filtered before they can appear in member-facing search results.
 
 ### Related code that is not active discovery
 
@@ -188,7 +188,7 @@ The Music feature has two related but distinct integrations:
 | YouTube Data API | Channel identity, uploads playlist and video metadata | API key and quota required; cache the uploads playlist ID and poll playlist items. |
 | SoundCloud | Artist identity and tracker release updates | API credentials resolve the user; its public RSS feed supplies release metadata. |
 
-MusicBrainz discovery, Last.fm charts and setlist.fm Live are implemented. The per-guild tracker has its baseline polling and management controls; release-type filters and notification modes remain outstanding. Release Radar and Community release discussions are planned, not current functionality.
+MusicBrainz discovery, Last.fm charts and setlist.fm Live are implemented. The per-guild tracker includes guild-scoped polling, management controls, release-type filters (album, EP, single, compilation, track and video) and individual or digest notifications. Release Radar and Community release discussions are planned, not current functionality.
 
 No integration downloads audio or video. Trackers are guild-owned and do not become personal listening histories.
 
@@ -212,7 +212,7 @@ These feed paths are separate from the four allowlisted webnovel metadata parser
 |:--|:--|
 | 64-target inventory and registry status | `helpers/media/media-source-registry.ts` |
 | One integration route for every inventory source | `helpers/integration/media-source-clients.ts` — `MEDIA_SOURCE_INTEGRATION_MODES` |
-| Coverage and restricted-state tests | `tests/media-source-registry.test.ts` |
+| Coverage and restricted-state tests | `src/tests/media-source-registry.test.ts` |
 | Fifteen explicit MediaWiki endpoints | `helpers/integration/mediawiki.ts` |
 | Shared HTTP/JSON and browser extraction | `helpers/integration/web-scraper.ts` |
 | Botasaurus bridge and scoped job client | `helpers/integration/botasaurus-bridge.ts` |
@@ -223,4 +223,4 @@ These feed paths are separate from the four allowlisted webnovel metadata parser
 | Crossref bibliographic matching | `helpers/integration/crossref.ts` |
 | Timeline sequence persistence | `helpers/media/timeline-store.ts` |
 | Industry organization directory | `helpers/media/industry-directory.ts` |
-| Full source intent and access decisions | [Command Expansions — Source inventory and integration strategy](../Command%20Expansions.md) |
+| Full source intent and access decisions | [Media Research & Source Directory](MEDIA_RESEARCH_INDEX.md) |

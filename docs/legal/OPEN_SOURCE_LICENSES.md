@@ -1,12 +1,34 @@
-# Open-Source & Third-Party Licences
+# Project & Third-Party Licences
 
-**Last reviewed: November 29, 2026**
+**Last reviewed: December 25, 2026**
 
 ## Project licence
 
-Original Lemegeton project source code is distributed under the **Apache License, Version 2.0 (Apache-2.0)**. See the repository-root [LICENSE](../../LICENSE) for the complete, unmodified licence text and the repository-root [NOTICE](../../NOTICE) for project attribution. The project licence applies to original Lemegeton source code within its scope; it does not relicense user submissions, external media, provider data, brand marks, fonts, icons, dependencies or other third-party assets.
+Original Lemegeton project source code is made available under the **MIT + No
+Capture License 1.1 (MITNC-1.1)**, published by [The Shop](https://github.com/the-shop/mitnc).
+The complete, unmodified text is at the repository root in [LICENSE](../../LICENSE);
+[NOTICE](../../NOTICE) and [Credits.md](../../Credits.md) record the upstream
+attribution and Lemegeton's support for the project.
 
-The [README licensing section](../../README.md#licensing-and-attribution) summarises the source-code scope and downstream notice-preservation requirements. Apache-2.0 does not impose a separate README-credit condition.
+**Licence classification matters:** MITNC-1.1 explicitly describes itself as
+source-available and **not OSI open source**. Despite “MIT” in its name, it is
+not the standard MIT License. It contains defined exclusions, reserved
+text-and-data-mining rights, and conditions that can affect eligibility to use,
+copy, modify or redistribute covered material. Read the complete upstream
+licence before relying on its grant.
+
+The licence applies only to original Lemegeton material within its scope. It
+does not relicense user submissions, external media, provider data, brand
+marks, fonts, icons, dependencies or other third-party assets. Each remains
+subject to its own rights, licence and notices.
+
+Earlier revisions and releases distributed under Apache-2.0 remain subject to
+the terms granted with those versions. The current licence change does not
+purport to retroactively withdraw rights already granted.
+
+The [README licensing section](../../README.md#licensing-and-attribution)
+summarises the current source-code scope, upstream credit and historical
+licence note.
 
 ## Direct dependency inventory
 

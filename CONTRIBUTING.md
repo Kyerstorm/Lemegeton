@@ -8,7 +8,7 @@ Follow the [Code Style Guide](docs/CODE_STYLE_GUIDE.md), [Database Guide](docs/D
 
 1. Read the [README](README.md) and [architecture guide](docs/ARCHITECTURE.md).
 2. Inspect the current command, shared helper, database operations, callers, and tests before editing.
-3. Check [the v3 specification](docs/Lemegeton%20v3.md) when a product-scope decision is involved.
+3. Use the [documentation index](docs/README.md) to find the current product, feature, and architecture guidance before making a product-scope decision.
 4. Keep changes focused. Do not introduce a duplicate provider client, database layer, command registry, or speculative abstraction.
 
 The active v3 implementation is developed on `lemegeton-v3` in the existing Draft migration PR. Do not create a parallel PR for work already covered by that migration.

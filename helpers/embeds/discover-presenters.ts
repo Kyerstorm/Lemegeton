@@ -38,8 +38,9 @@ export type SearchRecord =
 
 export function safeDescription(value: string | null | undefined, limit = 900): string {
   const cleaned = cleanText((value ?? "").replace(/<[^>]*>/g, " ")
-    .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), limit);
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&"), limit);
   return cleaned || "No description supplied by the metadata provider.";
 }
 

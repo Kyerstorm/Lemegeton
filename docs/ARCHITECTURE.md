@@ -6,6 +6,30 @@
 
 This guide describes the current `lemegeton-v3` source tree.
 
+## Runtime startup and shutdown
+
+`bot.ts` owns the process lifecycle. Startup initializes telemetry and validates backup-key configuration, opens libSQL, verifies the security-audit ledger and records an audit-key transition when required, then opens the cache and starts the backup scheduler. Consent and command-access schemas are initialized before the private Atlas bridge is bound and the Discord client logs in.
+
+The `ClientReady` listener starts the guild-scoped outbox and scheduled feature workers, restores retention and Custom Roles state, checks unfinished guild-deletion work, and starts the private dashboard and Custom Roles bridges. Daily delivery work is serialized and scheduled independently of gateway event dispatch.
+
+Shutdown first stops recurring timers and drains active daily work. It then stops the outbox and backup scheduler, feature schedulers, browser workers and private bridges, destroys the Discord client, and closes the Atlas bridge, cache, RocksDB, libSQL and telemetry. Cleanup errors are logged without skipping later resource closures.
+
+The diagram records this order; it is a lifecycle overview rather than a substitute for the concrete `bot.ts` implementation.
+
+<p align="center">
+  <img src="../assets/runtime-lifecycle.svg" alt="Runtime startup and shutdown sequence showing initialization gates, ready-state workers, timer draining, worker termination, and storage closure" width="100%" />
+</p>
+
+## Discord interaction lifecycle
+
+The single `Events.InteractionCreate` listener opens a telemetry span and delegates to `routeInteraction` in `bot.ts`. Guild interactions pass the global consent, channel/role access, feature-availability and retention gates before the command registry dispatches to a feature handler. Direct messages use a narrow exception for Relay invitations; ordinary commands and controls remain server-only.
+
+The handler preserves Discord's acknowledgement contract: autocomplete responds with choices, chat-input actions either open a modal directly or use the reply loading path, and components retain their reply-versus-update behavior. Errors are sanitized, security-audited, linked to a guild-scoped issue reference when possible, and answered according to the interaction's current acknowledgement state.
+
+<p align="center">
+  <img src="../assets/discord-interaction-lifecycle.svg" alt="Discord interaction lifecycle showing gateway ingress, telemetry routing, guild policy gates, command registry resolution, acknowledgement modes, the Relay direct-message exception and the central error path" width="100%" />
+</p>
+
 ## Execution path
 
 1. Discord interactions enter the single `discord.js` client owned by `bot.ts`.

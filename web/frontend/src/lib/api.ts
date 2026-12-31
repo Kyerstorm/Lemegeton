@@ -137,7 +137,7 @@ async function executeApiRequest<T>(path: string, csrf: string, init: RequestIni
   try {
     let response: Response;
     try {
-      response = await fetch(apiUrl(path),
+      response = await fetch(apiUrl(path), {
         ...init,
         method,
         headers,

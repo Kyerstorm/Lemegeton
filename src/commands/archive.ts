@@ -96,7 +96,6 @@ import {
 import { query, queryOne } from "../utility/database/libsql/database.js";
 import {
   archiveUploadChannelIsPrivate,
-  deleteArchiveAsset,
   downloadArchiveUpload,
   resolveLegacyArchiveAttachmentUrl,
   signedArchiveAssetUrl,

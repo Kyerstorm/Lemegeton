@@ -1,6 +1,6 @@
 # Cap CAPTCHA
 
-Lemegeton uses [Cap](https://trycap.dev/) for anonymous, abuse-sensitive dashboard sign-in. The Next.js login form renders the pinned `cap-widget@0.1.66`; the Rust/Axum backend verifies the resulting token with capd before it creates OAuth state or redirects to Discord.
+Lemegeton uses [Cap](https://trycap.dev/) for anonymous, abuse-sensitive dashboard sign-in. The Next.js login form renders the pinned `cap-widget@0.1.66`; the Rust/Actix Web backend verifies the resulting token with capd before it creates OAuth state or redirects to Discord.
 
 Cap protects actions, not page views. The current route audit found one anonymous security-sensitive operation: `POST /oauth/start`. Dashboard API writes are already protected by a Discord session, trusted-origin and CSRF validation, rate limits, and current guild/actor authorization. The Custom Roles proxy uses its own short-lived bearer token. Read-only pages, health checks, the OAuth callback's single-use state validation and the lightweight anonymous cookie-preference write do not receive a repeated CAPTCHA. This avoids adding a challenge to every authenticated settings action while retaining the existing authorization boundary.
 

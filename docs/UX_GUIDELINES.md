@@ -62,7 +62,7 @@ These guidelines define the user-facing interaction and UI/UX standards for ever
 
 ## 5. Dashboard experience
 
-- Keep the Next.js client responsible for presentation and local interaction state. The Rust/Axum API remains the authenticated authorization boundary; the Node bridge remains internal and secret-authenticated.
+- Keep the Next.js client responsible for presentation and local interaction state. The Rust/Actix Web API remains the authenticated authorization boundary; the Node bridge remains internal and secret-authenticated.
 - Never let a client-only hidden button or disabled switch act as the security control. Enforce protected-command and guild permissions in the API/bridge as well as in the UI.
 - Scope every server query and mutation to a guild the signed-in user can currently manage. Revalidate access on each request, not only at login or initial page load.
 - Show loading, stale, unavailable and confirmed states distinctly. Use layout-matched skeletons for initial page and substantial section loads; reserve compact inline progress for small local actions. Keep confirmed data visible during background refreshes, and show an empty state only after a successful empty response. A failed request must never be presented as an empty result. Give each independently loaded section its own loading, error and retry state. Cached/last-known telemetry must never be labelled live.
