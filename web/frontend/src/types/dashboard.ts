@@ -112,6 +112,12 @@ export type SystemStatus = {
     redis_errors?: number;
     l3_errors?: number;
     evictions?: number;
+  web_vitals?: Array<{
+    route_group: "dashboard" | "admin";
+    metric_name: "TTFB" | "FCP" | "LCP" | "CLS";
+    sample_count: number;
+    p75: number;
+  }>;
   } | null;
 };
 

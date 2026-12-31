@@ -7,6 +7,7 @@ import { clearRememberedGuild } from "@/lib/cookies";
 type CookieStatus = {
   saved: boolean;
   remember_server: boolean;
+  share_performance_metrics: boolean;
   consent_version: string;
 };
 
@@ -32,6 +33,8 @@ export function CookieConsentManager() {
   const [configuring, setConfiguring] = useState(false);
   const [rememberServer, setRememberServer] = useState(false);
   const [savedRememberServer, setSavedRememberServer] = useState(false);
+  const [sharePerformanceMetrics, setSharePerformanceMetrics] = useState(false);
+  const [savedSharePerformanceMetrics, setSavedSharePerformanceMetrics] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -41,6 +44,8 @@ export function CookieConsentManager() {
       setSaved(hasCurrentChoice);
       setRememberServer(hasCurrentChoice && preferenceQuery.data.remember_server === true);
       setSavedRememberServer(hasCurrentChoice && preferenceQuery.data.remember_server === true);
+      setSharePerformanceMetrics(hasCurrentChoice && preferenceQuery.data.share_performance_metrics === true);
+      setSavedSharePerformanceMetrics(hasCurrentChoice && preferenceQuery.data.share_performance_metrics === true);
       setOpen(!hasCurrentChoice);
     } else if (preferenceQuery.isError) {
       setOpen(true);
@@ -50,13 +55,16 @@ export function CookieConsentManager() {
   }, [preferenceQuery.data, preferenceQuery.isError, preferenceQuery.isPending]);
 
   const saveMutation = useMutation({
-    mutationFn: async (remember: boolean): Promise<CookieStatus> => {
+    mutationFn: async (preferences: { rememberServer: boolean; sharePerformanceMetrics: boolean }): Promise<CookieStatus> => {
       const response = await fetch("/api/cookies", {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ remember_server: remember }),
+        body: JSON.stringify({
+          remember_server: preferences.rememberServer,
+          share_performance_metrics: preferences.sharePerformanceMetrics,
+        }),
       });
       const result = await response.json().catch(() => ({})) as { saved?: boolean; error?: string };
       if (!response.ok || result.saved !== true) {
@@ -64,7 +72,8 @@ export function CookieConsentManager() {
       }
       return {
         saved: true,
-        remember_server: remember,
+        remember_server: preferences.rememberServer,
+        share_performance_metrics: preferences.sharePerformanceMetrics,
         consent_version: preferenceQuery.data?.consent_version ?? "",
       };
     },
@@ -73,11 +82,16 @@ export function CookieConsentManager() {
       setSaved(true);
       setRememberServer(status.remember_server);
       setSavedRememberServer(status.remember_server);
+      setSharePerformanceMetrics(status.share_performance_metrics);
+      setSavedSharePerformanceMetrics(status.share_performance_metrics);
       if (!status.remember_server) clearRememberedGuild();
       setOpen(false);
       setConfiguring(false);
       window.dispatchEvent(new CustomEvent("lemegeton:cookie-consent", {
-        detail: { rememberServer: status.remember_server },
+        detail: {
+          rememberServer: status.remember_server,
+          sharePerformanceMetrics: status.share_performance_metrics,
+        },
       }));
     },
     onError: reason => {
@@ -86,9 +100,9 @@ export function CookieConsentManager() {
   });
 
   const saving = saveMutation.isPending;
-  const save = (remember: boolean) => {
+  const save = (rememberServer: boolean, sharePerformanceMetrics: boolean) => {
     setError("");
-    saveMutation.mutate(remember);
+    saveMutation.mutate({ rememberServer, sharePerformanceMetrics });
   };
 
   if (!ready) return null;
@@ -103,7 +117,7 @@ export function CookieConsentManager() {
               <h2 id="cookie-consent-title">Your privacy, your call.</h2>
               <p>
                 Lemegeton uses essential cookies to secure sign-in and remember this choice.
-                An optional browser cookie can remember your last selected Discord server. It stays off until you allow it.
+                Optional settings can remember your selected Discord server or share anonymous, aggregate browser-performance measurements. Both stay off until you choose them.
                 Read our <a href="/privacy-policy/">Privacy Policy</a>.
               </p>
             </div>
@@ -131,7 +145,21 @@ export function CookieConsentManager() {
                     <p>Stores your last selected Discord server in an optional browser cookie so it can be restored next time. The dashboard works without it.</p>
                   </span>
                 </label>
-                <p className="cookie-consent-note">No analytics or advertising cookies are currently used by the dashboard.</p>
+                <label className="cookie-consent-option cookie-consent-toggle">
+                  <span className="cookie-consent-switch">
+                    <input
+                      type="checkbox"
+                      checked={sharePerformanceMetrics}
+                      onChange={event => setSharePerformanceMetrics(event.target.checked)}
+                    />
+                    <span aria-hidden="true" />
+                  </span>
+                  <span>
+                    <strong>Share anonymous performance measurements</strong>
+                    <p>Shares TTFB, FCP, LCP and layout-shift measurements for the dashboard/admin area. Values are grouped into daily buckets; page URLs, account IDs, referrers and IP addresses are not stored. Aggregates expire after 90 days.</p>
+                  </span>
+                </label>
+                <p className="cookie-consent-note">No advertising cookies or third-party analytics trackers are used.</p>
               </div>
             ) : null}
 
@@ -143,17 +171,18 @@ export function CookieConsentManager() {
                   <button type="button" className="cookie-consent-button" disabled={saving} onClick={() => {
                     setConfiguring(false);
                     setRememberServer(savedRememberServer);
+                    setSharePerformanceMetrics(savedSharePerformanceMetrics);
                     setError("");
                     if (saved) setOpen(false);
                   }}>Cancel</button>
-                  <button type="button" className="cookie-consent-button cookie-consent-primary" disabled={saving} onClick={() => save(rememberServer)}>
+                  <button type="button" className="cookie-consent-button cookie-consent-primary" disabled={saving} onClick={() => save(rememberServer, sharePerformanceMetrics)}>
                     {saving ? "Saving…" : "Save choices"}
                   </button>
                 </>
               ) : (
                 <>
-                  <button type="button" className="cookie-consent-button cookie-consent-primary" disabled={saving} onClick={() => save(true)}>Allow optional</button>
-                  <button type="button" className="cookie-consent-button cookie-consent-primary" disabled={saving} onClick={() => save(false)}>Reject optional</button>
+                  <button type="button" className="cookie-consent-button cookie-consent-primary" disabled={saving} onClick={() => save(true, false)}>Allow optional</button>
+                  <button type="button" className="cookie-consent-button cookie-consent-primary" disabled={saving} onClick={() => save(false, false)}>Reject optional</button>
                   <button type="button" className="cookie-consent-button" disabled={saving} onClick={() => {
                     setConfiguring(true);
                     setError("");
@@ -170,6 +199,7 @@ export function CookieConsentManager() {
           className="cookie-consent-reopen"
           onClick={() => {
             setRememberServer(savedRememberServer);
+            setSharePerformanceMetrics(savedSharePerformanceMetrics);
             setConfiguring(true);
             setOpen(true);
           }}

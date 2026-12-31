@@ -58,7 +58,7 @@ async fn cookie_preferences_are_anonymous_persistent_and_http_only() {
     let response = save_cookie_preferences(
         State(state.clone()),
         Headers(headers),
-        Json(CookiePreferenceRequest { remember_server: true }),
+        Json(CookiePreferenceRequest { remember_server: true, share_performance_metrics: false }),
     ).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
@@ -78,6 +78,7 @@ async fn cookie_preferences_are_anonymous_persistent_and_http_only() {
     let after = cookie_consent(State(state), Headers(saved_headers)).await.unwrap().0;
     assert_eq!(after["saved"], true);
     assert_eq!(after["remember_server"], true);
+    assert_eq!(after["share_performance_metrics"], true);
     assert_eq!(after["consent_version"], COOKIE_CONSENT_VERSION);
 }
 
@@ -86,7 +87,7 @@ async fn secure_cookie_preferences_reject_the_unprefixed_legacy_cookie() {
     let state = test_state();
     let consent_id = "a".repeat(64);
     state.store.save_cookie_consent(
-        &consent_id, true, COOKIE_CONSENT_VERSION, now_secs(), COOKIE_CONSENT_TTL,
+        &consent_id, true, false, COOKIE_CONSENT_VERSION, now_secs(), COOKIE_CONSENT_TTL,
     ).await.unwrap();
 
     let mut headers = HeaderMap::new();
@@ -123,12 +124,82 @@ async fn cookie_preference_changes_reject_cross_origin_requests() {
     let error = match save_cookie_preferences(
         State(test_state()),
         headers,
-        Json(CookiePreferenceRequest { remember_server: true }),
+        Json(CookiePreferenceRequest { remember_server: true, share_performance_metrics: false }),
     ).await {
         Err(error) => error,
         Ok(_) => panic!("cross-origin cookie preferences must be rejected"),
     };
     assert_eq!(error.status, StatusCode::FORBIDDEN);
+}
+
+
+#[actix_web::test]
+async fn web_vitals_require_authenticated_session_and_explicit_performance_consent() {
+    use crate::state::{DashboardUser, Session};
+
+    let state = test_state();
+    let now = now_secs();
+    let session_id = "web-vitals-session";
+    let session = Session {
+        user: DashboardUser {
+            id: "123456789012345678".to_string(),
+            username: "performance-test".to_string(),
+            global_name: None,
+            avatar: None,
+        },
+        access_token: "access".to_string(),
+        refresh_token: None,
+        access_expires_at: now + 3_600,
+        expires_at: now + 3_600,
+        csrf: "web-vitals-csrf".to_string(),
+    };
+    state.store.insert_session(session_id, &session, now, 3_600).await.unwrap();
+
+    let consent_id = "c".repeat(64);
+    state.store.save_cookie_consent(
+        &consent_id, false, true, COOKIE_CONSENT_VERSION, now, COOKIE_CONSENT_TTL,
+    ).await.unwrap();
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::ORIGIN, HeaderValue::from_static("https://dashboard.example"));
+    headers.insert(
+        header::COOKIE,
+        HeaderValue::from_str(&format!(
+            "__Host-lemegeton_session={session_id}; __Host-lemegeton_cookie_consent={consent_id}"
+        )).unwrap(),
+    );
+    headers.insert("x-csrf-token", HeaderValue::from_static("web-vitals-csrf"));
+
+    let response = record_web_vitals(
+        State(state.clone()),
+        Headers(headers.clone()),
+        Json(WebVitalsRequest {
+            route_group: "dashboard".to_string(),
+            metrics: vec![
+                WebVitalsMeasurement { name: "TTFB".to_string(), value: 180.0 },
+                WebVitalsMeasurement { name: "LCP".to_string(), value: 1_240.0 },
+                WebVitalsMeasurement { name: "CLS".to_string(), value: 0.024 },
+            ],
+        }),
+    ).await.unwrap();
+    assert_eq!(response.0["accepted"], true);
+
+    let summary = state.store.web_vitals_summary(now / 86_400).await.unwrap();
+    assert_eq!(summary.len(), 3);
+    assert!(summary.iter().all(|item| item.route_group == "dashboard" && item.sample_count == 1));
+
+    state.store.save_cookie_consent(
+        &consent_id, false, false, COOKIE_CONSENT_VERSION, now, COOKIE_CONSENT_TTL,
+    ).await.unwrap();
+    let denied = record_web_vitals(
+        State(state),
+        Headers(headers),
+        Json(WebVitalsRequest {
+            route_group: "dashboard".to_string(),
+            metrics: vec![WebVitalsMeasurement { name: "LCP".to_string(), value: 900.0 }],
+        }),
+    ).await;
+    assert!(denied.is_err());
 }
 
 #[actix_web::test]

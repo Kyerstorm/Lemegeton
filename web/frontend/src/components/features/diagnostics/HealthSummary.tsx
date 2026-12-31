@@ -77,6 +77,25 @@ export function HealthSummary({ system, loading, loaded }: {
           </dl>
         ) : null}
       </Card>
+
+      <Card eyebrow="REAL USER EXPERIENCE" title="Anonymous Web Vitals">
+        {!loaded && loading ? (
+          <div className="system-skeleton-rows" role="status" aria-label="Loading browser performance aggregates">
+            {Array.from({ length: 4 }, (_, index) => <div className="extension-row" key={index}><Skeleton width="42%" height={9} /><Skeleton width="36%" height={9} /></div>)}
+          </div>
+        ) : loaded && system.web_vitals?.length ? (
+          <dl className="definition-list diagnostic-list">
+            {system.web_vitals.map(item => (
+              <div key={item.route_group + "-" + item.metric_name}>
+                <dt>{item.route_group === "admin" ? "Admin" : "Dashboard"} · {item.metric_name} p75</dt>
+                <dd>{item.metric_name === "CLS" ? item.p75.toFixed(3) : Math.round(item.p75) + " ms"} · {count(item.sample_count)} samples</dd>
+              </div>
+            ))}
+          </dl>
+        ) : loaded ? (
+          <p className="text-sm text-muted">No opted-in browser performance samples have been recorded in the last 30 days.</p>
+        ) : null}
+      </Card>
     </>
   );
 }

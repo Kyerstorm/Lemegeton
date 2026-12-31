@@ -5,7 +5,7 @@ use garde::Validate;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use crate::security::is_discord_snowflake;
-use std::{collections::HashMap, time::Instant};
+use std::{collections::{HashMap, HashSet}, time::Instant};
 use crate::state::{authorized_guild, authorize_setup_guild, bridge_json, cookie_consent_cookie, cookie_consent_cookie_name, cookie_value, expired_legacy_cookie_consent, is_bot_moderator, new_token, now_secs, session_from_headers, write_session, ApiError, ApiResult, AppState, COOKIE_CONSENT_TTL, COOKIE_CONSENT_VERSION};
 
 pub mod admin;
@@ -34,6 +34,8 @@ pub async fn cap_config(State(state): State<AppState>) -> Response {
 #[serde(deny_unknown_fields)]
 pub struct CookiePreferenceRequest {
     remember_server: bool,
+    #[serde(default)]
+    share_performance_metrics: bool,
 }
 
 fn cookie_consent_id(headers: &HeaderMap, state: &AppState) -> Option<String> {
@@ -49,6 +51,7 @@ pub async fn cookie_consent(State(state): State<AppState>, headers: Headers) -> 
     Ok(Json(json!({
         "saved": current.is_some(),
         "remember_server": current.as_ref().is_some_and(|value| value.remember_server),
+        "share_performance_metrics": current.as_ref().is_some_and(|value| value.share_performance_metrics),
         "consent_version": COOKIE_CONSENT_VERSION,
         "decided_at": current.as_ref().map(|value| value.decided_at),
         "expires_at": current.as_ref().map(|value| value.expires_at)
@@ -70,6 +73,7 @@ pub async fn save_cookie_preferences(
     state.store.save_cookie_consent(
         &consent_id,
         body.remember_server,
+        body.share_performance_metrics,
         COOKIE_CONSENT_VERSION,
         now,
         COOKIE_CONSENT_TTL,
@@ -80,6 +84,7 @@ pub async fn save_cookie_preferences(
     let mut response = Json(json!({
         "saved": true,
         "remember_server": body.remember_server,
+        "share_performance_metrics": body.share_performance_metrics,
         "consent_version": COOKIE_CONSENT_VERSION,
         "decided_at": now,
         "expires_at": now.saturating_add(COOKIE_CONSENT_TTL)
@@ -92,6 +97,62 @@ pub async fn save_cookie_preferences(
     }
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebVitalsMeasurement {
+    name: String,
+    value: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebVitalsRequest {
+    route_group: String,
+    metrics: Vec<WebVitalsMeasurement>,
+}
+
+pub async fn record_web_vitals(
+    State(state): State<AppState>,
+    headers: Headers,
+    Json(body): Json<WebVitalsRequest>,
+) -> ApiResult<Json<Value>> {
+    let (_, session) = write_session(&state, &headers).await?;
+    if !matches!(body.route_group.as_str(), "dashboard" | "admin")
+        || (body.route_group == "admin" && !is_bot_moderator(&state, &session.user.id).await?)
+        || body.metrics.is_empty() || body.metrics.len() > 4 {
+        return Err(ApiError::bad_request("The anonymous performance report is invalid."));
+    }
+
+    let consent_id = cookie_consent_id(&headers, &state).ok_or_else(|| ApiError::forbidden("A current performance consent is required."))?;
+    let consent = state.store.get_cookie_consent(&consent_id, now_secs()).await
+        .map_err(|_| ApiError::unavailable())?;
+    if !consent.as_ref().is_some_and(|value|
+        value.consent_version == COOKIE_CONSENT_VERSION && value.share_performance_metrics
+    ) {
+        return Err(ApiError::forbidden("Anonymous performance reporting has not been enabled."));
+    }
+
+    let mut seen = HashSet::new();
+    let mut buckets = Vec::with_capacity(body.metrics.len());
+    for metric in body.metrics {
+        if !seen.insert(metric.name.clone()) || !metric.value.is_finite() {
+            return Err(ApiError::bad_request("The anonymous performance report contains duplicate or invalid metrics."));
+        }
+        let bucket = match metric.name.as_str() {
+            "TTFB" | "FCP" | "LCP" if metric.value > 0.0 && metric.value <= 60_000.0 =>
+                (metric.value / 50.0).round() as i64,
+            "CLS" if metric.value >= 0.0 && metric.value <= 5.0 =>
+                (metric.value / 0.001).round() as i64,
+            _ => return Err(ApiError::bad_request("The anonymous performance report contains an unsupported metric value.")),
+        };
+        buckets.push((metric.name, bucket, 1_u64));
+    }
+
+    state.store.record_web_vital_buckets(now_secs() / 86_400, &body.route_group, &buckets)
+        .await.map_err(|_| ApiError::unavailable())?;
+    Ok(Json(json!({ "accepted": true })))
 }
 
 #[derive(Deserialize)]
@@ -129,16 +190,24 @@ pub async fn system(State(state): State<AppState>, headers: Headers) -> ApiResul
     if !is_bot_moderator(&state, &session.user.id).await? {
         return Err(ApiError::forbidden("Only registered bot moderators can view runtime and storage diagnostics."));
     }
+    let web_vitals = match state.store.web_vitals_summary(now_secs() / 86_400 - 29).await {
+        Ok(summary) => summary,
+        Err(error) => {
+            tracing::warn!("Anonymous Web Vitals summary is unavailable: {error}");
+            Vec::new()
+        }
+    };
     match bridge_json(&state, Method::GET, "/health", None).await {
         Ok(mut current) => {
             current["observed_at"] = json!(crate::state::now_secs());
+            current["web_vitals"] = json!(web_vitals);
             state.last_status.store(Some(std::sync::Arc::new(current.clone())));
             Ok(Json(current))
         }
         Err(_) => {
             let cached = state.last_status.load_full().map(|value| (*value).clone());
             Ok(Json(json!({"status":"unknown","ready":false,"reason":"The bot status bridge is unreachable.",
-                "observed_at":crate::state::now_secs(),"last_known":cached})))
+                "observed_at":crate::state::now_secs(),"last_known":cached,"web_vitals":web_vitals})))
         }
     }
 }

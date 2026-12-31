@@ -94,12 +94,21 @@ impl DashboardStore {
                     CREATE TABLE IF NOT EXISTS dashboard_cookie_consents (
                         consent_id TEXT PRIMARY KEY,
                         remember_server INTEGER NOT NULL CHECK (remember_server IN (0, 1)),
+                        share_performance_metrics INTEGER NOT NULL DEFAULT 0 CHECK (share_performance_metrics IN (0, 1)),
                         consent_version TEXT NOT NULL,
                         decided_at INTEGER NOT NULL,
                         expires_at INTEGER NOT NULL
                     );
                     CREATE INDEX IF NOT EXISTS dashboard_cookie_consents_expiry_idx
                         ON dashboard_cookie_consents (expires_at);
+                    CREATE TABLE IF NOT EXISTS dashboard_web_vitals_daily (
+                        day INTEGER NOT NULL,
+                        route_group TEXT NOT NULL CHECK (route_group IN ('dashboard', 'admin')),
+                        metric_name TEXT NOT NULL CHECK (metric_name IN ('TTFB', 'FCP', 'LCP', 'CLS')),
+                        bucket INTEGER NOT NULL CHECK (bucket >= 0),
+                        sample_count INTEGER NOT NULL CHECK (sample_count > 0),
+                        PRIMARY KEY (day, route_group, metric_name, bucket)
+                    );
                     CREATE TABLE IF NOT EXISTS dashboard_storage_migrations (
                         source_path TEXT PRIMARY KEY,
                         migrated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -156,6 +165,16 @@ impl DashboardStore {
                 if !has_absolute_expiry {
                     database.execute_batch(
                         "ALTER TABLE dashboard_sessions ADD COLUMN absolute_expires_at INTEGER NOT NULL DEFAULT 0"
+                    ).await?;
+                }
+
+                let cookie_columns = database.query("PRAGMA table_info(dashboard_cookie_consents)", Vec::new()).await?;
+                let has_performance_choice = cookie_columns.rows.iter().any(|row| {
+                    row.get("name").and_then(JsonValue::as_str) == Some("share_performance_metrics")
+                });
+                if !has_performance_choice {
+                    database.execute_batch(
+                        "ALTER TABLE dashboard_cookie_consents ADD COLUMN share_performance_metrics INTEGER NOT NULL DEFAULT 0 CHECK (share_performance_metrics IN (0, 1))"
                     ).await?;
                 }
 
@@ -515,6 +534,7 @@ mod oauth;
 mod rate_limit;
 mod refresh;
 mod sessions;
+pub use cookies::WebVitalsSummary;
 #[cfg(test)]
 mod tests;
 

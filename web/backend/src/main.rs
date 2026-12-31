@@ -154,6 +154,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
         loop {
             interval.tick().await;
+            let retention_cutoff = state::now_secs().saturating_div(86_400).saturating_sub(89);
+            if let Err(error) = audit_store.purge_expired_web_vitals(retention_cutoff).await {
+                error!("Scheduled anonymous Web Vitals retention cleanup failed: {}", error);
+            }
             match audit_store.verify_security_audit_ledger().await {
                 Ok(status) if status.valid => {
                     if status.current_sequence > 0 {

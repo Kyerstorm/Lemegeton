@@ -16,7 +16,7 @@
   <a href="../README.md">Repository</a> ·
   <a href="../docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="../docs/DASHBOARD.md">Deployment</a> ·
-  <a href="PERFORMANCE_CHECKLIST.md">Performance</a> ·
+  <a href="../docs/PERFORMANCE_TESTING.md">Performance testing</a> ·
   <a href="../CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -26,7 +26,7 @@
 
 The web application is Lemegeton's optional server-management surface. It gives authorised users a browser interface for supported guild settings, command access, archives, diagnostics and the Knowledge Atlas. Public routes provide the How It Works guide, service status and policy pages.
 
-Discord remains the primary member interface. The dashboard is not a second Discord client, does not create another gateway connection and cannot replace bot-side permission checks.
+Discord remains the primary member interface. The dashboard is not a second Discord client, does not create another gateway connection and cannot replace bot-side permission checks. Its optional first-party Web Vitals collector is disabled until a visitor explicitly enables it in Cookie settings.
 
 <p align="center">
   <img src="../assets/dashboard-architecture.svg" alt="Dashboard request path from browser and Next.js through Actix Web, the private bot bridge and the shared libSQL database" width="100%" />
@@ -194,7 +194,7 @@ Overview, Commands, Archive and every other dashboard section have a dedicated `
 
 **Storage.** The bot and Rust service share `LIBSQL_PATH` through the common Rust storage crate. RocksDB stores private media and Custom Role object bytes; ownership and authorization metadata remain in libSQL. The browser has no direct database or object-store access.
 
-**Browser privacy.** The dashboard uses essential authentication/consent cookies and an optional remember-selected-server preference, disabled by default. It does not use analytics or advertising trackers. Cookie preferences are distinct from required policy acceptance.
+**Browser privacy.** The dashboard uses essential authentication/consent cookies and an optional remember-selected-server preference. Anonymous first-party Web Vitals reporting is a separate opt-in, disabled by default; it records only daily aggregate metric buckets for coarse dashboard/admin route groups. It does not store raw page URLs, user/guild IDs, referrers or IP addresses in the performance dataset. Aggregates expire after 90 days. The dashboard does not use advertising trackers or third-party analytics. Cookie preferences are distinct from required policy acceptance.
 
 The dashboard does not expose arbitrary SQL, shell access, unrestricted extension execution or bot-token management.
 
@@ -225,7 +225,7 @@ Unit tests and local builds do not verify the registered Discord OAuth applicati
 ## 08 / RELATED DOCUMENTATION
 
 - [Cap CAPTCHA setup and operation](../docs/CAP.md)
-- [Performance checklist and remaining work](PERFORMANCE_CHECKLIST.md)
+- [Performance testing and benchmark methodology](../docs/PERFORMANCE_TESTING.md)
 - [Dashboard & deployment](../docs/DASHBOARD.md)
 - [Architecture](../docs/ARCHITECTURE.md)
 - [Data backups](../docs/DATA_BACKUPS.md)

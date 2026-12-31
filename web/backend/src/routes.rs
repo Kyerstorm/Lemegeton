@@ -124,6 +124,7 @@ pub fn configure(config: &mut web::ServiceConfig) {
         .service(web::resource("/api/cookies")
             .route(web::get().to(api::cookie_consent))
             .route(web::post().to(api::save_cookie_preferences)))
+        .route("/api/performance/vitals", web::post().to(api::record_web_vitals))
         .route("/api/logout", web::post().to(auth::logout))
         .route("/api/system", web::get().to(api::system))
         .route("/api/status", web::get().to(api::public_status))

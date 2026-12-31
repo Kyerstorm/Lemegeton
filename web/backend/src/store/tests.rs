@@ -323,10 +323,11 @@ use super::*;
         let second = DashboardStore::open(&path, None).unwrap();
 
         assert!(first.get_cookie_consent("browser-choice", 100).await.unwrap().is_none());
-        first.save_cookie_consent("browser-choice", true, "v1", 100, 100).await.unwrap();
+        first.save_cookie_consent("browser-choice", true, true, "v1", 100, 100).await.unwrap();
 
         let saved = second.get_cookie_consent("browser-choice", 150).await.unwrap().unwrap();
         assert!(saved.remember_server);
+        assert!(saved.share_performance_metrics);
         assert_eq!(saved.consent_version, "v1");
         assert_eq!(saved.decided_at, 100);
         assert_eq!(saved.expires_at, 200);
@@ -334,6 +335,44 @@ use super::*;
         assert!(first.get_cookie_consent("browser-choice", 200).await.unwrap().is_none());
         drop(first);
         drop(second);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+
+    #[tokio::test]
+    async fn web_vitals_are_aggregated_and_expired_after_ninety_days() {
+        let (path, directory) = temporary_database();
+        let store = DashboardStore::open(&path, None).unwrap();
+
+        store.record_web_vital_buckets(
+            1_000,
+            "dashboard",
+            &[
+                ("LCP".to_string(), 12, 1),
+                ("LCP".to_string(), 20, 3),
+                ("CLS".to_string(), 100, 2),
+            ],
+        ).await.unwrap();
+
+        let summary = store.web_vitals_summary(1_000).await.unwrap();
+        let lcp = summary.iter().find(|item| item.metric_name == "LCP").unwrap();
+        let cls = summary.iter().find(|item| item.metric_name == "CLS").unwrap();
+        assert_eq!(lcp.sample_count, 4);
+        assert_eq!(lcp.p75, 1_000.0);
+        assert_eq!(cls.sample_count, 2);
+        assert!((cls.p75 - 0.1).abs() < f64::EPSILON);
+
+        store.record_web_vital_buckets(
+            1_090,
+            "admin",
+            &[("TTFB".to_string(), 4, 1)],
+        ).await.unwrap();
+        let retained = store.web_vitals_summary(1_001).await.unwrap();
+        assert!(retained.iter().all(|item| item.metric_name == "TTFB"));
+        assert_eq!(retained.len(), 1);
+        assert_eq!(retained[0].route_group, "admin");
+
+        drop(store);
         let _ = std::fs::remove_dir_all(directory);
     }
 

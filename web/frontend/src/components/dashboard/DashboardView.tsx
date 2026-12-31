@@ -1,6 +1,7 @@
 "use client";
 
 import { DashboardOverlays } from "@/components/layout/DashboardOverlays";
+import { WebVitals } from "@/components/feedback/WebVitals";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { DashboardPages } from "@/components/layout/DashboardPages";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -225,6 +226,7 @@ export function DashboardView() {
                 {thankYouOpen ? <ReceiptThankYou onContinue={closeThankYou} /> : null}
               </>}
             >
+      <WebVitals csrf={csrf} />
       <DashboardPages
         page={page}
         guildId={guildId}
