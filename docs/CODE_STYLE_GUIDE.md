@@ -1,6 +1,6 @@
-# Code Style Guide
+# Lemegeton 3.0 Code Style Guide
 
-This guide defines the conventions for new and changed code in Lemegeton v3. It is intentionally aligned with the current source tree, toolchain, and runtime boundaries. It does not impose a new formatter, linter, framework, or abstraction layer.
+This guide defines the conventions for new and changed code in Lemegeton 3.0. It is intentionally aligned with the current source tree, toolchain, and runtime boundaries. It does not impose a new formatter, linter, framework, or abstraction layer.
 
 <p align="center">
   <img src="../assets/code-style-workflow.svg" alt="Lemegeton code change flow: Discord or HTTP boundary, feature handler, shared domain services, provider and persistence adapters, followed by verification and review." width="100%" />
@@ -184,16 +184,6 @@ Write tests for observable contracts, not only private helper implementation. Pr
 
 Run the narrowest applicable check first, then wider checks where practical. Report what actually ran; do not state that live Discord, OAuth, provider, or production backup behavior passed unless it was exercised.
 
-## 11. Change review checklist
+## Change review
 
-- [ ] The nearest implementation, callers, config, tests, and docs were inspected.
-- [ ] The change lives in the module that owns the behavior.
-- [ ] No duplicate provider client, database layer, or command registry was introduced.
-- [ ] All external data is validated and all data values are parameterized.
-- [ ] Guild, user, and record ownership are preserved across the complete call chain.
-- [ ] Buttons/modals and HTTP mutations re-check authority at execution time.
-- [ ] I/O, retries, pagination, input sizes, and memory use are bounded.
-- [ ] Secrets and private content are absent from responses, logs, fixtures, and source.
-- [ ] Focused tests and relevant checks ran successfully, or the limitation is recorded.
-- [ ] Documentation and environment examples match the actual implementation.
-- [ ] The final diff contains only intentional changes.
+Use the root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md) for the shared code review checks.

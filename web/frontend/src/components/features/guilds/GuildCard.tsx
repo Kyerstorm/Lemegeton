@@ -1,8 +1,9 @@
+import { memo } from "react";
 import type { Guild } from "@/types/dashboard";
 import { Icon } from "@/components/icons";
 import { InviteBotAction } from "@/components/features/guilds/InviteBotAction";
 
-export function GuildCard({
+export const GuildCard = memo(function GuildCard({
   guild,
   onSelect,
   active = false,
@@ -41,4 +42,4 @@ export function GuildCard({
       </button>
     )
     : <div className="server-picker-option is-uninstalled">{content}</div>;
-}
+});

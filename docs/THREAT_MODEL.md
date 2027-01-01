@@ -1,6 +1,6 @@
-# Lemegeton v3 — Threat Model
+# Lemegeton 3.0 — Threat Model
 
-**Version:** 1.0 · **Reviewed against:** \`lemegeton-v3\` at \`867c2195b6aac2b5da88d04387dfd38ec71473cb\` · **Date:** 30 November 2026
+**Version:** 3.0 · **Reviewed against:** \`lemegeton-v3\` at \`867c2195b6aac2b5da88d04387dfd38ec71473cb\` · **Date:** 30 November 2026
 
 <p align="center">
   <img src="../assets/threat-model.svg" alt="Threat model with untrusted Discord, browser, provider and repository actors crossing public ingress, application, worker and private data trust boundaries." width="100%">

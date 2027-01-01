@@ -1,0 +1,87 @@
+name: PR checklist
+
+on:
+  push:
+    branches: [lemegeton-v3]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  verify:
+    name: PR checklist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require completed contributor declarations
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          node <<'NODE'
+          const required = [
+            "I read `CONTRIBUTOR_CHECKLIST.md` and completed every applicable item; each N/A item has a reason.",
+            "I ran the relevant checks and recorded the exact commands and results, or explained why none apply.",
+            "I updated the relevant documentation, configuration examples and diagrams, or marked them N/A.",
+            "I reviewed the affected guild scope, permissions, privacy and egress rules."
+          ];
+
+          let body = process.env.PR_BODY ?? "";
+          if (process.env.GITHUB_EVENT_NAME === "push") {
+            const [owner] = process.env.GITHUB_REPOSITORY.split("/");
+            const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/pulls?state=open&head=${owner}:${process.env.GITHUB_REF_NAME}`;
+            const response = await fetch(url, {
+              headers: {
+                Accept: "application/vnd.github+json",
+                Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                "X-GitHub-Api-Version": "2022-11-28"
+              }
+            });
+            if (!response.ok) throw new Error(`Could not read the pull request for this commit: HTTP ${response.status}`);
+            const pullRequests = await response.json();
+            const pullRequest = pullRequests.find(item =>
+              item.state === "open"
+              && item.head?.ref === process.env.GITHUB_REF_NAME
+              && item.head?.repo?.full_name === process.env.GITHUB_REPOSITORY
+            );
+            if (!pullRequest) {
+              console.log("No open pull request is associated with this commit; nothing to validate.");
+              process.exit(0);
+            }
+            const fullResponse = await fetch(
+              `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/pulls/${pullRequest.number}`,
+              {
+                headers: {
+                  Accept: "application/vnd.github+json",
+                  Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                  "X-GitHub-Api-Version": "2022-11-28"
+                }
+              }
+            );
+            if (!fullResponse.ok) throw new Error(`Could not read pull request #${pullRequest.number}: HTTP ${fullResponse.status}`);
+            const fullPullRequest = await fullResponse.json();
+            body = fullPullRequest.body ?? "";
+            console.log(`Checking pull request #${fullPullRequest.number}; body length: ${body.length} characters.`);
+          }
+
+          const lines = body
+            .replaceAll(String.fromCharCode(13), "")
+            .split(String.fromCharCode(10))
+            .map(line => line.trim().toLowerCase());
+          const missing = required.filter(label =>
+            !lines.includes(`- [x] ${label.toLowerCase()}`)
+          );
+
+          if (missing.length) {
+            console.error("Complete every required item in the PR template:");
+            for (const item of missing) console.error(`- [ ] ${item}`);
+            process.exitCode = 1;
+          } else {
+            console.log("All required contributor declarations are complete.");
+          }
+          NODE

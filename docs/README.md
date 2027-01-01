@@ -1,54 +1,55 @@
-# Lemegeton documentation
+# Documentation
 
-Lemegeton v3 is a TypeScript/Node.js Discord bot with shared local libSQL persistence, private RocksDB media storage and an optional Next.js + Rust/Actix Web dashboard.
-
-Start with the repository [README](../README.md) for the product overview and quick setup. Use the architecture guide when navigating code.
+Start with the [README](../README.md) for the product overview and setup. Contributors must read [CONTRIBUTING](../CONTRIBUTING.md) and complete the root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md).
 
 ## Product and architecture
+- [Architecture](ARCHITECTURE.md) — runtime, data flow, startup and guild boundaries.
+- [Dashboard](DASHBOARD.md) — frontend, Rust API, OAuth and deployment.
+- [API Guide](API_GUIDE.md) — routes, sessions, authorization and provider HTTP.
+- [Database Guide](DATABASE.md) — libSQL, RocksDB, cache, migrations and recovery.
+- [Data backups](DATA_BACKUPS.md) — backup format, verification and restore.
+- [Dependency integration](DEPENDENCY_INTEGRATION.md) — shared packages and service contracts.
+- [Code style](CODE_STYLE_GUIDE.md) — TypeScript, Rust, C++, SQL and testing conventions.
 
-- [Design references and attribution](ATTRIBUTION.md) — external design, interaction, motion, and documentation references.
-- [Architecture](ARCHITECTURE.md) — current system, interaction and startup/shutdown diagrams, source map, data flow, and multi-guild boundaries.
-- [Database Guide](DATABASE.md) — libSQL ownership, native storage path, RocksDB object contract, guild isolation, and recovery boundary.
-- [API Guide](API_GUIDE.md) — dashboard routes, OAuth/session boundaries, private bot bridge, and provider API conventions.
-- [Media Discovery](MEDIA_DISCOVERY.md) — providers, browsing, relationships, and source attribution.
-- [Media Sources & Scraping](MEDIA_SOURCES.md) — source targets, access methods, licence/credential conditions and integration status.
-- [Custom Roles](CUSTOM_ROLES_SPEC.md) — v3 role eligibility, administration, lifecycle, persistence and browser picker contract.
-- [Botasaurus browser worker](../workers/botasaurus.py) — isolated optional browser worker; see its [container definition](../workers/Dockerfile) and [dependencies](../workers/requirements.txt).
-- [Firecrawl Local integration](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — embedded Rust worker, local v2 endpoints, browser/document support and cloud-off security boundary.
-- [Dashboard](DASHBOARD.md) — Next.js frontend, Rust API, Discord OAuth, private bridge, and deployment.
-- [Dependency integration](DEPENDENCY_INTEGRATION.md) — HTTP transport, cross-language contracts, runtime validation, distributed tracing and test infrastructure.
-- [Cap CAPTCHA](CAP.md) — capd deployment, dashboard at `https://cap.url.com`, widget integration, server verification and operational settings.
-- [Data backups](DATA_BACKUPS.md) — backup verification, PQC wrapping and recovery boundaries.
-- [Design System](DESIGN.md) — normative visual source of truth, design tokens, responsive layouts, accessibility, motion and the complete UI/design-principles catalogue.
-- [Interaction and UX guidelines](UX_GUIDELINES.md) — Discord components, loading states, embeds, errors, accessibility, and interaction contracts.
+## Media and integrations
+- [Media discovery](MEDIA_DISCOVERY.md) — search, relationships, community features and timelines.
+- [Media sources](MEDIA_SOURCES.md) — provider status, access methods, scraping and provenance.
+- [Media research index](MEDIA_RESEARCH_INDEX.md) — external standards, catalogues and primary sources.
+- [Custom Roles](CUSTOM_ROLES_SPEC.md) — eligibility, lifecycle, persistence and picker.
+- [Cap CAPTCHA](CAP.md) — login challenge and deployment.
+- [Botasaurus worker](../workers/botasaurus.py) — optional isolated browser worker.
+- [Firecrawl Local](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — isolated local worker.
 
-## Security engineering
-
-- [Security Requirements](SECURITY_REQUIREMENTS.md) — normative security baseline and acceptance criteria for the v3 application and deployment.
-- [Threat Model](THREAT_MODEL.md) — assets, actors, trust boundaries, STRIDE analysis, abuse cases and prioritised risks.
-- [Security Architecture](SECURITY_ARCHITECTURE.md) — trust zones, authentication/authorisation paths, private services, workers and storage boundaries.
-- [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md) — FIPS 203/204 primitives, Rust/AWS-LC engine, storage formats, key setup and rotation.
-- [Security Checklist](SECURITY_CHECKLIST.md) — source-visible controls, hardening priorities and per-release/deployment verification.
-- [Security Policy](legal/SECURITY.md) — private vulnerability reporting and researcher expectations.
-
-## Legal, privacy, and security
-
-- [MITNC-1.1 Project License](../LICENSE) and [project NOTICE](../NOTICE) — licence and attribution for original Lemegeton source code.
-- [Legal & Privacy index](legal/README.md) — public policies and internal procedures.
-- [Privacy Policy](legal/PRIVACY_POLICY.md) — data processing, storage, and privacy rights.
-- [Terms of Service](legal/TERMS_OF_SERVICE.md) — service conditions.
-- [Community Guidelines](legal/COMMUNITY_GUIDELINES.md) — submissions, attribution, spoilers, and moderation.
-- [DMCA & Copyright Policy](legal/DMCA.md) — permitted community uploads, copyright notices, counter-notifications, and operator requirements.
-- [Copyright complaints](legal/COPYRIGHT_AND_CONTENT_COMPLAINTS.md) — rights-holder reporting process.
+## Design and security
+- [Design System](DESIGN.md) — visual tokens, layout, responsive rules and motion.
+- [UX Guidelines](UX_GUIDELINES.md) — Discord interactions, state, errors and content behaviour.
+- [Design Attribution](ATTRIBUTION.md) — external visual and interaction references.
+- [Security Requirements](SECURITY_REQUIREMENTS.md) — required security controls.
+- [Security Architecture](SECURITY_ARCHITECTURE.md) — trust zones and enforcement paths.
+- [Threat Model](THREAT_MODEL.md) — risks, actors and mitigations.
+- [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md) — algorithms, formats and key operations.
 - [Security Policy](legal/SECURITY.md) — private vulnerability reporting.
 
 ## Development and operations
+- [CI](CI.md) — automated checks, acceptance and branch-protection guidance.
+- [Performance testing](PERFORMANCE_TESTING.md) — local benchmarks and dashboard measurements.
+- [GitHub Activity Tracker](GITHUB_TRACKER.md) — activity workflow and configuration.
+- [Issue reference format](ISSUE_REFERENCE_FORMAT.md) — the 40-character support identifier.
+- [Decision records](decisions/) — accepted implementation decisions.
 
-- [Code Style Guide](CODE_STYLE_GUIDE.md) — TypeScript, Rust, native addon, SQL, module boundaries, and review standards.
-- [Contributing](../CONTRIBUTING.md) — setup, engineering expectations, tests, and review checklist.
-- [CI and verification](CI.md) — automated quality gates and manual live acceptance.
-- [VPS deployment](../deploy/vps/README.md) — systemd, Nginx, TLS, and runtime configuration.
-- [GitHub Activity Tracker](GITHUB_TRACKER.md) — moderator-only activity command, grouped commit summaries and announcement configuration.
-- [Issue reference format](ISSUE_REFERENCE_FORMAT.md) — SHA-512-derived diagnostic reference contract.
-
-The supported runtime entry point for the combined bot and dashboard is `scripts/start.sh`. The bot source is in `bot.ts`, `src/`, and `helpers/`; dashboard sources are in `web/frontend/` and `web/backend/`; bot tests are in `src/tests/` and dashboard tests are in `web/frontend/tests/`.
+## Legal and privacy
+- [Policy index](legal/README.md)
+- [Privacy Policy](legal/PRIVACY_POLICY.md)
+- [Terms of Service](legal/TERMS_OF_SERVICE.md)
+- [Community Guidelines](legal/COMMUNITY_GUIDELINES.md)
+- [Data protection](legal/DATA_PROTECTION_COMPLIANCE.md)
+- [Data retention](legal/DATA_RETENTION_SCHEDULE.md)
+- [Data deletion requests](legal/DATA_DELETION_AND_PRIVACY_REQUESTS.md)
+- [Data breach response](legal/DATA_BREACH_RESPONSE.md)
+- [Data Processing Agreement template](legal/DATA_PROCESSING_AGREEMENT_TEMPLATE.md)
+- [Subprocessors](legal/SUBPROCESSORS.md)
+- [Third-party disclosure](legal/THIRD_PARTY_DISCLOSURE.md)
+- [Copyright complaints](legal/COPYRIGHT_AND_CONTENT_COMPLAINTS.md)
+- [DMCA](legal/DMCA.md)
+- [Intellectual Property](legal/INTELLECTUAL_PROPERTY.md)
+- [Open-source licenses](legal/OPEN_SOURCE_LICENSES.md)

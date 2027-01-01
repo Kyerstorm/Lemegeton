@@ -1,12 +1,20 @@
 # AGENTS.md — Lemegeton Engineering Guide
 
-This file describes the current v3 repository architecture and the engineering rules for changes. Verify the checked-out branch and actual callers before relying on any path or feature claim.
+This file describes the current Lemegeton 3.0 architecture and engineering rules. Verify the branch, source and callers before relying on any feature or path.
+
+## Required reading for every task
+
+1. Read this file and `.agents/skills/Skill.md`.
+2. Read `docs/README.md` before using or changing documentation.
+3. Read the relevant feature, API, storage, security, provider, deployment and design documents before editing that area. Read the source and callers as well; documentation does not replace code inspection.
+4. For interface work, read `docs/DESIGN.md` and `docs/UX_GUIDELINES.md`. For provider access, read `docs/MEDIA_SOURCES.md` and `docs/SECURITY_REQUIREMENTS.md`.
+5. Check every linked document that a change makes inaccurate and update it in the same change.
 
 ## 1. Project Context and Branch Discipline
 
-Lemegeton is a multi-guild Discord bot for media discovery, information, recommendations, archives, and community features. The v3 implementation uses Node.js 22.9+, TypeScript, discord.js, one shared local libSQL database, and a private RocksDB object store. The optional dashboard uses a Next.js frontend and an Actix Web server with a shared Hyper/Rustls outbound client.
+Lemegeton is a multi-guild Discord bot for media discovery, information, recommendations, archives, and community features. Lemegeton 3.0 uses Node.js 22.9+, TypeScript, discord.js, one shared local libSQL database, and a private RocksDB object store. The optional dashboard uses a Next.js frontend and an Actix Web server with a shared Hyper/Rustls outbound client.
 
-The `multi_guild` branch is the earlier Python implementation and is a source-reference branch when performing the v3 migration audit. Do not treat its Python files or docs as the current v3 runtime. The `lemegeton-v3` branch is the head of Draft PR #17. When working on that PR, make changes only on `lemegeton-v3`; do not modify or synchronize `multi_guild` unless the user explicitly requests it.
+The `multi_guild` branch is the earlier Python implementation and is a source-reference branch when reviewing the Lemegeton 3.0 migration. Do not treat its Python files or docs as the current Lemegeton 3.0 runtime. The `lemegeton-v3` branch is the head of Draft PR #17. When working on that PR, make changes only on `lemegeton-v3`; do not modify or synchronize `multi_guild` unless the user explicitly requests it.
 
 Respect the branch and PR explicitly selected by the user. Do not create another branch or PR as a routine step. Keep commits focused; when a task changes multiple independent files and the repository workflow expects commits, use one coherent commit per file rather than repeatedly committing the same file.
 
@@ -36,7 +44,7 @@ Confirm each path and its contents before editing; the architecture may evolve.
 - `.env.example`, `package.json`, `tsconfig.json`, `Cargo.toml`, `Dockerfile`, `docker-compose.yml`, `deploy/railway.json`, `deploy/railway.toml`, `deploy/railpack.json`, and `scripts/start.sh`: configuration, builds, and deployment. Legacy Railway Config-as-Code files are retained under `deploy/` for reference.
 - `docs/`: current specifications, operation, security, and migration documentation.
 
-The primary v3 bot runtime remains Node.js/TypeScript. One isolated optional Python worker is permitted under `workers/`: `botasaurus.py`, `config.py`, `requirements.txt`, and its dedicated Dockerfile. This worker is an external browser service, not a second Discord bot runtime. `workers/firecrawl.rs` is the only project-owned Rust source for the separate `workers` Cargo package. It links the pinned `firecrawl-local` 0.1.1 library directly, exposes its local v2 API only to `helpers/integration/firecrawl-bridge.ts`, binds to loopback with a generated bearer token, forces `FIRECRAWL_CLOUD=off`, and uses `NetworkPolicy::PublicOnly`. The Node bridge passes only a small environment allowlist to the worker. Keep the Firecrawl dependency isolated from the dashboard package; do not restore the external CLI launcher, enable cloud hand-offs, or add another Rust source file. Do not reintroduce `bot.py`, unrelated Python modules, Python virtual-environment launchers, or old Python-only maintenance scripts. Preserve the `web/picker.js` browser asset unless its TypeScript server integration is deliberately replaced.
+The primary Lemegeton 3.0 bot runtime remains Node.js/TypeScript. One isolated optional Python worker is permitted under `workers/`: `botasaurus.py`, `config.py`, `requirements.txt`, and its dedicated Dockerfile. This worker is an external browser service, not a second Discord bot runtime. `workers/firecrawl.rs` is the only project-owned Rust source for the separate `workers` Cargo package. It links the pinned `firecrawl-local` 0.1.1 library directly, exposes its local v2 API only to `helpers/integration/firecrawl-bridge.ts`, binds to loopback with a generated bearer token, forces `FIRECRAWL_CLOUD=off`, and uses `NetworkPolicy::PublicOnly`. The Node bridge passes only a small environment allowlist to the worker. Keep the Firecrawl dependency isolated from the dashboard package; do not restore the external CLI launcher, enable cloud hand-offs, or add another Rust source file. Do not reintroduce `bot.py`, unrelated Python modules, Python virtual-environment launchers, or old Python-only maintenance scripts. Preserve the `web/picker.js` browser asset unless its TypeScript server integration is deliberately replaced.
 
 ## 3. Required Engineering Workflow
 
@@ -75,7 +83,7 @@ A cross-guild data leak is a serious regression. Every command, database operati
 - Re-check permissions and record ownership on every privileged component/action, not only when rendering the UI.
 - Add focused two-guild tests where practical.
 
-The v3 first-run guild retention choice is a required gate: normal guild functionality stays locked until the authorized inviter or a member with Manage Server selects `delete` or `retain`. An unavailable-guild event must not be treated as a confirmed departure. Unset or invalid policy must never cause deletion. Preserve the configured retention semantics, retry behavior, and policy record across rejoin.
+The 3.0 first-run guild retention choice is a required gate: normal guild functionality stays locked until the authorized inviter or a member with Manage Server selects `delete` or `retain`. An unavailable-guild event must not be treated as a confirmed departure. Unset or invalid policy must never cause deletion. Preserve the configured retention semantics, retry behavior, and policy record across rejoin.
 
 ## 6. libSQL, RocksDB, and Data Access
 
@@ -90,7 +98,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 - Keep local database, RocksDB and backup paths persistent and private. Never put credentials or object bytes in source control or logs.
 - Backups must bundle a libSQL snapshot and RocksDB checkpoint, verify size/digest and component integrity, and never overwrite live stores as part of verification.
 - Keep database-specific code directly inside `src/utility/database/{database-name}/`. Do not create a nested `src/` directory inside a database package; Rust crates must point their library root directly to `lib.rs` in `Cargo.toml`.
-- Preserve compatibility for legacy Discord attachment storage where it is still explicitly configured. Do not add S3, PostgreSQL or a separate active SQLite store back into the v3 runtime.
+- Preserve compatibility for legacy Discord attachment storage where it is still explicitly configured. Do not add S3, PostgreSQL or a separate active SQLite store back into the Lemegeton 3.0 runtime.
 - Add focused tests for repeatable schema setup, transaction rollback, multi-guild scoping, object read/write/delete, chunking, cleanup and backup integrity.
 
 
@@ -116,7 +124,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 - Missing metadata must remain missing or be labelled unknown; do not fabricate it.
 - Do not add personal watching/reading/playtime tracking or progress ledgers.
 - There is no API-only rule. For sources explicitly requested by the user or required by a feature, investigate the best available integration path: official or licensed APIs, documented feeds, public datasets/exports, MediaWiki APIs, permitted public-page extraction/scraping, and manual/source-link verification.
-- Scraping is an explicitly permitted implementation option  Do not reject a source merely because it lacks an official API; Use a scraper or another documented access route and record the result in the source registry.
+- Scraping is a permitted implementation option when the source's terms allow automated retrieval. Do not reject a source solely because it lacks an official API; assess a documented access method and record it in the source registry.
 - Never describe an unverified source as scrapeable or an API as available. Source-specific permission, access method, attribution, licence, rate limits and fallback must be checked before enabling an adapter.
 
 ## 9. Dashboard and Browser Security
@@ -135,13 +143,14 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 - Validate and authorize role changes, moderation, linking, exports, configuration writes, and deletion on the server.
 - Limit file size, image dimensions, image formats, request duration, concurrency, and retry counts according to existing helpers.
 - Select the best available source-access method for each integration: official API, licensed API, documented feed, public dataset/export, MediaWiki API, permitted public-page extraction or scraping, or manual/citation-only verification. Do not impose a blanket API-first/API-only restriction. When an API is absent or materially incomplete, evaluate public-page extraction and other source methods instead of silently abandoning the source.
-- Public-page scraping is Fully allowed and Recommended
+- Public-page extraction and scraping are permitted options when the source's access terms allow automated retrieval.
 - Cloudflare challenge handling defaults to enabled for requests routed through the isolated Botasaurus worker (`cfBypass` defaults to `true`); a request may explicitly set `cfBypass: false` to disable it. Keep Botasaurus stealth/fingerprint mode confined to this worker path, never as a generic HTTP or Chromium fallback. Use this only for public metadata sources whose access terms permit automated retrieval.
 - The optional Firecrawl engine is explicitly selected through `ScrapeOptions.engine`; it must remain local-only. The native Rust worker embeds the pinned Firecrawl Local library, forces `FIRECRAWL_CLOUD=off`, drops inherited cloud credentials, and constructs the engine with `NetworkPolicy::PublicOnly`. The loopback v2 API requires its generated bearer token. Never use Firecrawl Cloud fallback, search, Alexandria, saved logins, or private-target overrides through this integration.
 - Optional Cloudflare Turnstile solving is disabled unless `CAPTCHA_SOLVER_PROVIDER` is `twocaptcha` or `capsolver` and `CAPTCHA_SOLVER_API_KEY` is configured. Keep challenge wait, poll, and solver timeouts within the validated worker bounds. Other CAPTCHA types, disabled solving, failed challenges, and unresolved challenges must return structured blocked results.
-- This narrow exception does not permit bypassing authentication or login, paywalls, private or paid content, user/age/entitlement checks, explicit denials or bans, IP/network blocks, rate limits, or other source restrictions. Do not use leaked credentials, stolen session tokens, or proxy rotation to evade those restrictions; proxy use must be source-approved and bounded.
+- Provider-approved egress failover MAY retry transient HTTP statuses 408, 425, 500, 502, 503 and 504 through another configured public exit when the provider's published policy or written approval permits it. The transient-status runtime allowlist currently enables this for AniList only. Where written approval explicitly permits independent per-exit rate limits, `rateLimitFailoverProviders` MAY also retry HTTP 429 through another configured exit; this allowlist currently enables AniList only. Each exit uses its own shared Redis request budget and Retry-After cooldown, shared across processes using that exit. Cap attempts at the configured retry limit and number of exits, never revisit an exit during one request, and return the final 429 once eligible exits are exhausted.
+- Egress failover MUST NOT shift traffic to evade provider-wide/API-key-wide quotas or unapproved 429/Retry-After and other rate limits. It MUST NOT be used for authentication or login failures, paywalls, private or paid content, user/age/entitlement checks, explicit denials or bans, IP/network blocks, or any other source restriction. Never use leaked credentials or stolen sessions.
 - Scrape only the minimum factual metadata needed: names, identifiers, dates, edition/episode/issue references, typed relationships, concise factual attributes and canonical source links. Do not mirror complete articles or reproduce books, chapters, comics, scripts, episodes, artwork, audio or other protected media. Public visibility is not permission to republish protected content.
-- Keep scrapers asynchronous and source-specific but bounded: descriptive User-Agent/contact details where appropriate, per-host concurrency limits, request throttles, timeouts, response-size limits, caching, and conditional requests when supported. Do not retry generic access-denied or rate-limit responses; the explicitly enabled Cloudflare challenge path above is the only challenge-handling exception.
+- Keep scrapers asynchronous and source-specific but bounded: descriptive User-Agent/contact details where appropriate, per-host concurrency limits, request throttles, timeouts, response-size limits, caching, and conditional requests when supported. Do not retry generic access-denied or provider-wide rate-limit responses. The explicitly approved per-exit 429 path above applies only to its provider allowlist and does not change scraper or webnovel blocked-result handling; the Cloudflare challenge path above remains the only scraper challenge-handling exception.
 - Validate and sanitize scraped HTML, wiki markup, API data and source URLs as untrusted input. Use existing SSRF protections and reject private/local destinations and unsafe redirects before fetching user-supplied URLs.
 - Store provenance per fact: source name, canonical URL, source/provider ID, retrieval timestamp, access method, source revision/version where available, licence/attribution note and review status. Preserve conflicting assertions rather than silently merging or guessing.
 - Keep data collection minimal and honor guild/member deletion rules. Do not delete historical community contributions, feedback, or diagnostics as a side effect of unrelated member cleanup.
@@ -149,7 +158,7 @@ Use the shared libSQL implementation under `src/utility/database/libsql/`; impor
 
 ## 11. Tests and Verification
 
-Discover the actual tests and workflows before changing verification infrastructure. Current v3 checks include:
+Discover the actual tests and workflows before changing verification infrastructure. Current 3.0 checks include:
 
 - `npm run typecheck`
 - `npm test` (builds TypeScript and runs `dist/src/tests/*.test.js`)
@@ -168,18 +177,22 @@ Run only the checks relevant to the patch, then broaden when practical. TypeScri
 
 Update docs when behavior, setup, commands, dependencies, environment variables, permissions, schema, retention, or deployment changes. Keep `README.md`, `docs/README.md`, dashboard/deployment guides, and the migration audit consistent with the actual source and CI workflows.
 
-Before reporting completion, confirm:
+Before reporting completion, complete the applicable checks in the root `CONTRIBUTOR_CHECKLIST.md` and report any remaining limitations.
 
-- [ ] Only the requested branch and files were changed.
-- [ ] Guild/global data scope and authorization were checked.
-- [ ] Failure, retry, and deletion behavior are safe and bounded.
-- [ ] Relevant checks were actually executed and results recorded accurately.
-- [ ] Docs and setup instructions match the v3 runtime.
-- [ ] No secrets, generated files, stale Python entry points, or accidental formatting changes were added.
-- [ ] The final diff and remaining limitations are clearly reported.
+When current code, docs, and source-branch behavior disagree, trace the implementation and callers. Do not silently assume the old Python behavior is still intended or that every old feature belongs in Lemegeton 3.0.
 
-When current code, docs, and source-branch behavior disagree, trace the implementation and callers. Do not silently assume the old Python behavior is still intended or that every old feature belongs in v3.
 
+## 13. Artifact protection
+
+Use the repository's configured build-time protection for high-value code and shipped artifacts.
+
+- Before changing security-sensitive logic, inspect its entry points, callers, mutable state, authorization checks and data formats.
+- Apply protection only to real, reachable code paths. Prioritize Discord entitlements and moderation, guild data ownership, retention and deletion, archive storage, dashboard OAuth/session/CSRF/guild authorization, bridge and picker token authority, and provider access control.
+- Do not apply transformations indiscriminately to UI components, formatters, static data, test fixtures, generated files or unrelated helpers. Do not add fake security APIs, unused folders or decorative code. Keep application behaviour and multi-guild isolation unchanged.
+- Run the configured protection checks and affected project tests after changing protected code. If a required tool is unavailable, report that rather than claiming the check ran.
+- Protect only shipped artifacts. The Docker build hardens the Next.js export and Rust dashboard binary, adds native Rust protection to the shared libSQL storage layer, adds C/C++ protection to the RocksDB addon, and seals the compiled Discord bot output before packaging. Never harden or overwrite source files.
+- Keep secrets out of browser bundles and binaries. Obfuscation and integrity checks are defence in depth, not encryption or a replacement for server-side authorization. Review readable secrets, skipped artifacts, self-seal coverage and runtime overhead before shipping.
+- A failed equivalence test, missing artifact, failed hardening report, or failed project test is a release blocker; do not silently package a partially protected build.
 
 ## 14. Design System Authority
 
@@ -193,14 +206,13 @@ When current code, docs, and source-branch behavior disagree, trace the implemen
 - Treat decorative Three.js/WebGPU output as nonessential; semantic HTML owns all content, interaction, focus and accessibility. Preserve WebGL2/static fallbacks and reduced-motion behaviour.
 - Before completion, verify relevant responsive breakpoints, keyboard/focus behaviour, touch targets, reduced motion, truthful loading/error/empty states and server-side authorization. A visual treatment never substitutes for a security check.
 
-## 13. Artifact protection
+## 15. Documentation quality and versioning
 
-Use the repository's configured build-time protection for high-value code and shipped artifacts.
-
-- Before changing security-sensitive logic, inspect its entry points, callers, mutable state, authorization checks and data formats.
-- Apply protection only to real, reachable code paths. Prioritize Discord entitlements and moderation, guild data ownership, retention and deletion, archive storage, dashboard OAuth/session/CSRF/guild authorization, bridge and picker token authority, and provider access control.
-- Do not apply transformations indiscriminately to UI components, formatters, static data, test fixtures, generated files or unrelated helpers. Do not add fake security APIs, unused folders or decorative code. Keep application behaviour and multi-guild isolation unchanged.
-- Run the configured protection checks and affected project tests after changing protected code. If a required tool is unavailable, report that rather than claiming the check ran.
-- Protect only shipped artifacts. The Docker build hardens the Next.js export and Rust dashboard binary, adds native Rust protection to the shared libSQL storage layer, adds C/C++ protection to the RocksDB addon, and seals the compiled Discord bot output before packaging. Never harden or overwrite source files.
-- Keep secrets out of browser bundles and binaries. Obfuscation and integrity checks are defence in depth, not encryption or a replacement for server-side authorization. Review readable secrets, skipped artifacts, self-seal coverage and runtime overhead before shipping.
-- A failed equivalence test, missing artifact, failed hardening report, or failed project test is a release blocker; do not silently package a partially protected build.
+- Keep prose direct, human and concise. Use plain English, active voice, short paragraphs and descriptive headings. Remove repeated introductions, filler, generic claims and copy that does not help someone use, maintain or review the system.
+- Keep one authoritative explanation for each contract and link to it from other documents instead of copying it. Keep the docs index and links current.
+- Never shorten away security requirements, data boundaries, commands, configuration keys, recovery steps, legal obligations, provider attribution or evidence needed to operate the system.
+- Read the relevant docs before changing code; update those docs when behaviour, setup, APIs, architecture, deployment or security contracts change.
+- Use the existing design system and local fonts. Do not add Google Fonts, visual clutter, decorative cards or unnecessary animation. Keep the interface restrained, responsive, accessible and consistent with the monochrome Lemegeton direction.
+- For architecture diagrams and SVGs, follow the editorial hierarchy, clear geometry, meaningful spacing, accessible labels and no-shadow approach in https://github.com/cathrynlavery/diagram-design. Prefer a concise diagram only when it explains more than prose or a table.
+- Lemegeton-owned package and project version metadata must be 3.0.0 (displayed as 3.0). Do not change third-party dependency versions to match the project version.
+- Put contributor and release checkboxes in the root `CONTRIBUTOR_CHECKLIST.md`; do not recreate standalone checklists in individual docs.

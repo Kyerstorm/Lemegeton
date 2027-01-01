@@ -27,12 +27,19 @@ test("authenticated dashboard sections fit a short landscape viewport", async ({
     await expect(page.locator(".braille-band")).toBeVisible();
     await expect(page.locator(".page").first()).toBeVisible();
 
-    const dimensions = await page.evaluate(() => ({
-      width: window.innerWidth,
-      documentWidth: document.documentElement.scrollWidth,
-      height: window.innerHeight,
-      documentHeight: document.documentElement.scrollHeight,
-    }));
+    const dimensions = await page.evaluate(() => {
+      const topbar = document.querySelector(".topbar")?.getBoundingClientRect();
+      const heading = document.querySelector(".page-heading")?.getBoundingClientRect();
+      return {
+        width: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        height: window.innerHeight,
+        topbarHeight: topbar?.height ?? 0,
+        headingTop: heading?.top ?? window.innerHeight,
+      };
+    });
     expect(dimensions.documentWidth, section + " horizontal overflow").toBeLessThanOrEqual(dimensions.width);
+    expect(dimensions.topbarHeight, section + " topbar height").toBeLessThanOrEqual(64);
+    expect(dimensions.headingTop, section + " heading visibility").toBeLessThan(dimensions.height);
   }
 });

@@ -2,7 +2,7 @@
 
 This guide documents the provider-backed media discovery features. Providers remain authoritative for their own metadata; the bot does not infer release dates, adaptation arcs, ratings, or chapter-to-episode mappings that the source does not supply.
 
-> **Current v3 source authority:** see [Media Sources & Scraping](MEDIA_SOURCES.md) for the 64-target registry, active/disabled provider distinction and current safe extraction architecture. Later sections in this guide include predecessor-era storage and command notes; current v3 storage uses shared libSQL and private RocksDB objects, not the PostgreSQL/S3 arrangement described in those historical notes.
+> **Current 3.0 source authority:** see [Media Sources & Scraping](MEDIA_SOURCES.md) for the 64-target registry, active/disabled provider distinction and current safe extraction architecture. Later sections in this guide include predecessor-era storage and command notes; Lemegeton 3.0 storage uses shared libSQL and private RocksDB objects, not the PostgreSQL/S3 arrangement described in those historical notes.
 
 ## Browse filters
 

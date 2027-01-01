@@ -1,10 +1,10 @@
 # Security Requirements
 
-**Lemegeton v3 · Normative security baseline**
+**Lemegeton 3.0 · Normative security baseline**
 
 | Document control | Value |
 |---|---|
-| Version | 1.0 |
+| Version | 3.0 |
 | Reviewed against | \`lemegeton-v3\` at \`867c2195b6aac2b5da88d04387dfd38ec71473cb\` |
 | Prepared | 30 November 2026 |
 | Owner | Lemegeton maintainers |
@@ -288,7 +288,7 @@ Botasaurus and Firecrawl MUST remain isolated from the bot's privileged environm
 
 ### SR-NET-06 — Provider policy
 
-Every source adapter MUST record its access method, permitted use, source terms, attribution, rate limits and fallback. Public visibility MUST NOT be treated as permission to defeat authentication, paywalls, bans, rate limits or access restrictions.
+Every source adapter MUST record its access method, permitted use, source terms, attribution, rate limits and fallback. Public visibility MUST NOT be treated as permission to defeat authentication, paywalls, bans, rate limits or access restrictions. Provider-approved egress failover MAY retry transient HTTP statuses 408, 425, 500, 502, 503 and 504 through another configured public exit when source policy explicitly permits multiple exits; the transient-status runtime allowlist currently enables this for AniList only. Where written approval explicitly permits independent per-exit rate limits, the `rateLimitFailoverProviders` allowlist MAY also retry HTTP 429 through another configured exit; this allowlist currently enables AniList only. Each exit MUST use its own shared Redis request budget and Retry-After cooldown, shared across processes using that exit. Attempts and request deadlines MUST remain bounded, no exit may be retried twice in one request, and the final 429 MUST be returned once eligible exits are exhausted. This exception MUST NOT shift traffic to evade provider-wide/API-key-wide quotas or unapproved rate limits. Egress failover MUST NOT be used for authentication, entitlement checks, bans, explicit denials, network blocks, paywalls or private-content restrictions.
 
 ### SR-NET-07 — Metadata minimisation
 

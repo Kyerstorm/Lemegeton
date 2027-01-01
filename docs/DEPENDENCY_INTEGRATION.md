@@ -1,6 +1,6 @@
 # Dependency integration and cross-service contracts
 
-This guide records the dependencies that are used by the current v3 implementation. A package is not considered integrated merely because it appears in a manifest: the owning module, trust boundary, operational configuration and tests are identified below.
+This guide records the dependencies that are used by the Lemegeton 3.0 implementation. A package is not considered integrated merely because it appears in a manifest: the owning module, trust boundary, operational configuration and tests are identified below.
 
 ## Runtime architecture
 

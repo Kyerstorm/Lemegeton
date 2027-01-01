@@ -6,7 +6,7 @@ By using Lemegeton, you agree to these Terms of Service, the [Privacy Policy](PR
 
 ## 1. Service
 
-Lemegeton is an open-source, multi-guild Discord bot for media discovery, information, recommendations, community archives, and community features. It may also provide an optional web dashboard. Features, integrations, and availability may change or be removed.
+Lemegeton is a source-available, multi-guild Discord bot for media discovery, information, recommendations, community archives, and community features. It may also provide an optional web dashboard. Features, integrations, and availability may change or be removed.
 
 The service is provided through Discord and, when enabled, the dashboard. Your use must also comply with Discord's terms, rules, and applicable platform policies.
 
@@ -38,9 +38,9 @@ Do not abuse the bot, interfere with its operation, exploit vulnerabilities, spa
 
 Where practical, moderation actions should identify the affected content and a route to request review. Immediate restrictions may be applied where needed to address security, safety, legal, or platform risks.
 
-## 7. Open source and licence
+## 7. Source code and licence
 
-The source code is available at [Kyerstorm/Lemegeton](https://github.com/Kyerstorm/Lemegeton) and is distributed under the MIT licence. The MIT licence applies to the software; it does not grant rights to content submitted by other users or hosted by third parties.
+Original Lemegeton source code is available at [Kyerstorm/Lemegeton](https://github.com/Kyerstorm/Lemegeton) under the MIT + No Capture License 1.1 (MITNC-1.1), published by [The Shop](https://github.com/the-shop/mitnc). MITNC-1.1 is source-available, not OSI open source, and is not the standard MIT License. Read the complete [LICENSE](../../LICENSE) before using or redistributing covered material. The licence applies only to original Lemegeton material within its scope; it does not relicense third-party work or user submissions.
 
 ## 8. Changes and contact
 

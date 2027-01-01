@@ -26,10 +26,22 @@ test("dashboard loading remains usable on a throttled mobile viewport", async ({
   });
 
   await page.goto(`/${dashboardFixture.userId}/${dashboardFixture.guildId}/`);
+  const initialSurface = await page.evaluate(() => ({
+    htmlBackground: document.documentElement.style.backgroundColor,
+    bodyBackground: document.body.style.backgroundColor,
+    colorScheme: document.documentElement.style.colorScheme,
+  }));
+  expect(initialSurface.htmlBackground).toBe("rgb(9, 9, 9)");
+  expect(initialSurface.bodyBackground).toBe("rgb(9, 9, 9)");
+  expect(initialSurface.colorScheme).toBe("dark");
   await expect(page.getByRole("status", { name: "Preparing the Lemegeton dashboard" })).toBeVisible();
 
   releaseBootstrap();
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const navigation = page.getByRole("navigation", { name: "Dashboard navigation" });
+  await navigation.getByRole("button", { name: "Commands" }).click();
+  await expect(page.locator(".page-heading").first()).toBeVisible();
   const dimensions = await page.evaluate(() => ({
     width: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,

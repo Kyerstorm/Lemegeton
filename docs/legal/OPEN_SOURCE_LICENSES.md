@@ -7,7 +7,7 @@
 Original Lemegeton project source code is made available under the **MIT + No
 Capture License 1.1 (MITNC-1.1)**, published by [The Shop](https://github.com/the-shop/mitnc).
 The complete, unmodified text is at the repository root in [LICENSE](../../LICENSE);
-[NOTICE](../../NOTICE) and [Credits.md](../../Credits.md) record the upstream
+[NOTICE](../../NOTICE) and [CREDITS.md](../../CREDITS.md) record the upstream
 attribution and Lemegeton's support for the project.
 
 **Licence classification matters:** MITNC-1.1 explicitly describes itself as
@@ -26,26 +26,22 @@ Earlier revisions and releases distributed under Apache-2.0 remain subject to
 the terms granted with those versions. The current licence change does not
 purport to retroactively withdraw rights already granted.
 
-The [README licensing section](../../README.md#licensing-and-attribution)
+The [README licensing section](../../README.md#license-and-credits)
 summarises the current source-code scope, upstream credit and historical
 licence note.
 
 ## Direct dependency inventory
 
-The following names are direct dependencies declared in the current v3 manifests. This is a dependency pointer list, **not a complete licence or copyright attribution schedule**. Each package retains its own upstream licence and notices.
+The current direct dependencies and declared version ranges are listed in [CREDITS.md](../../CREDITS.md). That inventory follows the manifests below; it is not a resolved transitive dependency or complete licence report.
 
-| Area | Direct dependencies declared |
-|---|---|
-| Bot runtime | discord.js, sharp, @extractus/article-extractor, cheerio, fast-xml-parser, robots-parser, axios, jsdom, node-html-parser, p-limit, p-retry, playwright, tough-cookie, undici, node-addon-api |
-| Dashboard frontend | react, react-dom, next, @react-three/fiber, three, thinking-orbs, motion, js-cookie, @types/js-cookie |
-| Dashboard backend | axum, base64, cookie, dotenvy, reqwest, libsql, serde, serde_json, sha2, subtle, tokio, tracing, tracing-subscriber, urlencoding, zeroize, uuid |
-| Local storage crate | lemegeton-storage (project-maintained local crate; review its bundled Rust/C++ dependencies separately) |
-
-Source manifests:
-- [Bot package.json](../../package.json)
-- [Frontend package.json](../../web/frontend/package.json)
-- [Dashboard Cargo.toml](../../web/backend/Cargo.toml)
-- [Storage Rust manifest](../../src/utility/database/libsql/rust/storage/Cargo.toml)
+- [Bot runtime](../../package.json)
+- [Dashboard frontend](../../web/frontend/package.json)
+- [Dashboard backend](../../web/backend/Cargo.toml)
+- [Redis/cache crate](../../src/utility/database/Redis/Cargo.toml)
+- [Encrypted storage crate](../../src/utility/database/libsql/rust/storage/Cargo.toml)
+- [Storage Node addon](../../src/utility/database/libsql/rust/node-addon/Cargo.toml)
+- [Firecrawl worker](../../workers/Cargo.toml)
+- [Botasaurus worker](../../workers/requirements.txt)
 
 ## Outstanding attribution work
 

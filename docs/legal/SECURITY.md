@@ -1,6 +1,6 @@
 # Security Policy
 
-Lemegeton v3 is actively developed on the `lemegeton-v3` branch. The implementation is still under development and its migration pull request remains Draft; no production release or maintenance window is declared by this policy.
+Lemegeton 3.0 is actively developed on the `lemegeton-v3` branch. The implementation is still under development and its migration pull request remains Draft; no production release or maintenance window is declared by this policy.
 
 ## Reporting a vulnerability
 

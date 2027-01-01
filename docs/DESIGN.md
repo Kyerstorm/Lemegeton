@@ -1,10 +1,10 @@
-# Lemegeton Design System
+# Lemegeton 3.0 Design System
 
-> **Normative source of truth for product UI and visual design.** This document defines the design contract for Lemegeton v3 across the Discord experience and optional web dashboard. Implementation code realizes this contract; it is not a competing source of design authority.
+> Visual design authority for Lemegeton 3.0: tokens, typography, layout, responsive behaviour, components and motion.
 
 **Status:** Active  
 **Applies to:** Discord commands, embeds, components, media presentations, scheduled deliveries, web dashboard, public web pages, responsive layouts, icons, motion and sensory feedback.  
-**Implementation baseline:** `lemegeton-v3`  
+**Implementation baseline:** `lemegeton-v3` · **Project version:** 3.0  
 **Related:** [Interaction and UX Guidelines](UX_GUIDELINES.md) · [Architecture](ARCHITECTURE.md) · [Attribution](ATTRIBUTION.md)
 
 ---
@@ -287,209 +287,16 @@ The global administrator MFA gate is a full-viewport page state, not a dashboard
 
 ## 6. Design principles
 
-The following is the product's working principle catalogue. Principles are decision rules, not decorative slogans; apply the relevant ones and resolve conflicts in favour of user safety, accessibility, clarity and task completion.
-
-### 6.1 Foundations and visual composition
-
-- **Purpose before decoration** — Every element must support a user goal or communicate necessary information.
-- **Clarity over cleverness** — Prefer immediately understandable interfaces over puzzles or visual tricks.
-- **Simplicity** — Remove complexity that does not improve the task.
-- **Consistency** — Reuse established visual and interaction patterns.
-- **Hierarchy** — Make the most important information easiest to find.
-- **Contrast** — Distinguish elements through meaningful differences in tone, size, weight or spacing.
-- **Alignment** — Use shared edges and axes to create order.
-- **Proximity** — Place related information together to communicate relationships.
-- **Balance** — Distribute visual weight so the composition feels stable.
-- **Proportion** — Size elements according to their importance and context.
-- **Unity** — Make separate components feel like one coherent product.
-- **Emphasis** — Reserve strong visual treatment for genuinely important content.
-- **Repetition** — Repeat visual patterns to establish familiarity.
-- **Rhythm** — Use repeated spacing and hierarchy to guide scanning.
-- **Whitespace** — Let empty space separate, group and prioritize content.
-- **Scale** — Use size differences to express hierarchy, not decoration.
-- **Figure and ground** — Keep foreground content distinguishable from its background.
-- **Closure** — Use grouping and partial structure only when the relationship remains clear.
-- **Continuity** — Align related elements along paths that guide perception.
-- **Common region** — Group related content with a shared boundary when proximity is insufficient.
-- **Common fate** — Coordinate movement only when elements genuinely share a state or relationship.
-- **Simplicity of form** — Prefer stable, recognizable shapes over unnecessary ornament.
-- **Optical balance** — Correct visual weight when mathematical centring looks wrong.
-- **Restraint** — Use effects, colors, borders and emphasis sparingly.
-- **Timelessness** — Prefer durable patterns over short-lived novelty.
-- **Integrity** — Visual presentation must accurately represent the underlying capability and state.
-- **Purposeful variation** — Vary patterns only when the difference carries meaning.
-
-### 6.2 Usability and interaction
-
-- **Visibility of system status** — Keep users informed about real progress and current state.
-- **Match to the real world** — Use familiar language and natural ordering.
-- **User control and freedom** — Provide safe exits, cancellation and undo where practical.
-- **Consistency and standards** — Follow established product and platform conventions.
-- **Error prevention** — Make invalid or destructive actions difficult to trigger accidentally.
-- **Recognition over recall** — Keep choices and context visible rather than requiring memory.
-- **Flexibility and efficiency** — Support both discoverable basic use and efficient repeat workflows.
-- **Aesthetic minimalism** — Exclude information that does not help the current task.
-- **Error recovery** — Explain the issue and provide a concrete next step.
-- **Help and documentation** — Provide contextual assistance when the interface cannot explain itself.
-- **Affordance** — Make an element's possible action understandable from its form.
-- **Signifiers** — Show where and how an interaction can happen.
-- **Mapping** — Make controls correspond naturally to their effects.
-- **Feedback** — Confirm input and state changes promptly.
-- **Constraints** — Prevent invalid operations through appropriate limits.
-- **Discoverability** — Make important features findable without guesswork.
-- **Predictability** — Keep similar actions behaving similarly.
-- **Reversibility** — Make actions recoverable when their consequences permit it.
-- **Progressive disclosure** — Reveal advanced complexity only when it becomes relevant.
-- **Direct manipulation** — Let users act on visible objects with immediate feedback.
-- **Forgiveness** — Account for accidental input and recoverable mistakes.
-- **Interaction cost** — Minimize unnecessary clicks, steps and repeated decisions.
-- **State clarity** — Distinguish selected, pending, disabled, complete and failed states.
-- **Honest loading** — Never fabricate progress or success.
-- **Local feedback** — Keep status near the operation that caused it.
-- **Context preservation** — Retain relevant user input and navigation context after recoverable errors.
-- **Safe defaults** — Choose defaults that minimize unintended consequences.
-- **Least surprise** — Avoid hidden behaviour and unexpected side effects.
-- **Idempotent intent** — Prevent repeated input from accidentally duplicating consequential operations.
-- **Explicit commitment** — Make consequential changes clear before they are applied.
-
-### 6.3 Information architecture and content
-
-- **User-centred design** — Base decisions on user goals, constraints and observed needs.
-- **Task orientation** — Organize surfaces around the work users came to complete.
-- **Information architecture** — Group and label content in a coherent structure.
-- **Information scent** — Make labels indicate where a link or control leads.
-- **Progressive complexity** — Keep the basic path simple while preserving advanced capability.
-- **Content hierarchy** — Put the subject, decision and next action before secondary metadata.
-- **Plain language** — Prefer concrete words and short sentences.
-- **Scannability** — Use meaningful headings, grouping and concise labels.
-- **Content density** — Match information volume to the task and available space.
-- **Contextual relevance** — Show information that helps the current decision.
-- **Provenance** — Distinguish provider facts, community submissions and inferred relationships.
-- **Data integrity** — Preserve the meaning and accuracy of displayed information.
-- **Freshness clarity** — Distinguish live, cached, stale and unavailable data.
-- **Empty-state honesty** — Show an empty state only after a successful empty result.
-- **Error-state honesty** — Never disguise a failed request as an empty result.
-- **Progressive summarization** — Show essential facts first and details on demand.
-- **Consistent terminology** — Use the same name for the same concept across surfaces.
-- **Localization readiness** — Allow for text expansion and locale-specific formats.
-- **Content-first design** — Design for real titles, long names, missing data and variable content.
-
-### 6.4 Layout and responsive design
-
-- **Grid discipline** — Align content to a deliberate layout system.
-- **Spacing rhythm** — Reuse a coherent spacing scale.
-- **Content-first layout** — Let real content determine component constraints.
-- **Fluid sizing** — Use flexible dimensions with sensible bounds.
-- **Responsive composition** — Recompose layouts for available space instead of merely shrinking them.
-- **Mobile-first constraints** — Preserve essential tasks under the tightest viewport constraints.
-- **Progressive enhancement** — Keep core functionality available when advanced capabilities are absent.
-- **Intrinsic resilience** — Let content wrap and tracks shrink without overflow.
-- **Reading order** — Keep DOM, visual and keyboard order coherent.
-- **Density control** — Reflow or remove secondary content before making text too small.
-- **Edge consistency** — Keep page gutters and component boundaries deliberate.
-- **Baseline alignment** — Align text and icons to shared typographic baselines.
-- **Safe-area awareness** — Respect device insets around fixed or edge-bound surfaces.
-- **Viewport awareness** — Keep dialogs, menus and popovers within the visible area.
-- **No forced grid fill** — Do not add empty cards merely to make columns look balanced.
-
-### 6.5 Typography and color
-
-- **Typographic hierarchy** — Use type size, weight and spacing to express content roles.
-- **Readability** — Make continuous text comfortable at actual device sizes.
-- **Legibility** — Keep glyphs distinguishable and avoid overly compressed styling.
-- **Measure** — Limit line length to a comfortable reading width.
-- **Line-height** — Give text enough vertical space for its size and density.
-- **Font restraint** — Use a small number of purposeful font roles.
-- **Numerical clarity** — Use tabular numerals for comparable values.
-- **Semantic color** — Give color a stable meaning.
-- **Contrast compliance** — Maintain accessible text and control contrast.
-- **Color independence** — Never communicate meaning by color alone.
-- **Palette restraint** — Keep decorative color subordinate to content.
-- **Surface hierarchy** — Use subtle surface changes to express depth and grouping.
-- **Optical correction** — Adjust apparent alignment where glyph geometry demands it.
-- **Text resilience** — Support zoom, wrapping and longer translated strings.
-- **No color-only focus** — Pair focus and selection with clear shape or outline changes.
-
-### 6.6 Accessibility and inclusion
-
-- **Perceivable** — Present information in ways users can perceive.
-- **Operable** — Make controls usable with supported input methods.
-- **Understandable** — Keep content and behaviour comprehensible and predictable.
-- Use semantic structures that work with assistive technologies.
-- **Keyboard access** — Make every essential action operable without a pointer.
-- **Visible focus** — Clearly identify the active keyboard target.
-- **Semantic structure** — Use appropriate elements, roles, labels and relationships.
-- **Accessible names** — Give controls understandable programmatic names.
-- **Alternative text** — Describe informative images and mark decorative imagery appropriately.
-- **Motion sensitivity** — Respect reduced-motion preferences.
-- **Target sizing** — Make interactive targets large enough and sufficiently separated.
-- **Text resizing** — Preserve function when text is enlarged.
-- **Input assistance** — Explain errors and how to correct them.
-- **Cognitive accessibility** — Reduce avoidable memory and decision burdens.
-- **Inclusive defaults** — Consider varied abilities and contexts from the start.
-- **No hover dependency** — Make all essential information and actions available without hover.
-- **Focus management** — Move and restore focus intentionally for dialogs and navigation drawers.
-- **Status announcements** — Expose asynchronous changes to assistive technology when appropriate.
-- **Flashing restraint** — Avoid content that risks triggering photosensitive reactions.
-- **Accessible authentication** — Avoid unnecessary cognitive or physical barriers.
-
-### 6.7 Motion, animation and sensory feedback
-
-- **Purposeful motion** — Animate only to communicate a state or spatial relationship.
-- **Continuity** — Preserve context as an element changes location or state.
-- **Temporal hierarchy** — Give transitions enough time to be understood without slowing work.
-- **Motion restraint** — Do not let animation compete with content.
-- **Reduced motion** — Offer an equivalent experience with nonessential motion removed.
-- **Spatial consistency** — Make motion originate from plausible positions.
-- **Interruptibility** — Let new input supersede an ongoing transition.
-- **Performance** — Keep motion smooth without compromising responsiveness.
-- **No fake feedback** — Never imply an operation completed when it did not.
-- **No layout thrash** — Prefer transform/opacity and reserve layout space.
-- **Attention economy** — Avoid repeatedly animating unchanged information.
-- **Sensory consent** — Sound and other sensory feedback must be optional, controllable and nonessential.
-- **Predictable sound** — Use consistent sound roles and avoid surprise playback.
-- **Layer discipline** — Keep decorative scene motion behind functional content.
-- **Animation fallback** — Preserve meaning and task completion without animation.
-
-### 6.8 Product, privacy, security and resilience
-
-- **Privacy by design** — Collect and expose only the data necessary for the feature.
-- **Security by design** — Treat identity, permission and trust boundaries as first-class constraints.
-- **Least privilege** — Expose only the actions and data a user is authorized to access.
-- **Server authority** — Never treat hidden UI controls as access control.
-- **Multi-guild isolation** — Never allow one guild's private state to appear in another guild's context.
-- **Data minimization** — Avoid retaining information without a defined product need.
-- **Graceful degradation** — Preserve essential functionality when optional services fail.
-- **Resilience** — Communicate failures and provide safe recovery.
-- **Performance perception** — Make actual responsiveness and status clear.
-- **Resource awareness** — Keep decorative rendering bounded and optional.
-- **Failure containment** — Keep one feature or guild failure from unnecessarily disrupting unrelated work.
-- **Trust transparency** — Distinguish verified facts, estimates, cached data and unavailable sources.
-- **No dark patterns** — Do not manipulate users into actions through deceptive hierarchy or friction.
-- **No deceptive urgency** — Do not manufacture scarcity, pressure or countdowns.
-- **User agency** — Keep choices understandable and consequential actions explicit.
-- **Platform respect** — Follow the constraints and conventions of Discord, browsers and operating systems.
-
-### 6.9 Design-system and engineering principles
-
-- **Single source of truth** — Define shared decisions once and consume them everywhere.
-- **Tokenization** — Centralize repeated visual values as semantic tokens.
-- **Composition** — Build complex interfaces from focused, reusable components.
-- **Encapsulation** — Keep component styling and behaviour scoped to clear responsibilities.
-- **Separation of concerns** — Keep content, state, presentation and authorization distinct.
-- **Reuse with intent** — Share patterns when the underlying behaviour is genuinely shared.
-- **Avoid premature abstraction** — Do not create generic systems for a single isolated use.
-- **Minimal surface area** — Keep components and APIs as small as the task permits.
-- **Predictable contracts** — Make inputs, outputs and states explicit.
-- **Source alignment** — Keep documentation, tokens and implementation synchronized.
-- **Traceability** — Make important design decisions and their implementation locations discoverable.
-- **Testability** — Keep visual and interaction rules verifiable.
-- **Maintainability** — Prefer understandable patterns over clever but fragile constructions.
-- **Performance budgets** — Bound asset size, rendering work and unnecessary re-renders.
-- **Progressive enhancement** — Make the basic experience work before adding optional effects.
-- **No hidden coupling** — Avoid components that depend on undocumented global assumptions.
-
----
+- Design around the task. Remove decoration and complexity that do not help users complete it.
+- Use clear hierarchy, restrained colour, consistent spacing and readable typography.
+- Prefer the existing component, token and interaction patterns; justify exceptions.
+- Keep content, metadata and source provenance accurate. Never imply an unverified capability is available.
+- Preserve context and user input across navigation and recoverable errors.
+- Make every essential action work with keyboard, touch and assistive technology.
+- Keep layouts responsive without shrinking text or hiding primary actions.
+- Use motion only when it explains a state or relationship. Respect reduced motion and never animate from zero scale.
+- Show honest loading, stale, empty, unavailable, denied and error states.
+- Keep Discord and dashboard behaviour consistent while respecting each platform's native controls.
 
 ## 7. Rendering, imagery and iconography
 
@@ -522,25 +329,9 @@ The following is the product's working principle catalogue. Principles are decis
 
 ---
 
-## 8. Quality and acceptance checklist
+## 8. Quality and acceptance
 
-A UI change is ready only when the applicable checks below are satisfied:
-
-- [ ] The task and primary action are immediately understandable.
-- [ ] Shared tokens and components are reused; exceptions are justified.
-- [ ] Typography, contrast, line length and hierarchy remain readable.
-- [ ] Layout uses deliberate alignment, spacing and responsive reflow.
-- [ ] No horizontal overflow at supported narrow widths.
-- [ ] Keyboard navigation, visible focus and accessible names work.
-- [ ] Touch targets are usable and no essential interaction depends on hover.
-- [ ] Loading, empty, stale, error, success and disabled states are truthful where applicable.
-- [ ] Consequential actions have suitable confirmation and safe recovery.
-- [ ] Reduced-motion preferences are respected.
-- [ ] Decorative WebGPU/Three rendering has a static fallback and cannot block functionality.
-- [ ] Protected operations are authorized server-side and guild-scoped.
-- [ ] Discord embed colors and emoji use their central registries.
-- [ ] No remote font, unnecessary tracker, fake progress or decorative clutter was introduced.
-- [ ] Documentation and `assets/` diagrams match the shipped implementation.
+PR acceptance checks are maintained in the root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md).
 
 ## 9. Source map
 

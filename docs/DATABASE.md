@@ -271,25 +271,6 @@ For recovery, stop both writers, preserve the current data directory, decrypt/ex
 
 For deployment details, see [Data backups](DATA_BACKUPS.md) and [Security architecture](SECURITY_ARCHITECTURE.md) and [Post-quantum cryptography](POST_QUANTUM_CRYPTOGRAPHY.md).
 
-## 9. Database change checklist
+## Verification
 
-- [ ] The actual tables, callers, schema statements, tests, and current deployment paths were inspected.
-- [ ] The canonical libSQL module remains the only bot database entry point.
-- [ ] Cache entries are derived, TTL-bounded and rebuildable; libSQL remains authoritative.
-- [ ] Any guild-scoped derived cache key includes the guild ID; private guild settings, sessions and authorization decisions are never cached.
-- [ ] Redis is configured with a private network path, TLS where required, and a restricted ACL; credentials never enter cache keys or logs.
-- [ ] L1/L3 capacity and maximum entry size are configured; L3 is excluded from backup/restore.
-- [ ] Every value is bound; dynamic identifiers come from a fixed allowlist.
-- [ ] Discord IDs remain string-safe at TypeScript boundaries.
-- [ ] Guild-owned rows are constrained by guild identity through reads, mutations, cleanup, and async jobs.
-- [ ] New uniqueness rules and indexes match real query patterns without breaking existing rows.
-- [ ] Migrations are ordered, checksummed, transactional and safe for existing installations.
-- [ ] Dashboard writes that need worker effects enqueue a guild-scoped outbox event in the same transaction.
-- [ ] Search indexes contain only allowed guild/global records, and every search query enforces guild scope.
-- [ ] Transaction boundaries cover related writes without wrapping network or user waits.
-- [ ] Object writes are bounded, chunked, validated, and cleaned up on failure.
-- [ ] Metadata deletion and RocksDB object cleanup cannot silently diverge.
-- [ ] Backup keys are configured and previous keys remain available until dependent backups expire.
-- [ ] Backup verification checks the encrypted archive, manifest, libSQL and a separately opened RocksDB checkpoint.
-- [ ] Focused translator, schema, multi-guild, outbox, search, encryption and backup tests ran where applicable.
-- [ ] Backup and restore limitations are documented honestly.
+Use the root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md) for database change checks.

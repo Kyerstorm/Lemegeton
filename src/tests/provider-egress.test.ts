@@ -37,6 +37,37 @@ test("provider egress keeps each provider on a stable configured exit", async ()
   await pool.close();
 });
 
+
+test("retryable failover uses another exit only for explicitly approved providers", async () => {
+  const keys: string[] = [];
+  const pool = new ProviderEgressPool(routes, {
+    retryableFailoverProviders: ["anilist"],
+    reserve: async (_namespace, key) => {
+      keys.push(key);
+      return { allowed: true, wait_ms: 0, distributed: true };
+    },
+  });
+
+  const anilistRoutes: string[] = [];
+  for (const attempt of [1, 2, 3]) {
+    const lease = await pool.acquire("anilist", 30, undefined, attempt);
+    anilistRoutes.push(lease.id);
+    lease.release();
+  }
+  assert.notEqual(anilistRoutes[0], anilistRoutes[1]);
+  assert.equal(anilistRoutes[1], anilistRoutes[2]);
+
+  const otherProviderRoutes: string[] = [];
+  for (const attempt of [1, 2]) {
+    const lease = await pool.acquire("mangadex", 30, undefined, attempt);
+    otherProviderRoutes.push(lease.id);
+    lease.release();
+  }
+  assert.equal(otherProviderRoutes[0], otherProviderRoutes[1]);
+  assert.deepEqual(keys, ["anilist", "anilist", "anilist", "mangadex", "mangadex"]);
+  await pool.close();
+});
+
 test("provider egress shares one rate-limit key across every exit", async () => {
   const keys: string[] = [];
   const pool = new ProviderEgressPool(routes, {
@@ -158,6 +189,103 @@ test("provider aliases share one rate-limit identity", () => {
   assert.equal(resolveApiProviderId("https://steamcommunity.com/actions/SearchApps/example"), "steam");
   assert.equal(resolveApiProviderId("https://secure.soundcloud.com/oauth/token"), "soundcloud");
   assert.equal(resolveApiProviderId("https://feeds.soundcloud.com/users/example/sounds.rss"), "soundcloud");
+});
+
+test("approved per-exit 429 failover cools only the responding exit", async () => {
+  const reservations: string[] = [];
+  const cooldowns: string[] = [];
+  const pool = new ProviderEgressPool(routes, {
+    rateLimitFailoverProviders: ["anilist"],
+    requireDistributed: true,
+    reserve: async (_namespace, key) => {
+      reservations.push(key);
+      return { allowed: true, wait_ms: 0, distributed: true };
+    },
+    cooldown: async (_namespace, key, delayMs) => {
+      cooldowns.push(key);
+      return delayMs;
+    },
+  });
+
+  const first = await pool.acquire("anilist", 30, undefined, 1);
+  await pool.recordResponse("anilist", 429, new Headers({ "retry-after": "30" }), first.id);
+  first.release();
+  assert.deepEqual(cooldowns, ["anilist:" + first.id]);
+
+  const second = await pool.acquire("anilist", 30, undefined, 2);
+  assert.notEqual(second.id, first.id);
+  second.release();
+
+  const available = await pool.acquire("anilist", 30, undefined, 1);
+  assert.equal(available.id, second.id);
+  await pool.recordResponse("anilist", 429, new Headers({ "retry-after": "30" }), available.id);
+  available.release();
+
+  assert.deepEqual(cooldowns, ["anilist:" + first.id, "anilist:" + second.id]);
+  await assert.rejects(
+    () => pool.acquire("anilist", 30, undefined, 1),
+    (error: unknown) =>
+      error instanceof ProviderEgressUnavailableError
+      && error.statusCode === 429
+      && error.retryAfterMs >= 29_000,
+  );
+  assert.equal(new Set(reservations).size, 2);
+  await pool.close();
+});
+
+test("only allowlisted providers retry 429 through a different egress exit", async () => {
+  const reservations: string[] = [];
+  const cooldowns: string[] = [];
+  configureProviderEgress(routes, {
+    rateLimitFailoverProviders: ["anilist"],
+    requireDistributed: true,
+    reserve: async (_namespace, key) => {
+      reservations.push(key);
+      return { allowed: true, wait_ms: 0, distributed: true };
+    },
+    cooldown: async (_namespace, key, delayMs) => {
+      cooldowns.push(key);
+      return delayMs;
+    },
+  });
+
+  try {
+    let anilistRequests = 0;
+    const anilistResponse = await fetchWithProviderEgress(
+      async () => {
+        anilistRequests += 1;
+        return anilistRequests === 1
+          ? new Response("rate limited", { status: 429, headers: { "retry-after": "3600" } })
+          : new Response("ok", { status: 200 });
+      },
+      "https://graphql.anilist.co",
+      { method: "POST", body: "{}" },
+      {
+        retryPost: true,
+        maxAttempts: 3,
+        maxRetryDelayMs: 100,
+        sleep: async () => { throw new Error("Approved per-exit 429 failover must not wait on the previous exit."); },
+      },
+    );
+    assert.equal(anilistResponse.status, 200);
+    assert.equal(anilistRequests, 2);
+    assert.notEqual(reservations[0], reservations[1]);
+    assert.deepEqual(cooldowns, [reservations[0]]);
+
+    let steamRequests = 0;
+    const steamResponse = await fetchWithProviderEgress(
+      async () => {
+        steamRequests += 1;
+        return new Response("rate limited", { status: 429, headers: { "retry-after": "30" } });
+      },
+      "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/",
+    );
+    assert.equal(steamResponse.status, 429);
+    assert.equal(steamRequests, 1);
+    assert.equal(cooldowns.at(-1), "steam");
+  } finally {
+    await closeProviderEgress();
+  }
 });
 
 test("unregistered destinations retain the validated direct HTTP dispatcher", async () => {

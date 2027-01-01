@@ -18,6 +18,8 @@ export interface ProviderEgressRoute {
 
 export interface ProviderEgressPoolOptions {
   requestsPerMinute?: number;
+  retryableFailoverProviders?: readonly string[];
+  rateLimitFailoverProviders?: readonly string[];
   requireDistributed?: boolean;
   reserve?: (
     namespace: string,
@@ -121,6 +123,9 @@ export class ProviderEgressPool {
   private readonly cooldownRate: NonNullable<ProviderEgressPoolOptions["cooldown"]>;
   private readonly requestsPerMinute: number;
   private readonly requireDistributed: boolean;
+  private readonly retryableFailoverProviders: ReadonlySet<string>;
+  private readonly rateLimitFailoverProviders: ReadonlySet<string>;
+  private readonly routeCooldowns = new Map<string, number>();
   private closed = false;
 
   constructor(
@@ -140,6 +145,12 @@ export class ProviderEgressPool {
     }
 
     this.requireDistributed = options.requireDistributed ?? false;
+    this.retryableFailoverProviders = new Set(
+      (options.retryableFailoverProviders ?? []).map(normalizeProviderId),
+    );
+    this.rateLimitFailoverProviders = new Set(
+      (options.rateLimitFailoverProviders ?? []).map(normalizeProviderId),
+    );
     this.reserve = options.reserve ?? cacheReserveRateLimit;
     this.cooldownRate = options.cooldown ?? cacheCooldownRateLimit;
     this.routes = definitions.map(route => {
@@ -164,6 +175,8 @@ export class ProviderEgressPool {
     provider: string,
     requestsPerMinute = this.requestsPerMinute,
     signal?: AbortSignal,
+    attempt = 1,
+    excludedRouteIds?: ReadonlySet<string>,
   ): Promise<ProviderEgressLease> {
     if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(provider)) {
       throw new Error("Provider egress requires a valid provider identifier.");
@@ -173,67 +186,35 @@ export class ProviderEgressPool {
     }
 
     const state = this.providerState(provider, requestsPerMinute);
-    let route: ProviderEgressRouteState | undefined;
-
-    while (!route) {
-      if (this.closed) {
-        throw new ProviderEgressUnavailableError("Provider egress is shutting down.", 503, 1_000);
-      }
-      if (signal?.aborted) {
-        throw signal.reason instanceof Error ? signal.reason : new DOMException("The request was aborted.", "AbortError");
-      }
-
-      const now = Date.now();
-      if (state.cooldownUntil > now) {
-        throw new ProviderEgressUnavailableError(
-          "The provider is cooling down after a rate-limit response.",
-          429,
-          state.cooldownUntil - now,
-        );
-      }
-
-      route = this.routes[this.routeIndex(provider)]!;
-      if (route.proxyUrl && route.activeRequests > 0) {
-        await this.waitForRoute(route, signal);
-      } else {
-        route.activeRequests += 1;
-      }
+    const perExitRateLimit = this.rateLimitFailoverProviders.has(provider);
+    if (this.closed) {
+      throw new ProviderEgressUnavailableError("Provider egress is shutting down.", 503, 1_000);
     }
-
-    try {
-      if (this.closed) {
-        throw new ProviderEgressUnavailableError("Provider egress is shutting down.", 503, 1_000);
-      }
-      if (signal?.aborted) {
-        throw signal.reason instanceof Error
-          ? signal.reason
-          : new DOMException("The request was aborted.", "AbortError");
-      }
-
-      const reservation = await this.reserve(
-        "provider-egress",
-        provider,
-        Math.ceil(60_000 / state.requestsPerMinute),
-        1,
-        this.requireDistributed,
+    if (signal?.aborted) {
+      throw signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException("The request was aborted.", "AbortError");
+    }
+    if (state.cooldownUntil > Date.now()) {
+      throw new ProviderEgressUnavailableError(
+        "The provider is cooling down after a provider-wide rate-limit response.",
+        429,
+        state.cooldownUntil - Date.now(),
       );
-      if (!reservation) {
-        throw new ProviderEgressUnavailableError(
-          "The provider egress rate coordinator is unavailable.",
-        );
-      }
-      if (this.requireDistributed && !reservation.distributed) {
-        throw new ProviderEgressUnavailableError(
-          "Provider egress requires a shared Redis rate coordinator.",
-        );
-      }
-      if (!reservation.allowed) {
-        throw new ProviderEgressUnavailableError(
-          "The provider-wide request budget has been reached.",
-          429,
-          Math.max(1, reservation.wait_ms),
-        );
-      }
+    }
+
+    const failoverOffset = this.retryableFailoverProviders.has(provider) || perExitRateLimit
+      ? Math.min(Math.max(0, Math.floor(attempt) - 1), this.routes.length - 1)
+      : 0;
+    const startIndex = this.routeIndex(provider, failoverOffset);
+    const candidates = perExitRateLimit
+      ? this.routes
+        .map((_, offset) => this.routes[(startIndex + offset) % this.routes.length]!)
+        .filter(route => !excludedRouteIds?.has(route.id))
+      : [this.routes[startIndex]!];
+    let shortestRetryAfter = Number.POSITIVE_INFINITY;
+
+    for (const route of candidates) {
       if (this.closed) {
         throw new ProviderEgressUnavailableError("Provider egress is shutting down.", 503, 1_000);
       }
@@ -243,20 +224,104 @@ export class ProviderEgressPool {
           : new DOMException("The request was aborted.", "AbortError");
       }
 
-      let released = false;
-      return {
-        id: route.id,
-        ...(route.dispatcher ? { dispatcher: route.dispatcher } : {}),
-        release: () => {
-          if (released) return;
-          released = true;
-          this.releaseRoute(route!);
-        },
-      };
-    } catch (error) {
-      this.releaseRoute(route);
-      throw error;
+      if (perExitRateLimit) {
+        const routeCooldownUntil = this.routeCooldowns.get(provider + ":" + route.id) ?? 0;
+        if (routeCooldownUntil > Date.now()) {
+          shortestRetryAfter = Math.min(shortestRetryAfter, routeCooldownUntil - Date.now());
+          continue;
+        }
+      }
+
+      let acquiredRoute = false;
+      try {
+        if (route.proxyUrl && route.activeRequests > 0) {
+          await this.waitForRoute(route, signal);
+        } else {
+          route.activeRequests += 1;
+        }
+        acquiredRoute = true;
+
+        if (this.closed) {
+          throw new ProviderEgressUnavailableError("Provider egress is shutting down.", 503, 1_000);
+        }
+        if (signal?.aborted) {
+          throw signal.reason instanceof Error
+            ? signal.reason
+            : new DOMException("The request was aborted.", "AbortError");
+        }
+
+        const reservationKey = perExitRateLimit ? provider + ":" + route.id : provider;
+        const reservation = await this.reserve(
+          "provider-egress",
+          reservationKey,
+          Math.ceil(60_000 / state.requestsPerMinute),
+          1,
+          this.requireDistributed,
+        );
+        if (!reservation) {
+          throw new ProviderEgressUnavailableError(
+            "The provider egress rate coordinator is unavailable.",
+          );
+        }
+        if (this.requireDistributed && !reservation.distributed) {
+          throw new ProviderEgressUnavailableError(
+            "Provider egress requires a shared Redis rate coordinator.",
+          );
+        }
+        if (!reservation.allowed) {
+          const retryAfterMs = Math.max(1, reservation.wait_ms);
+          if (perExitRateLimit) {
+            shortestRetryAfter = Math.min(shortestRetryAfter, retryAfterMs);
+            this.releaseRoute(route);
+            acquiredRoute = false;
+            continue;
+          }
+          throw new ProviderEgressUnavailableError(
+            "The provider-wide request budget has been reached.",
+            429,
+            retryAfterMs,
+          );
+        }
+        if (this.closed) {
+          throw new ProviderEgressUnavailableError("Provider egress is shutting down.", 503, 1_000);
+        }
+        if (signal?.aborted) {
+          throw signal.reason instanceof Error
+            ? signal.reason
+            : new DOMException("The request was aborted.", "AbortError");
+        }
+
+        let released = false;
+        return {
+          id: route.id,
+          ...(route.dispatcher ? { dispatcher: route.dispatcher } : {}),
+          release: () => {
+            if (released) return;
+            released = true;
+            this.releaseRoute(route);
+          },
+        };
+      } catch (error) {
+        if (acquiredRoute) this.releaseRoute(route);
+        throw error;
+      }
     }
+
+    if (perExitRateLimit && Number.isFinite(shortestRetryAfter)) {
+      throw new ProviderEgressUnavailableError(
+        "Every approved provider egress exit is cooling down or has exhausted its per-exit request budget.",
+        429,
+        Math.max(1, shortestRetryAfter),
+      );
+    }
+    if (perExitRateLimit && excludedRouteIds?.size) {
+      throw new ProviderEgressUnavailableError(
+        "No unused approved provider egress exit remains for this request.",
+        503,
+        1_000,
+      );
+    }
+    throw new ProviderEgressUnavailableError("No provider egress route is available.");
   }
 
   private waitForRoute(route: ProviderEgressRouteState, signal?: AbortSignal): Promise<void> {
@@ -302,16 +367,22 @@ export class ProviderEgressPool {
     route.activeRequests = 0;
   }
 
-  private routeIndex(provider: string): number {
+  private routeIndex(provider: string, offset = 0): number {
     let hash = 2_166_136_261;
     for (let index = 0; index < provider.length; index += 1) {
       hash = Math.imul(hash ^ provider.charCodeAt(index), 16_777_619) >>> 0;
     }
-    return hash % this.routes.length;
+    return (hash % this.routes.length + offset) % this.routes.length;
   }
 
-  async recordResponse(provider: string, statusCode: number, headers: Headers): Promise<void> {
-    const state = this.providerState(provider, this.requestsPerMinute);
+  async recordResponse(
+    provider: string,
+    statusCode: number,
+    headers: Headers,
+    routeId?: string,
+  ): Promise<void> {
+    const normalizedProvider = normalizeProviderId(provider);
+    const state = this.providerState(normalizedProvider, this.requestsPerMinute);
     let cooldownMs = 0;
     const remainingHeader = headers.get("x-ratelimit-remaining");
     const resetHeader = headers.get("x-ratelimit-reset");
@@ -327,7 +398,44 @@ export class ProviderEgressPool {
     if (statusCode === 429) {
       cooldownMs = Math.max(cooldownMs, retryAfterMilliseconds(headers) ?? 60_000);
     }
-    if (cooldownMs > 0) await this.cooldown(provider, cooldownMs);
+    if (cooldownMs > 0) {
+      if (this.rateLimitFailoverProviders.has(normalizedProvider) && routeId) {
+        await this.cooldownRoute(normalizedProvider, routeId, cooldownMs);
+      } else {
+        await this.cooldown(normalizedProvider, cooldownMs);
+      }
+    }
+  }
+
+  isRateLimitFailoverProvider(provider: string): boolean {
+    return this.rateLimitFailoverProviders.has(normalizeProviderId(provider));
+  }
+
+  private async cooldownRoute(provider: string, routeId: string, delayMs: number): Promise<void> {
+    const boundedDelay = Math.max(1, Math.min(delayMs, 7 * 24 * 60 * 60_000));
+    const key = provider + ":" + routeId;
+    this.routeCooldowns.set(key, Math.max(this.routeCooldowns.get(key) ?? 0, Date.now() + boundedDelay));
+    let sharedCooldown: number | null;
+    try {
+      sharedCooldown = await this.cooldownRate(
+        "provider-egress",
+        key,
+        boundedDelay,
+        this.requireDistributed,
+      );
+    } catch (error) {
+      if (this.requireDistributed) {
+        throw new ProviderEgressUnavailableError(
+          error instanceof Error ? error.message : "The shared provider exit cooldown could not be persisted.",
+        );
+      }
+      return;
+    }
+    if (this.requireDistributed && sharedCooldown === null) {
+      throw new ProviderEgressUnavailableError(
+        "The shared provider exit cooldown could not be persisted in Redis.",
+      );
+    }
   }
 
   async cooldown(provider: string, delayMs: number): Promise<void> {
@@ -404,23 +512,47 @@ export async function fetchWithProviderEgress(
   options: ProviderEgressFetchOptions = {},
 ): Promise<Response> {
   const provider = providerKey(input);
-  if (!activePool || !provider) {
+  const pool = activePool;
+  if (!pool || !provider) {
     return fetchProviderResponse(fetcher, input, init, httpOptions);
   }
 
+  const rateLimitFailover = pool.isRateLimitFailoverProvider(provider);
+  const requestedAttempts = Number.isFinite(httpOptions.maxAttempts)
+    ? Math.floor(httpOptions.maxAttempts!)
+    : 3;
+  const maxRateLimitAttempts = Math.max(1, Math.min(
+    pool.size,
+    Math.max(1, Math.min(3, requestedAttempts)),
+  ));
+  const attemptedRoutes = new Set<string>();
+
   return fetchProviderResponse(fetcher, input, init, {
     ...httpOptions,
-    acquireDispatcher: async () => {
-      const pool = activePool;
-      if (!pool) {
+    ...(rateLimitFailover ? { rateLimitFailover: true, maxRateLimitAttempts } : {}),
+    acquireDispatcher: async attempt => {
+      const currentPool = activePool;
+      if (!currentPool) {
         return {
           release: () => undefined,
         };
       }
-      const lease = await pool.acquire(provider, options.requestsPerMinute, init.signal ?? undefined);
+      const lease = await currentPool.acquire(
+        provider,
+        options.requestsPerMinute,
+        init.signal ?? undefined,
+        attempt,
+        rateLimitFailover ? attemptedRoutes : undefined,
+      );
+      if (rateLimitFailover) attemptedRoutes.add(lease.id);
       return {
         dispatcher: lease.dispatcher,
-        onResponse: response => pool.recordResponse(provider, response.status, response.headers),
+        onResponse: response => currentPool.recordResponse(
+          provider,
+          response.status,
+          response.headers,
+          lease.id,
+        ),
         release: lease.release,
       };
     },

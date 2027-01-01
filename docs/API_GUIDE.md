@@ -1,6 +1,6 @@
-# API Guide
+# Lemegeton 3.0 API Guide
 
-This guide documents the API boundaries implemented by Lemegeton v3. It distinguishes Discord interactions, the browser-facing dashboard API, the private bot bridge, and outbound provider APIs. These are separate contracts with different trust and compatibility rules.
+This guide documents the API boundaries implemented by Lemegeton 3.0. It distinguishes Discord interactions, the browser-facing dashboard API, the private bot bridge, and outbound provider APIs. These are separate contracts with different trust and compatibility rules.
 
 <p align="center">
   <img src="../assets/api-surface-map.svg" alt="API topology showing Discord clients connecting through the Discord gateway to the bot, browsers connecting to the Actix Web dashboard, the dashboard calling a private loopback bot bridge, and provider adapters making outbound requests." width="100%" />
@@ -191,11 +191,12 @@ Current integrations include clients for AniList, Steam, TMDB, IGDB, Kitsu, Mang
 
 The shared provider request helper `fetchProviderResponse()` currently:
 
-- considers HTTP 408, 425, 429, 500, 502, 503, and 504 retryable;
-- retries GET and HEAD by default;
-- retries POST only when the caller explicitly opts in;
-- clamps the number of attempts to 1–3 and retry delay to at most 10 seconds;
-- honors a valid `Retry-After` delay only when it remains within the configured maximum;
+- retries HTTP 408, 425, 500, 502, 503 and 504 within its normal transient-status policy;
+- retries HTTP 429 only when the provider is explicitly listed in `rateLimitFailoverProviders` (currently AniList) and another configured exit is available;
+- retries GET and HEAD by default, and POST only when the caller explicitly opts in;
+- clamps attempts to 1–3 and retry delay to at most 10 seconds;
+- for an approved per-exit 429, records the responding exit's Retry-After cooldown and tries another unused exit without waiting on the exhausted exit; per-exit budgets and cooldowns are shared through Redis across processes;
+- returns the final 429 after eligible exits are exhausted. Other providers' 429 responses are returned without retry; scraper and webnovel blocked-result handling is unchanged;
 - surfaces network errors and timeouts to the caller rather than retrying them automatically.
 
 Use timeouts and bounded response/pagination limits appropriate to the provider. Respect provider-specific quotas, authentication, attribution, data licensing, and terms. Never assume that one provider's API policy applies to another.
@@ -232,17 +233,6 @@ The example describes the error envelope; it is not a promise that every failure
 8. Add Rust tests for validation and authorization helpers and TypeScript tests for the corresponding bot bridge behavior.
 9. Update this API guide and relevant dashboard/security documentation when a route, permission, request shape, or user-visible behavior changes.
 
-## 8. API verification checklist
+## Verification
 
-- [ ] The actual route registry and handler implementation were checked.
-- [ ] The endpoint is documented under the correct API surface.
-- [ ] Every state-changing route validates Origin/CSRF or documents its narrowly scoped exception.
-- [ ] Session expiry and missing/invalid session paths fail closed.
-- [ ] Guild routes re-check the live user's Manage Server/Administrator permission and bot installation.
-- [ ] Bot-wide endpoints re-check bot-moderator authority.
-- [ ] The Node bridge is loopback-only and bearer-secret authenticated.
-- [ ] Input and output size, pagination, retries, and execution time are bounded.
-- [ ] Provider terms, rate limits, credentials, and attribution are respected.
-- [ ] Error responses do not leak internal data; private responses are not publicly cached.
-- [ ] Rust, frontend, bridge, and integration tests cover the changed contract.
-- [ ] Documentation, route tables, and tests agree with the code.
+Use the root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md) for API change checks.

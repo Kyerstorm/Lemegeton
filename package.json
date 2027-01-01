@@ -1,8 +1,8 @@
 {
   "name": "lemegeton-discord-bot",
   "private": true,
-  "version": "1.0.0",
-  "description": "Lemegeton v3 Discord bot runtime",
+  "version": "3.0.0",
+  "description": "Lemegeton 3.0 Discord bot runtime",
   "type": "module",
   "engines": {
     "node": ">=22.9.0"

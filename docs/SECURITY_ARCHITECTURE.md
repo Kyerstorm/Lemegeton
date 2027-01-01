@@ -1,6 +1,6 @@
-# Lemegeton v3 — Security Architecture
+# Lemegeton 3.0 — Security Architecture
 
-**Version:** 1.1 · **Reviewed against:** Database Security & Reliability expansion on `lemegeton-v3` · **Date:** 9 December 2026
+**Version:** 3.0 · **Reviewed against:** Database Security & Reliability expansion on `lemegeton-v3` · **Date:** 9 December 2026
 
 <p align="center">
   <img src="../assets/security-architecture.svg" alt="Security architecture showing public Discord and browser ingress, server-side enforcement, private bridges, isolated workers, libSQL, RocksDB and backups." width="100%">

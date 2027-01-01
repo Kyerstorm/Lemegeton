@@ -4879,4 +4879,29 @@ html{
     transform: none;
   }
 }
+@media (orientation: landscape) and (max-height: 520px) {
+  .sidebar {
+    padding-top: 15px;
+    padding-bottom: 12px;
+  }
+  .brand {
+    padding-bottom: 15px;
+  }
+  .sidebar-rule {
+    margin-bottom: 13px;
+  }
+  .main {
+    padding-bottom: 14px;
+  }
+  .topbar {
+    height: 64px;
+  }
+  .page {
+    padding-top: 20px;
+  }
+  .page-heading {
+    margin-bottom: 17px;
+  }
+}
+
 }

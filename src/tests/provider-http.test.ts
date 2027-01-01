@@ -42,6 +42,34 @@ test("provider HTTP retries bounded transient responses then returns success", a
   assert.deepEqual(waits, [200]);
 });
 
+
+test("provider HTTP passes the bounded retry attempt to egress acquisition", async () => {
+  let calls = 0;
+  const attempts: number[] = [];
+  const response = await fetchProviderResponse(
+    async () => {
+      calls += 1;
+      return calls === 1
+        ? new Response("temporarily unavailable", { status: 503 })
+        : new Response("ok", { status: 200 });
+    },
+    "https://provider.example/retry-egress",
+    {},
+    {
+      maxAttempts: 2,
+      sleep: async () => undefined,
+      acquireDispatcher: async attempt => {
+        attempts.push(attempt);
+        return { release: () => undefined };
+      },
+    },
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(attempts, [1, 2]);
+});
+
 test("provider HTTP returns rate-limit responses without retrying", async () => {
   let calls = 0;
   const waits: number[] = [];

@@ -1,4 +1,4 @@
-# Custom Roles — v3 specification
+# Custom Roles — Lemegeton 3.0 specification
 
 **Status:** Implemented in `lemegeton-v3`. This document describes the current implementation, not a proposal for the previous Python bot.
 

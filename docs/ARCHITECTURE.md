@@ -1,7 +1,7 @@
-# Architecture
+# Lemegeton 3.0 Architecture
 
 <p align="center">
-  <img src="../assets/architecture.svg" alt="Lemegeton v3 system architecture" width="100%" />
+  <img src="../assets/architecture.svg" alt="Lemegeton 3.0 system architecture" width="100%" />
 </p>
 
 This guide describes the current `lemegeton-v3` source tree.

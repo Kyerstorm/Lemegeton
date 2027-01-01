@@ -5,7 +5,7 @@
 
 **Status: INCOMPLETE — this record is not a GDPR compliance certification.**
 
-This document records the privacy governance work required for the Lemegeton v3 hosted deployment. It must be completed against the real operator, production configuration, and actual processing. It does not decide the legal role or lawful basis by assumption. Do not describe a deployment as GDPR-compliant until its roles, lawful bases, contracts, notices, transfers, retention, rights handling and operational controls have been assessed and evidenced.
+This document records the privacy governance work required for the Lemegeton 3.0 hosted deployment. It must be completed against the real operator, production configuration, and actual processing. It does not decide the legal role or lawful basis by assumption. Do not describe a deployment as GDPR-compliant until its roles, lawful bases, contracts, notices, transfers, retention, rights handling and operational controls have been assessed and evidenced.
 
 ## 1. Controller / processor role assessment
 

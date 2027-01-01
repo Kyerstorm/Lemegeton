@@ -1,10 +1,11 @@
+import { memo } from "react";
 import { Icon } from "@/components/icons";
 import { Empty, Skeleton } from "@/components/ui";
 import { timeAgo } from "@/lib/format";
 
 type AuditEntry = { action?: string; details?: string; actor_name?: string; actor_id?: string; ts?: string };
 
-export function ActivityList(props: { entries: AuditEntry[]; loading?: boolean }) {
+export const ActivityList = memo(function ActivityList(props: { entries: AuditEntry[]; loading?: boolean }) {
   if (props.loading && !props.entries.length) {
     return (
       <div className="flex flex-col" role="status" aria-label="Loading audit activity">
@@ -35,4 +36,4 @@ export function ActivityList(props: { entries: AuditEntry[]; loading?: boolean }
       ))}
     </div>
   );
-}
+});

@@ -1,6 +1,6 @@
 # CI and repository verification
 
-This guide describes the single GitHub Actions workflow used by the v3 implementation.
+This guide covers the main CI pipeline and the separate pull-request checklist gate for Lemegeton 3.0.
 
 ## Branch scope
 
@@ -8,9 +8,9 @@ The unified workflow is triggered by pushes to `lemegeton-v3`, pull requests tar
 
 The workflow file is intentionally maintained only on `lemegeton-v3`. The release SBOM attestation job is skipped for pull-request events, so an untrusted PR build never receives the OIDC and attestation permissions. GitHub requires a `workflow_dispatch` definition to exist on the repository's default branch before it can be manually dispatched. The current default branch is `multi_guild`; this change does not modify it or make the manual-dispatch UI available yet. Do not copy the workflow to `multi_guild` or change the default branch without explicit approval.
 
-## One workflow, one continuous run
+## Main CI workflow
 
-`.github/workflows/ci.yml` is the only workflow definition. The 17 previous workflow files have been consolidated into this file.
+`.github/workflows/ci.yml` owns the full build and verification pipeline. `.github/workflows/pr-checklist.yml` is a separate, small PR-body check; it does not replace or split the main CI run.
 
 The jobs are deliberately chained. No branch-wide concurrency cancellation is configured, so a newer push cannot cancel an earlier commit's pipeline. Each push to lemegeton-v3 receives its own run; GitHub may queue runs when runner capacity is busy. There are no artificial sleep steps or fabricated progress.
 
@@ -72,10 +72,13 @@ Provider search results are normalized to the shared `SearchRecord` union before
 
 A green CI result is necessary but does not prove production OAuth configuration, live Discord permission behavior, external provider uptime, RocksDB filesystem permissions, VPS firewall state or production backup recoverability. Those require owner-controlled staging acceptance.
 
-## Branch protection
+## Pull-request gate and branch protection
 
-Require only the final `Final CI status (after every check)` status check for this workflow. The separate `Lemegeton CI` check is the persistent in-progress indicator and receives the same final conclusion; it does not replace the existing required gate. Individual jobs intentionally retain step-level findings without publishing an early failing job conclusion, and the final gate evaluates every job's recorded outcome after all checks finish. Update old required checks that referenced deleted workflows to the final gate. Repository branch-protection settings are not changed by this commit.
+The root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md) is the single review checklist. The PR template requires four declarations, and the **PR checklist** workflow fails while any declaration remains unchecked.
 
+The workflow is currently defined on `lemegeton-v3`. Its push trigger checks the existing Draft PR #17 by reading the PR body for the pushed branch. GitHub runs `pull_request` workflows from the base branch, so the PR-event trigger becomes available to future PRs after this workflow reaches `multi_guild`.
+
+The source branch `lemegeton-v3` is unprotected; the PR targets the protected `multi_guild` branch. A repository maintainer must require both **PR checklist** and **Final CI status (after every check)** in the target branch's rules before these results block merges. The workflow reports the result but cannot change branch-protection settings.
 
 ## Repository scripts tooling
 

@@ -24,14 +24,6 @@ Generated references are lowercase. Input validation trims surrounding whitespac
 
 The diagnostic record remains guild-scoped. Moderator lookup is intentionally cross-guild only after the bot-moderator authorization checks. Diagnostic details must continue to be sanitized before storage and display.
 
-## Change checklist
+## Change review
 
-When touching issue references, update and test all of these together:
-
-- `helpers/runtime/issue-logs.ts`: generator, validator, bounded secret redaction, error/cause serialization, and diagnostic export.
-- `src/utility/database/libsql/database.ts`: `issue_logs.issue_hash` check constraint.
-- `src/standalone/feedback.ts`: modal max length, placeholder, validation text, and originating-guild check.
-- `src/standalone/log.ts`: required option length, help text, moderator authorization, full sanitized JSON attachment, and source-message link when the failed event originated from a Discord message.
-- `src/tests/issue-logs.test.ts`: exact length, hex format, per-occurrence uniqueness, and invalid-length cases.
-
-Never make only the generator change. The schema, both command surfaces, and tests must keep the same 40-character contract.
+Use the root [Contributor checklist](../CONTRIBUTOR_CHECKLIST.md) when changing issue references; keep the generator, schema, commands and tests in sync.

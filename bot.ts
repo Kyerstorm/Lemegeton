@@ -196,6 +196,8 @@ configureProviderNetwork({ dnsServers: config.providerDnsServers });
 configureProviderEgress(config.providerEgressRoutes, {
   requestsPerMinute: config.providerEgressRequestsPerMinute,
   requireDistributed: config.providerEgressRoutes.length > 0,
+  retryableFailoverProviders: ["anilist"],
+  rateLimitFailoverProviders: ["anilist"],
 });
 
 configureLogger(config.logLevel);

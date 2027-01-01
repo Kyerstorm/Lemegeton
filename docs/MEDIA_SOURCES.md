@@ -51,7 +51,7 @@ The primary protections are part of the actual request path:
 - URL validation rejects embedded credentials, local/internal hostnames, private or reserved addresses and non-standard ports.
 - DNS answers are checked for public unicast addresses and pinned for the request. Redirect targets are revalidated and DNS-pinned again.
 - Response bytes, text extraction, selectors, links, timeout, retries, redirects, concurrency and crawl page counts are bounded.
-- Generic 401/403 responses, login/paywall gates, explicit denials, IP/network blocks, and rate limits remain blocked. A detected Cloudflare challenge may use the Botasaurus challenge flow by default for eligible public metadata scrapes; an individual scrape can disable it with `cfBypass: false`. Other CAPTCHA types remain blocked. The optional Turnstile solver runs only when `CAPTCHA_SOLVER_PROVIDER` is `twocaptcha` or `capsolver` and an API key is configured.
+- Generic 401/403 responses, login/paywall gates, explicit denials, IP/network blocks, and provider-wide rate limits remain blocked. The separate API-egress path permits per-exit HTTP 429 failover only for an explicitly approved and configured provider (currently AniList); it does not apply to page scraping or webnovel adapters. A detected Cloudflare challenge may use the Botasaurus challenge flow by default for eligible public metadata scrapes; an individual scrape can disable it with `cfBypass: false`. Other CAPTCHA types remain blocked. The optional Turnstile solver runs only when `CAPTCHA_SOLVER_PROVIDER` is `twocaptcha` or `capsolver` and an API key is configured.
 - The general TypeScript fetch/crawl path does **not** fetch or parse `robots.txt`; Firecrawl Local's native map/crawl path does. Neither behavior removes the need to review each source's terms, access restrictions, licence, attribution and permitted reuse.
 
 ### Optional browser worker
@@ -87,6 +87,13 @@ The browser-rendered path is optional and isolated from the Discord runtime:
 `CAPTCHA_SOLVER_PROVIDER` is unset by default, which disables external solving. Set it to `twocaptcha` or `capsolver` and provide `CAPTCHA_SOLVER_API_KEY` to enable the optional Cloudflare Turnstile solver. The selected solver receives the public challenge page URL, Turnstile site key, and operator API credential; its returned token is used transiently by the worker. Do not include sensitive query parameters in challenge URLs, persist solver tokens, or log API keys. Review the selected solver's privacy terms and processing role before enabling it.
 
 This path resolves only an eligible Cloudflare/Turnstile anti-bot challenge. It does not authorize access to authenticated, paywalled, private, or otherwise restricted resources, nor does it override source terms, explicit denials, IP/network blocks, or rate limits. Unsupported or unresolved challenges remain blocked.
+
+### Provider-approved API rate-limit egress
+
+The shared API transport in `helpers/integration/provider-http.ts` and `provider-egress.ts` has a separate, explicit `rateLimitFailoverProviders` allowlist. It currently permits HTTP 429 failover for AniList only. When an approved exit returns 429, its Retry-After cooldown and request budget are recorded against that exit in Redis; the same request may try another unused configured exit, up to the retry and exit-count bounds. The last 429 is returned when no eligible exit remains.
+
+This is not a general 429 retry policy. All exits share their own per-exit budget and cooldown across processes, but the code does not rotate exits to evade provider-wide or API-key-wide quotas. Other providers, web scraping and webnovel discovery continue to treat 429/rate-limit responses as blocked. Authentication failures, access denials, paywalls, bans and private-content restrictions never trigger egress failover.
+
 
 The optional Python worker is a browser service only; the single Rust Firecrawl source embeds the pinned Firecrawl Local library as a separate worker package. Neither is a second bot runtime. The primary Lemegeton bot runtime remains TypeScript/Node.js.
 

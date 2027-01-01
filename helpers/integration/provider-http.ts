@@ -21,11 +21,13 @@ export interface ProviderHttpRetryOptions {
   maxAttempts?: number;
   maxRetryDelayMs?: number;
   retryPost?: boolean;
+  rateLimitFailover?: boolean;
+  maxRateLimitAttempts?: number;
   maxResponseBytes?: number;
   cacheResponse?: (response: Response) => boolean | Promise<boolean>;
   sleep?: (milliseconds: number) => Promise<void>;
   dispatcher?: Dispatcher;
-  acquireDispatcher?: () => Promise<ProviderHttpDispatcherLease>;
+  acquireDispatcher?: (attempt: number) => Promise<ProviderHttpDispatcherLease>;
 }
 
 const RETRYABLE_STATUS = new Set([408, 425, 500, 502, 503, 504]);
@@ -231,6 +233,10 @@ export async function fetchProviderResponse(
   const requestedAttempts = Number.isFinite(options.maxAttempts) ? Math.floor(options.maxAttempts!) : 3;
   const requestedDelay = Number.isFinite(options.maxRetryDelayMs) ? Math.floor(options.maxRetryDelayMs!) : 5_000;
   const maxAttempts = Math.max(1, Math.min(3, requestedAttempts));
+  const requestedRateLimitAttempts = Number.isFinite(options.maxRateLimitAttempts)
+    ? Math.floor(options.maxRateLimitAttempts!)
+    : maxAttempts;
+  const maxRateLimitAttempts = Math.max(1, Math.min(maxAttempts, requestedRateLimitAttempts));
   const maxRetryDelayMs = Math.max(0, Math.min(10_000, requestedDelay));
   const sleep = options.sleep ?? delay;
   const cache = method === "GET" ? options.cache : undefined;
@@ -255,7 +261,7 @@ export async function fetchProviderResponse(
       const request = () => providerHealth.run(
         providerId,
         async () => {
-          lease = await options.acquireDispatcher?.();
+          lease = await options.acquireDispatcher?.(attempt);
           return safeProviderFetch(
             fetcher,
             input,
@@ -294,13 +300,21 @@ export async function fetchProviderResponse(
         } satisfies CachedProviderResponse, ttlSeconds);
       }
     }
-    if (!retryableMethod || !RETRYABLE_STATUS.has(response.status) || attempt === maxAttempts) return response;
+    const rateLimitRetry = response.status === 429
+      && options.rateLimitFailover === true
+      && attempt < maxRateLimitAttempts;
+    if (!retryableMethod
+      || (!RETRYABLE_STATUS.has(response.status) && !rateLimitRetry)
+      || attempt === maxAttempts
+      || (response.status === 429 && attempt >= maxRateLimitAttempts)) {
+      return response;
+    }
 
     const serverDelay = retryAfterMilliseconds(response);
-    if (serverDelay !== null && serverDelay > maxRetryDelayMs) return response;
+    if (response.status !== 429 && serverDelay !== null && serverDelay > maxRetryDelayMs) return response;
     const backoff = Math.min(200 * 2 ** (attempt - 1), maxRetryDelayMs);
     try { await response.body?.cancel(); } catch {   }
-    await sleep(serverDelay ?? backoff);
+    if (response.status !== 429) await sleep(serverDelay ?? backoff);
   }
 
   throw new Error("Provider request exhausted its retry attempts without a response.");

@@ -1,6 +1,6 @@
 # Performance testing
 
-Lemegeton v3 has two complementary performance suites. They separate deterministic local measurements from the dashboard's high-concurrency HTTP ramp.
+Lemegeton 3.0 has two complementary performance suites. They separate deterministic local measurements from the dashboard's high-concurrency HTTP ramp.
 
 ## Local subsystem benchmarks
 
@@ -25,6 +25,26 @@ The script validates returned values and fails the run when an operation fails o
 L1 is updated first; optional Redis L2 and redb L3 replica writes then run concurrently, and each tier reports its own failure counter without changing the authoritative L1 result.
 
 CI starts an isolated Redis 7.4 service and sets `REDIS_TEST_URL`; the benchmark closes and reopens the cache to verify an actual Redis L2 hit, then reopens without Redis to verify an actual redb L3 hit. For local runs, set `REDIS_TEST_URL` to an isolated Redis instance; without it, Redis L2 is not measured.
+
+## Provider response caching
+
+Provider response caching is shared through `helpers/integration/provider-http.ts` and the Moka / optional Redis / optional redb cache adapter. It is intentionally conservative: only GET requests are eligible; only HTTP 200 responses without `Set-Cookie` or `Vary` and without `private`, `no-store` or `no-cache` are stored. The cache respects `s-maxage`, `max-age`, `Age` and `Expires`, removes credential query parameters before hashing request keys, and stores at most 512 KiB per response. Cache failures never replace the source request result. Authorization decisions, guild permissions and private guild settings are not cached.
+
+| Provider | Configured TTL |
+|---|---:|
+| AniList GraphQL | 600 seconds for search; 900 seconds default for other cached query calls |
+| Steam profile and store endpoints | 300 seconds; vanity-name resolution 900 seconds |
+| Google Books | 1,800–3,600 seconds |
+| Open Library | 600 seconds |
+| Crossref | 3,600 seconds |
+| TMDB | 600 seconds |
+| Kitsu | 300 seconds |
+| MangaDex | 300 seconds |
+| Royal Road | 300 seconds |
+| MediaWiki | 900 seconds, with a source-response cache predicate |
+| Wikidata | 3,600 seconds |
+
+Provider TTLs are upper bounds: shorter upstream cache directives reduce the effective lifetime. AniList has its own query-response cache and in-flight request coalescing; the other listed GET integrations use the shared provider HTTP cache. The IGDB GraphQL POST path is not described as an HTTP GET cache.
 
 ## Dashboard 50-level load and recovery test
 

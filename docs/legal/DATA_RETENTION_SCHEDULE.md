@@ -3,7 +3,7 @@
 **Internal operational document — review before each production deployment.**  
 **Last reviewed: December 10, 2026**
 
-This schedule records known lifecycle behavior in Lemegeton v3 and the retention decisions each deployment operator must configure. It is not evidence that a deletion job or expiry period exists unless the implementation and deployment have been tested.
+This schedule records known lifecycle behavior in Lemegeton 3.0 and the retention decisions each deployment operator must configure. It is not evidence that a deletion job or expiry period exists unless the implementation and deployment have been tested.
 
 ## Retention principles
 
