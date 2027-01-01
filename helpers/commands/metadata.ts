@@ -19,6 +19,7 @@ export const COMMAND_METADATA = {
   invite: { name: "invite", scope: "global" },
   log: { name: "log", scope: "moderator-guild" },
   moderators: { name: "moderators", scope: "moderator-guild" },
+  market: { name: "market", scope: "global" },
   music: { name: "music", scope: "global" },
   planned: { name: "planned", scope: "moderator-guild" },
   play: { name: "play", scope: "global" },

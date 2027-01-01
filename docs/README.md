@@ -13,7 +13,7 @@ Start with the [README](../README.md) for the product overview and setup. Contri
 
 ## Media and integrations
 - [Media discovery](MEDIA_DISCOVERY.md) — search, relationships, community features and timelines.
-- [Media sources](MEDIA_SOURCES.md) — provider status, access methods, scraping and provenance.
+- [Media sources](MEDIA_SOURCES.md) — provider status, access methods, scraping and provenance.\n- [Market command](MARKET_COMMAND.md) — exchange status, market-data providers, charts and the isolated Python worker.
 - [Media research index](MEDIA_RESEARCH_INDEX.md) — external standards, catalogues and primary sources.
 - [Custom Roles](CUSTOM_ROLES_SPEC.md) — eligibility, lifecycle, persistence and picker.
 - [Cap CAPTCHA](CAP.md) — login challenge and deployment.

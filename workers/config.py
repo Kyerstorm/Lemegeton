@@ -35,6 +35,12 @@ class WorkerSettings:
     captcha_solver_provider: str = os.getenv("CAPTCHA_SOLVER_PROVIDER", "").strip().lower()
     captcha_solver_api_key: str = os.getenv("CAPTCHA_SOLVER_API_KEY", "").strip()
     captcha_solver_timeout_ms: int = _integer("CAPTCHA_SOLVER_TIMEOUT_MS", 120000, 30000, 300000)
+    market_data_host: str = os.getenv("MARKET_DATA_HOST", "127.0.0.1")
+    market_data_port: int = _integer("MARKET_DATA_PORT", 8766, 1, 65535)
+    market_data_worker_token: str = os.getenv("MARKET_DATA_WORKER_TOKEN", "")
+    market_data_timeout_ms: int = _integer("MARKET_DATA_TIMEOUT_MS", 20000, 1000, 60000)
+    market_data_max_bars: int = _integer("MARKET_DATA_MAX_BARS", 5000, 50, 5000)
+    market_data_max_workers: int = _integer("MARKET_DATA_MAX_WORKERS", 2, 1, 4)
 
 
 SETTINGS = WorkerSettings()

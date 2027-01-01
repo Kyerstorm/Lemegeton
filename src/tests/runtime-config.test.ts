@@ -341,3 +341,47 @@ test("requires a structurally valid active ML-KEM-768 key ring", () => {
     /canonical base64url|2400-byte private key/,
   );
 });
+
+
+test("loads market provider credentials and the isolated market worker configuration", () => {
+  const defaults = loadConfig(environment());
+  assert.equal(defaults.marketDataWorkerMode, "auto");
+  assert.equal(defaults.marketDataWorkerUrl, null);
+  assert.equal(defaults.marketDataWorkerToken, null);
+  assert.equal(defaults.marketDataWorkerTimeoutMs, 20_000);
+
+  const configured = loadConfig(environment({
+    FINNHUB_API_KEY: "finnhub-key",
+    TWELVE_DATA_API_KEY: "twelve-key",
+    FMP_API_KEY: "fmp-key",
+    FRED_API_KEY: "fred-key",
+    SEC_CONTACT_EMAIL: "market-ops@example.org",
+    MARKET_DATA_WORKER_MODE: "remote",
+    MARKET_DATA_WORKER_URL: "http://market-data-worker:8766",
+    MARKET_DATA_WORKER_TOKEN: "m".repeat(32),
+    MARKET_DATA_WORKER_TIMEOUT_MS: "25000",
+  }));
+  assert.equal(configured.finnhubApiKey, "finnhub-key");
+  assert.equal(configured.twelveDataApiKey, "twelve-key");
+  assert.equal(configured.fmpApiKey, "fmp-key");
+  assert.equal(configured.fredApiKey, "fred-key");
+  assert.equal(configured.secContactEmail, "market-ops@example.org");
+  assert.equal(configured.marketDataWorkerMode, "remote");
+  assert.equal(configured.marketDataWorkerUrl, "http://market-data-worker:8766");
+  assert.equal(configured.marketDataWorkerToken, "m".repeat(32));
+  assert.equal(configured.marketDataWorkerTimeoutMs, 25_000);
+
+  assert.throws(() => loadConfig(environment({
+    MARKET_DATA_WORKER_URL: "http://public.example.org:8766",
+  })), /known private HTTP endpoint/);
+  assert.throws(() => loadConfig(environment({
+    MARKET_DATA_WORKER_URL: "http://market-data-worker:8766",
+    MARKET_DATA_WORKER_TOKEN: "short",
+  })), /MARKET_DATA_WORKER_TOKEN must contain at least 32 UTF-8 bytes/);
+  assert.throws(() => loadConfig(environment({
+    MARKET_DATA_WORKER_MODE: "remote",
+  })), /requires MARKET_DATA_WORKER_URL/);
+  assert.throws(() => loadConfig(environment({
+    SEC_CONTACT_EMAIL: "not-an-email",
+  })), /SEC_CONTACT_EMAIL must be a valid contact email address/);
+});

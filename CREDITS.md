@@ -35,6 +35,9 @@ The inventories below cover the project's primary software dependencies, native 
 - [playwright](https://www.npmjs.com/package/playwright) `^1.65.1` · [tough-cookie](https://www.npmjs.com/package/tough-cookie) `^6.1.0` · [undici](https://www.npmjs.com/package/undici) `^7.30.2` · [node-addon-api](https://www.npmjs.com/package/node-addon-api) `^8.9.2` · [zod](https://www.npmjs.com/package/zod) `4.6.7`
 - [file-type](https://www.npmjs.com/package/file-type) `22.4.0` · [pino](https://www.npmjs.com/package/pino) `10.4.0` · [@opentelemetry/api](https://www.npmjs.com/package/@opentelemetry/api) `1.10.0` · [@opentelemetry/exporter-trace-otlp-http](https://www.npmjs.com/package/@opentelemetry/exporter-trace-otlp-http) `0.303.0` · [@opentelemetry/sdk-node](https://www.npmjs.com/package/@opentelemetry/sdk-node) `0.303.0`
 - [@opentelemetry/core](https://www.npmjs.com/package/@opentelemetry/core) `3.2.0` · [ts-results-es](https://www.npmjs.com/package/ts-results-es) `7.1.0` · [ts-pattern](https://www.npmjs.com/package/ts-pattern) `5.9.2` · [zod-validation-error](https://www.npmjs.com/package/zod-validation-error) `5.0.1` · [p-queue](https://www.npmjs.com/package/p-queue) `10.0.0`
+- [@napi-rs/canvas](https://www.npmjs.com/package/@napi-rs/canvas) `^1.2.1` · [chart.js](https://www.npmjs.com/package/chart.js) `^4.6.4` · [chartjs-adapter-date-fns](https://www.npmjs.com/package/chartjs-adapter-date-fns) `^3.0.0` · [chartjs-chart-financial](https://www.npmjs.com/package/chartjs-chart-financial) `^0.2.1` · [date-fns](https://www.npmjs.com/package/date-fns) `^4.4.0`
+- [decimal.js](https://www.npmjs.com/package/decimal.js) `^10.6.0` · [echarts](https://www.npmjs.com/package/echarts) `^6.1.0` · [gifenc](https://www.npmjs.com/package/gifenc) `^1.0.3` · [lightweight-charts](https://www.npmjs.com/package/lightweight-charts) `^5.4.0` · [mathjs](https://www.npmjs.com/package/mathjs) `^15.3.0`
+- [simple-statistics](https://www.npmjs.com/package/simple-statistics) `^7.8.8` · [technicalindicators](https://www.npmjs.com/package/technicalindicators) `^3.1.0` · [trading-signals](https://www.npmjs.com/package/trading-signals) `^8.4.1` · [uplot](https://www.npmjs.com/package/uplot) `^1.6.32` · [yahoo-finance2](https://www.npmjs.com/package/yahoo-finance2) `^4.1.0`
 
 **Development dependencies**
 
@@ -95,9 +98,10 @@ The following dependencies are declared by the supporting workspace manifests.
 
 ### Python worker
 
-**Manifest:** [workers/requirements.txt](workers/requirements.txt)
+**Manifests:** [workers/requirements.txt](workers/requirements.txt) · [workers/requirements-market.txt](workers/requirements-market.txt)
 
 - [Botasaurus](https://pypi.org/project/botasaurus/) `==4.0.97` · [openpyxl](https://pypi.org/project/openpyxl/) `>=3.1,<4` · [Playwright](https://pypi.org/project/playwright/) `>=1.50,<2`
+- [yfinance](https://pypi.org/project/yfinance/) `==1.9.0` · [OpenBB](https://pypi.org/project/openbb/) `==5.0.0` · [openbb-core](https://pypi.org/project/openbb-core/) `==2.0.1` · [openbb-cboe](https://pypi.org/project/openbb-cboe/) `==2.0.0`
 
 ---
 
@@ -138,6 +142,12 @@ A listing here identifies a platform or source referenced by integrations, provi
 **Music**
 
 [MusicBrainz](https://musicbrainz.org/) · [Last.fm API](https://www.last.fm/api) · [setlist.fm](https://www.setlist.fm/) · [Spotify Web API](https://developer.spotify.com/documentation/web-api) · [YouTube Data API](https://developers.google.com/youtube/v3) · [SoundCloud API](https://developers.soundcloud.com/docs/api/guide).
+
+### Financial markets and economic data
+
+[Finnhub](https://finnhub.io/) · [Twelve Data](https://twelvedata.com/) · [Financial Modeling Prep](https://site.financialmodelingprep.com/) · [Yahoo Finance](https://finance.yahoo.com/) via [Yahoo Finance2](https://github.com/gadicc/node-yahoo-finance2) and yfinance · [SEC EDGAR](https://www.sec.gov/edgar) · [FRED](https://fred.stlouisfed.org/) · [European Central Bank Data API](https://data-api.ecb.europa.eu/) · [World Bank Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api) · [Cboe](https://www.cboe.com/).
+
+These services provide market or economic source data. Provider access, exchange coverage, redistribution rights and freshness are controlled by each source's terms and configured account. Yahoo-based wrappers do not provide a separate licence to redistribute Yahoo data.
 
 The source registry also tracks manually referenced chronology and reading-order sources, publisher websites, licensed or credential-gated providers, conditional MediaWiki endpoints, and sources requiring terms review. These are not blanket permission to scrape or redistribute material. See [Media Sources & Scraping](docs/MEDIA_SOURCES.md) for the full source inventory and integration boundaries.
 

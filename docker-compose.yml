@@ -25,10 +25,15 @@ services:
       BOTASAURUS_MODE: "remote"
       BOTASAURUS_WORKER_URL: "http://botasaurus-worker:8765"
       BOTASAURUS_WORKER_TOKEN: ${BOTASAURUS_WORKER_TOKEN:?Set BOTASAURUS_WORKER_TOKEN in .env}
+      MARKET_DATA_WORKER_MODE: "remote"
+      MARKET_DATA_WORKER_URL: "http://market-data-worker:8766"
+      MARKET_DATA_WORKER_TOKEN: ${MARKET_DATA_WORKER_TOKEN:?Set MARKET_DATA_WORKER_TOKEN in .env}
       PROVIDER_EGRESS_PROXY_HOST: "mullvad-vpn"
       MULLVAD_SERVERS_FILE: "/app/deploy/egress/mullvad-servers.json"
     depends_on:
       botasaurus-worker:
+        condition: service_healthy
+      market-data-worker:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
@@ -193,6 +198,39 @@ services:
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  market-data-worker:
+    build:
+      context: ./workers
+      dockerfile: market-data.Dockerfile
+    image: lemegeton-market-data:local
+    restart: unless-stopped
+    init: true
+    environment:
+      MARKET_DATA_HOST: "0.0.0.0"
+      MARKET_DATA_PORT: "8766"
+      MARKET_DATA_WORKER_TOKEN: ${MARKET_DATA_WORKER_TOKEN:?Set MARKET_DATA_WORKER_TOKEN in .env}
+      HOME: "/tmp"
+      XDG_CACHE_HOME: "/tmp/.cache"
+      MARKET_DATA_MAX_WORKERS: "2"
+      MARKET_DATA_MAX_BARS: "5000"
+    expose:
+      - "8766"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8766/health', timeout=3).read()"]
       interval: 30s
       timeout: 5s
       start_period: 60s

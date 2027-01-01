@@ -42,6 +42,7 @@ The current direct dependencies and declared version ranges are listed in [CREDI
 - [Storage Node addon](../../src/utility/database/libsql/rust/node-addon/Cargo.toml)
 - [Firecrawl worker](../../workers/Cargo.toml)
 - [Botasaurus worker](../../workers/requirements.txt)
+- [Market data worker](../../workers/requirements-market.txt)
 
 ## Outstanding attribution work
 

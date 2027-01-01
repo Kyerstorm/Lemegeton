@@ -29,6 +29,7 @@ import { InviteCommand } from "@/src/standalone/invite.js";
 import { ConvertLinksCommand } from "@/src/standalone/convertlinks.js";
 import { AdminLoginCommand } from "@/src/standalone/admin-login.js";
 import { GitHubCommand } from "@/src/standalone/github.js";
+import { MarketCommand } from "@/src/standalone/market.js";
 
 export function createCommandRegistry(config: BotConfig): FeatureCommand[] {
   const commands: FeatureCommand[] = [
@@ -61,6 +62,7 @@ export function createCommandRegistry(config: BotConfig): FeatureCommand[] {
     new ConvertLinksCommand(config),
     new AdminLoginCommand(config),
     new GitHubCommand(config),
+    new MarketCommand(config),
   ];
 
   const names = new Set<string>();

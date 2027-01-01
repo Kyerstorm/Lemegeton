@@ -33,7 +33,7 @@ Lemegeton brings media discovery, recommendations, shared archives and community
 |---|---|---|
 | Search supported providers, compare records and explore related works. | Build shared archives, submit entries and preserve source links. | Join recurring activities, rankings, sessions, tournaments and media games. |
 
-Feature commands group related work: `/discover`, `/archive`, `/community`, `/play`, `/profile`, `/custom-role`, `/music`, `/timeline`, `/industry`, `/identify`, `/exchange`, `/relay`, `/workshop`, `/capsule`, `/council`, `/expedition` and `/casebook`. Server configuration uses `/settings`; `/help`, `/privacy` and `/feedback` remain separate.
+Feature commands group related work: `/discover`, `/archive`, `/community`, `/play`, `/profile`, `/custom-role`, `/music`, `/market`, `/timeline`, `/industry`, `/identify`, `/exchange`, `/relay`, `/workshop`, `/capsule`, `/council`, `/expedition` and `/casebook`. `/market` provides global exchange status, read-only quotes, charts, company information and economic data. Server configuration uses `/settings`; `/help`, `/privacy` and `/feedback` remain separate.
 
 ## Architecture
 

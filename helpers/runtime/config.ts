@@ -20,7 +20,7 @@ export interface BotConfig {
  customRolesReconcileMinutes:number; customRolesMassArchiveThreshold:number; customRolePickerIdleTtl:number; customRolePickerMaxTtl:number; customRolesPublicUrl:string;
  customRolesTrustProxy:boolean; customRoleIconSourceMaxBytes:number; customRolesDebugPreviewEnhancedColors:boolean; customRolesDebugPreviewRoleIcons:boolean;
  tmdbBearerToken?:string; googleBooksApiKey?:string; igdbClientId?:string; igdbClientSecret?:string;
- steamApiKey?:string; spotifyClientId?:string; spotifyClientSecret?:string; youtubeApiKey?:string; soundcloudClientId?:string; soundcloudClientSecret?:string; lastFmApiKey?:string; lastFmNonCommercialConfirmed:boolean; setlistFmApiKey?:string; setlistFmNonCommercialConfirmed:boolean;
+ steamApiKey?:string; finnhubApiKey?:string; twelveDataApiKey?:string; fmpApiKey?:string; fredApiKey?:string; secContactEmail?:string; marketDataWorkerMode:"auto"|"remote"|"disabled"; marketDataWorkerUrl:string|null; marketDataWorkerToken:string|null; marketDataWorkerTimeoutMs:number; spotifyClientId?:string; spotifyClientSecret?:string; youtubeApiKey?:string; soundcloudClientId?:string; soundcloudClientSecret?:string; lastFmApiKey?:string; lastFmNonCommercialConfirmed:boolean; setlistFmApiKey?:string; setlistFmNonCommercialConfirmed:boolean;
  myAnimeListClientId?:string; traktClientId?:string; tvdbApiKey?:string; tvdbSubscriberPin?:string; tvdbAccessEnabled:boolean; hardcoverApiToken?:string; comicVineApiKey?:string; comicVineNonCommercialConfirmed:boolean; redditClientId?:string; redditClientSecret?:string; redditApiAccessConfirmed:boolean; tvMazeAttributionConfirmed:boolean; comicBookHeraldRssNonCommercialConfirmed:boolean; mediaWikiEnabledSources:string[]; mediaSourceScrapeAllowlist:string[];
  musicPollIntervalMinutes:number; archiveUploadMaxBytes:number; logLevel:"debug"|"info"|"warn"|"error"; botModeratorGuildId:string|null; githubRepository:string; githubBranch:string; githubToken:string|null; githubPollIntervalMinutes:number; githubUpdateChannelId:string|null; expeditionAnswerSecret:string|null; casebookSolutionSecret:string|null;
 }
@@ -220,13 +220,37 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):BotConfig{
  const mediaSourceScrapeAllowlist=sourceList(env.MEDIA_SOURCE_SCRAPE_ALLOWLIST,"MEDIA_SOURCE_SCRAPE_ALLOWLIST",["comic-book-herald","novel-updates","novelfire","novel-archive","wuxia-click","noveli-to"]);
  const myAnimeListClientId=env.MAL_CLIENT_ID?.trim()||undefined;
  const traktClientId=env.TRAKT_CLIENT_ID?.trim()||undefined;
+ const finnhubApiKey=env.FINNHUB_API_KEY?.trim()||undefined;
+ const twelveDataApiKey=env.TWELVE_DATA_API_KEY?.trim()||undefined;
+ const fmpApiKey=env.FMP_API_KEY?.trim()||undefined;
+ const fredApiKey=env.FRED_API_KEY?.trim()||undefined;
+ const secContactEmail=env.SEC_CONTACT_EMAIL?.trim()||undefined;
+ if(secContactEmail&&!z.string().email().safeParse(secContactEmail).success)throw new Error("SEC_CONTACT_EMAIL must be a valid contact email address.");
+ const marketDataWorkerModeRaw=env.MARKET_DATA_WORKER_MODE?.trim().toLowerCase()||"auto";
+ if(!["auto","remote","disabled"].includes(marketDataWorkerModeRaw))throw new Error("MARKET_DATA_WORKER_MODE must be auto, remote or disabled.");
+ const marketDataWorkerMode=marketDataWorkerModeRaw as "auto"|"remote"|"disabled";
+ const marketDataWorkerUrlRaw=env.MARKET_DATA_WORKER_URL?.trim()||"";
+ let marketDataWorkerUrl:string|null=null;
+ if(marketDataWorkerUrlRaw){
+  let workerUrl:URL;
+  try{workerUrl=new URL(marketDataWorkerUrlRaw);}catch{throw new Error("MARKET_DATA_WORKER_URL must be a valid URL.");}
+  const privateHttp=["localhost","127.0.0.1","::1","[::1]","market-data-worker"].includes(workerUrl.hostname);
+  if(!(workerUrl.protocol==="https:"||(workerUrl.protocol==="http:"&&privateHttp))||workerUrl.username||workerUrl.password||workerUrl.search||workerUrl.hash||(workerUrl.pathname!=="/"&&workerUrl.pathname!=="")) {
+   throw new Error("MARKET_DATA_WORKER_URL must use HTTPS or a known private HTTP endpoint without credentials or a path.");
+  }
+  marketDataWorkerUrl=workerUrl.origin;
+ }
+ const marketDataWorkerToken=optionalSecret(env,"MARKET_DATA_WORKER_TOKEN");
+ if(marketDataWorkerUrl&&!marketDataWorkerToken)throw new Error("MARKET_DATA_WORKER_URL requires MARKET_DATA_WORKER_TOKEN.");
+ if(marketDataWorkerMode==="remote"&&!marketDataWorkerUrl)throw new Error("MARKET_DATA_WORKER_MODE=remote requires MARKET_DATA_WORKER_URL.");
+ const marketDataWorkerTimeoutMs=positive(env.MARKET_DATA_WORKER_TIMEOUT_MS,20000,"MARKET_DATA_WORKER_TIMEOUT_MS");
  const musicPollIntervalMinutes=positive(env.MUSIC_POLL_INTERVAL_MINUTES,10,"MUSIC_POLL_INTERVAL_MINUTES");
  return {discordToken,applicationId,botModeratorGuildId,adminDiscordId,botFeedbackChannelId,archiveGlobalModeratorIds,database,rocksDbPath,cacheRedisUrl,cacheL3Path,cacheL1MaxBytes,cacheL3MaxEntries,cacheL3MaxBytes,cacheMaxEntryBytes,cacheDefaultTtlSeconds,cacheRedisConnectTimeoutMs,providerDnsServers,backupDirectory,backupRetentionDays,backupIntervalHours,backupOffsiteUrl,backupOffsiteToken,dashboardBridgeSecret,dashboardBridgeHost,dashboardBridgePort,dashboardAtlasBridgePort,githubRepository,githubBranch,githubToken,githubPollIntervalMinutes,githubUpdateChannelId,expeditionAnswerSecret,casebookSolutionSecret,anilistApiUrl:parsed.toString(),anilistTimeoutMs:positive(env.ANILIST_API_TIMEOUT,10,"ANILIST_API_TIMEOUT")*1000,providerEgressRoutes,providerEgressRequestsPerMinute,
  ...(env.TMDB_BEARER_TOKEN?.trim()?{tmdbBearerToken:env.TMDB_BEARER_TOKEN.trim()}:{}),
  ...(env.GOOGLE_BOOKS_API_KEY?.trim()?{googleBooksApiKey:env.GOOGLE_BOOKS_API_KEY.trim()}:{}),
  ...(env.IGDB_CLIENT_ID?.trim()?{igdbClientId:env.IGDB_CLIENT_ID.trim()}:{}),
  ...(env.IGDB_CLIENT_SECRET?.trim()?{igdbClientSecret:env.IGDB_CLIENT_SECRET.trim()}:{}),
- ...(env.STEAM_API_KEY?.trim()?{steamApiKey:env.STEAM_API_KEY.trim()}:{}),
+ ...(env.STEAM_API_KEY?.trim()?{steamApiKey:env.STEAM_API_KEY.trim()}:{}),\n ...(finnhubApiKey?{finnhubApiKey}:{}),...(twelveDataApiKey?{twelveDataApiKey}:{}),...(fmpApiKey?{fmpApiKey}:{}),...(fredApiKey?{fredApiKey}:{}),...(secContactEmail?{secContactEmail}:{}),\n marketDataWorkerMode,marketDataWorkerUrl,marketDataWorkerToken,marketDataWorkerTimeoutMs,
  ...(spotifyClientId?{spotifyClientId}:{}),...(spotifyClientSecret?{spotifyClientSecret}:{}),
  ...(youtubeApiKey?{youtubeApiKey}:{}),...(soundcloudClientId?{soundcloudClientId}:{}),...(soundcloudClientSecret?{soundcloudClientSecret}:{}),...(lastFmApiKey?{lastFmApiKey}:{}),lastFmNonCommercialConfirmed,...(setlistFmApiKey?{setlistFmApiKey}:{}),setlistFmNonCommercialConfirmed,
  ...(myAnimeListClientId?{myAnimeListClientId}:{}),...(traktClientId?{traktClientId}:{}),

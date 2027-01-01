@@ -26,6 +26,7 @@ import {
 import { loadConfig } from "@/helpers/runtime/config.js";
 import { configureProviderNetwork } from "@/helpers/integration/provider-network.js";
 import { stopBotasaurusWorker } from "@/helpers/integration/botasaurus-bridge.js";
+import { stopMarketDataWorker } from "@/helpers/integration/market/python-bridge.js";
 import { stopFirecrawlWorker } from "@/helpers/integration/firecrawl-bridge.js";
 import { configureLogger, logger } from "@/helpers/runtime/logger.js";
 import {
@@ -495,6 +496,7 @@ function componentUsesEphemeralLoadingReply(interaction: Interaction): boolean {
 function interactionLoadingActivity(interaction: Interaction): string {
   const stages: Record<string, string> = {
     discover: "Searching media providers…",
+    market: "Loading global exchange and stock data…",
     timeline: "Loading cross-media chronology…",
     industry: "Loading the media industry directory…",
     identify: "Loading community identification cases…",
@@ -2293,6 +2295,11 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
 
   await stopBotasaurusWorker().catch(error => {
     logger.warn("Local Botasaurus worker shutdown failed", {
+      reason: error instanceof Error ? error.message : "Unknown error",
+    });
+  });
+  await stopMarketDataWorker().catch(error => {
+    logger.warn("Local market data worker shutdown failed", {
       reason: error instanceof Error ? error.message : "Unknown error",
     });
   });

@@ -20,6 +20,8 @@ export const emoji = {
   loading: refreshEmoji,
   working: refreshEmoji,
   success: approvedEmoji,
+  marketOpen: "🟢",
+  marketClosed: "🔴",
   check: approvedEmoji,
   approve: approvedEmoji,
   cross: errorEmoji,

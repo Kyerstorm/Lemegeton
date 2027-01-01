@@ -59,6 +59,18 @@ export const API_PROVIDER_REGISTRY: readonly ApiProviderDefinition[] = MEDIA_SOU
 
 export const API_ENDPOINT_MATCHERS: readonly ApiEndpointMatcher[] = [
   { providerId: "anilist", hostname: "graphql.anilist.co" },
+  { providerId: "finnhub", hostname: "finnhub.io" },
+  { providerId: "finnhub", hostname: "finnhub.com" },
+  { providerId: "twelve-data", hostname: "api.twelvedata.com" },
+  { providerId: "fmp", hostname: "financialmodelingprep.com" },
+  { providerId: "yahoo-finance", hostname: "query1.finance.yahoo.com" },
+  { providerId: "yahoo-finance", hostname: "query2.finance.yahoo.com" },
+  { providerId: "yahoo-finance", hostname: "fc.yahoo.com" },
+  { providerId: "sec-edgar", hostname: "data.sec.gov" },
+  { providerId: "sec-edgar", hostname: "www.sec.gov" },
+  { providerId: "fred", hostname: "api.stlouisfed.org" },
+  { providerId: "ecb", hostname: "data-api.ecb.europa.eu" },
+  { providerId: "world-bank", hostname: "api.worldbank.org" },
   { providerId: "igdb", hostname: "api.igdb.com" },
   { providerId: "igdb", hostname: "id.twitch.tv" },
   { providerId: "steam", hostname: "api.steampowered.com" },

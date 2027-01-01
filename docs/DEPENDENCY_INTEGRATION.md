@@ -48,6 +48,34 @@ The generated declaration check runs after Rust tests. If the Rust DTO definitio
 - nuqs synchronizes Knowledge Atlas category and source filters with the URL. No credentials, permission claims, guild-private configuration or session data are placed in query parameters.
 - Existing design-system, dirty-state, confirmation and inline error components remain authoritative. Sonner is intentionally not installed.
 
+## Market command dependencies
+
+`/market` is a read-only standalone command. Its adapters use the shared provider HTTP transport and cache; the Discord command does not own provider request logic.
+
+| Dependency | Market responsibility |
+|:--|:--|
+| `yahoo-finance2` | Yahoo Finance quote and history adapter, with the shared provider fetch wrapper |
+| `trading-signals` | Streaming SMA calculation |
+| `technicalindicators` | EMA, RSI, MACD, Bollinger Bands, ATR and ADX |
+| `decimal.js` | Decimal-safe price-derived arithmetic |
+| `simple-statistics` | Regression, volatility and correlation |
+| `mathjs` | Log-return and square-root calculations |
+| `chart.js` + `chartjs-chart-financial` | Canvas candlestick and OHLC output |
+| `@napi-rs/canvas` | Native Node canvas backend for Chart.js and GIF frames |
+| `echarts` | Server-side SVG candlesticks and normalized comparison charts |
+| `uplot` | Browser-rendered compact time-series charts |
+| `lightweight-charts` | TradingView Lightweight Charts candlesticks |
+| `playwright` | Local Chromium rendering for uPlot and Lightweight Charts; Chart.js fallback remains available |
+| `sharp` | SVG/PNG conversion, image composition and optimization |
+| `gifenc` | Bounded animated price-history GIF encoding |
+| `chartjs-adapter-date-fns` + `date-fns` | Chart.js time-axis date adapter |
+
+Market provider adapters live in `helpers/integration/market/providers/`. The SEC, FRED, ECB and World Bank adapters use the same provider HTTP boundary as the price providers. yfinance and OpenBB CBOE are not loaded into the Discord process: `helpers/integration/market/python-bridge.ts` speaks to the isolated `workers/market_data.py` service, which is configured through the existing `workers/config.py`. OpenBB v5 exposes provider-specific namespaces; the worker uses `obb.cboe.equity.historical` from `openbb-cboe`.
+
+The Python market worker is an additional service in Docker Compose. Its history endpoint is private, requires a shared 32-byte token, bounds request and response sizes, limits concurrent work, and validates symbols, provider names and periods. Docker does not publish its port to the host. The Node bridge validates the worker response before using it.
+
+See [Market command](MARKET_COMMAND.md) for provider order, environment variables, source freshness and operational behaviour.
+
 ## Distributed tracing
 
 Tracing is opt-in. The application continues normally when no collector endpoint is configured or a telemetry exporter cannot initialize.

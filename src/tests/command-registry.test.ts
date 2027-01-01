@@ -19,6 +19,7 @@ test("registers the expanded community command entry points", () => {
 
   assert.ok(names.includes("expedition"));
   assert.ok(names.includes("casebook"));
+  assert.ok(names.includes("market"));
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual([...names].sort(), metadata.map(command => command.name).sort());
   assert.deepEqual([...MODERATOR_COMMAND_IDS].sort(), metadata.filter(command => command.scope === "moderator-guild").map(command => command.name).sort());

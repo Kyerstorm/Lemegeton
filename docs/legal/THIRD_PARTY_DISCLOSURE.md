@@ -24,6 +24,12 @@ A request is made only for the selected lookup or integration. Linked account id
 
 Selected public searches and lookups may contact NovelFire, Noveli.to, Novel Archive, Wuxia Click, Novel Updates, ScribbleHub or Royal Road. Requests can contain the title or URL being looked up. Royal Road lookups use its public fiction feed. These are external content sources; their availability and terms are controlled by their respective operators.
 
+## Stock market and economic data
+
+When a member requests a market view, the selected symbol, exchange or index identifier and requested historical range can be sent to Finnhub, Twelve Data, Financial Modeling Prep or Yahoo Finance through the configured adapter. Public filings requests can send a ticker/CIK to SEC EDGAR. Economic series requests can contact FRED, the European Central Bank or World Bank. Historical fallback requests run in the isolated local/private worker and can query Yahoo Finance through yfinance or Cboe through OpenBB. These providers also receive ordinary connection metadata such as the deployment host's IP address and request timing.
+
+The command does not request broker credentials, place orders or store personal investment portfolios. Data-source terms still apply to the quote, filing and economic data returned. The yfinance project says the upstream Yahoo Finance API is intended for personal use; a public bot display must not be assumed to have redistribution permission. The operator must confirm source-specific rights before enabling external display.
+
 ## Optional local Firecrawl engine
 
 When the code selects the Firecrawl engine, Lemegeton runs the pinned Firecrawl Local **0.1.1** Rust library in its isolated worker process on the deployment host. The single project-owned Rust source links the upstream crate directly; it does not launch a separate Firecrawl CLI binary. The v2 API binds only to loopback, requires a generated bearer token and constructs the scraper with public-only network policy. The Node bridge passes a restricted environment allowlist to the worker and does not forward the bot's Discord, database, OAuth or provider credentials. Firecrawl Cloud is disabled in both worker configuration and the local API client. Scraped URLs, page content, crawl results and parsed documents are processed locally and are not handed to Firecrawl Cloud. The target website receives the request from the deployment host in the ordinary way. The optional Chrome/Chromium renderer also runs on that host when configured.

@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 620" width="100%" height="auto" role="img" aria-labelledby="market-title market-description">
+  <title id="market-title">Lemegeton market data flow</title>
+  <desc id="market-description">A read-only market-data pipeline. Global price, filing and economic providers plus isolated yfinance and OpenBB workers feed normalized data and the shared cache. Technical indicators and comparisons feed static and animated chart renderers, which return embeds, interactive controls, PNGs and GIFs to Discord.</desc>
+  <defs>
+    <pattern id="market-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.7" fill="#f5f5f5" opacity=".12"/>
+    </pattern>
+    <marker id="market-arrow" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#929292"/>
+    </marker>
+    <marker id="market-arrow-focus" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#f5f5f5"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1440" height="620" fill="#080808"/>
+  <rect x="0" y="0" width="1440" height="620" fill="url(#market-grid)"/>
+
+  <text x="54" y="46" fill="#a5a5a5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="2.1">LEMEGETON / MARKET DATA</text>
+  <text x="54" y="91" fill="#f5f5f5" font-family="Georgia, 'Times New Roman', serif" font-size="34">One command. A bounded data path.</text>
+  <text x="54" y="119" fill="#a0a0a0" font-family="Arial, Helvetica, sans-serif" font-size="14">Provider facts become normalized market data, then charts and source-labelled Discord views.</text>
+  <rect x="1160" y="40" width="224" height="32" rx="16" fill="#151515" stroke="#656565"/>
+  <circle cx="1180" cy="56" r="4" fill="#f5f5f5"/>
+  <text x="1193" y="60" fill="#ededed" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1.1">READ ONLY · SHARED CACHE</text>
+
+  <line x1="54" y1="148" x2="1386" y2="148" stroke="#3b3b3b" stroke-width="1"/>
+
+  <!-- stage headers -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1.5" fill="#a0a0a0">
+    <text x="54" y="180">01 / SOURCES</text>
+    <text x="342" y="180">02 / NORMALIZE</text>
+    <text x="630" y="180">03 / ANALYZE</text>
+    <text x="918" y="180">04 / RENDER</text>
+    <text x="1206" y="180">05 / DISCORD</text>
+  </g>
+
+  <!-- provider source group -->
+  <rect x="54" y="198" width="244" height="98" rx="8" fill="#101010" stroke="#444444"/>
+  <text x="72" y="223" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600">Price providers</text>
+  <text x="72" y="247" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Finnhub · Twelve Data</text>
+  <text x="72" y="267" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">FMP · Yahoo Finance2</text>
+  <text x="72" y="285" fill="#777777" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">QUOTES / OHLC / NEWS / HOURS</text>
+
+  <rect x="54" y="310" width="244" height="98" rx="8" fill="#101010" stroke="#444444"/>
+  <text x="72" y="335" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600">Public information</text>
+  <text x="72" y="359" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">SEC EDGAR · FRED</text>
+  <text x="72" y="379" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">ECB · World Bank</text>
+  <text x="72" y="397" fill="#777777" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">FILINGS / FUNDAMENTALS / MACRO</text>
+
+  <rect x="54" y="422" width="244" height="98" rx="8" fill="#101010" stroke="#444444"/>
+  <text x="72" y="447" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600">Isolated Python worker</text>
+  <text x="72" y="471" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">yfinance · OpenBB</text>
+  <text x="72" y="491" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">CBOE equities provider</text>
+  <text x="72" y="509" fill="#777777" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">HISTORICAL PRICE FALLBACK</text>
+
+  <!-- normalization -->
+  <rect x="342" y="250" width="244" height="196" rx="8" fill="#111111" stroke="#f5f5f5" stroke-width="1.2"/>
+  <text x="366" y="282" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600">Market integration</text>
+  <text x="366" y="310" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Provider adapters</text>
+  <line x1="366" y1="324" x2="562" y2="324" stroke="#424242"/>
+  <text x="366" y="348" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Validated source fields</text>
+  <text x="366" y="370" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Currency · timestamp · freshness</text>
+  <line x1="366" y1="384" x2="562" y2="384" stroke="#424242"/>
+  <text x="366" y="408" fill="#f5f5f5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing=".8">SHARED HTTP + CACHE</text>
+  <text x="366" y="428" fill="#858585" font-family="Arial, Helvetica, sans-serif" font-size="11">No guild-owned quote records</text>
+
+  <!-- analysis -->
+  <rect x="630" y="250" width="244" height="196" rx="8" fill="#101010" stroke="#444444"/>
+  <text x="654" y="282" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600">Analytics</text>
+  <text x="654" y="310" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">SMA · EMA · RSI · MACD</text>
+  <text x="654" y="332" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Bands · ATR · ADX · volatility</text>
+  <line x1="654" y1="348" x2="850" y2="348" stroke="#424242"/>
+  <text x="654" y="373" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Decimal calculations</text>
+  <text x="654" y="395" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Relative performance comparison</text>
+  <text x="654" y="428" fill="#858585" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">DESCRIPTIVE · NOT TRADE SIGNALS</text>
+
+  <!-- rendering -->
+  <rect x="918" y="250" width="244" height="196" rx="8" fill="#101010" stroke="#444444"/>
+  <text x="942" y="282" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600">Chart pipeline</text>
+  <text x="942" y="310" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Chart.js · financial plugin</text>
+  <text x="942" y="332" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">ECharts · uPlot · TradingView</text>
+  <line x1="942" y1="348" x2="1138" y2="348" stroke="#424242"/>
+  <text x="942" y="373" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">@napi-rs/canvas · Sharp</text>
+  <text x="942" y="395" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">gifenc · PNG / GIF</text>
+  <text x="942" y="428" fill="#858585" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">STATIC + ANIMATED OUTPUT</text>
+
+  <!-- Discord -->
+  <rect x="1206" y="250" width="180" height="196" rx="8" fill="#101010" stroke="#444444"/>
+  <text x="1230" y="282" fill="#f5f5f5" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600">/market</text>
+  <text x="1230" y="310" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Open / closed overview</text>
+  <text x="1230" y="332" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Quotes · filings · news</text>
+  <text x="1230" y="354" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Interactive selectors</text>
+  <line x1="1230" y1="370" x2="1362" y2="370" stroke="#424242"/>
+  <text x="1230" y="395" fill="#b8b8b8" font-family="Arial, Helvetica, sans-serif" font-size="12">Embeds · PNG · GIF</text>
+  <text x="1230" y="428" fill="#858585" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">GUILD COMMAND</text>
+
+  <!-- connectors -->
+  <g fill="none" stroke="#929292" stroke-width="1.5" marker-end="url(#market-arrow)">
+    <path d="M298 247 H320 V298 H342"/>
+    <path d="M298 359 H342"/>
+    <path d="M298 471 H320 V398 H342"/>
+    <path d="M586 348 H630"/>
+    <path d="M874 348 H918"/>
+    <path d="M1162 348 H1206"/>
+  </g>
+
+  <line x1="54" y1="554" x2="1386" y2="554" stroke="#3b3b3b" stroke-width="1"/>
+  <text x="54" y="582" fill="#a0a0a0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">GLOBAL MARKET FACTS</text>
+  <text x="260" y="582" fill="#858585" font-family="Arial, Helvetica, sans-serif" font-size="12">Shared across guilds · source timestamps preserved · provider coverage and freshness are never inferred</text>
+</svg>

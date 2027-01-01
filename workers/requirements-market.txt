@@ -1,0 +1,4 @@
+yfinance==1.9.0
+openbb==5.0.0
+openbb-core==2.0.1
+openbb-cboe==2.0.0

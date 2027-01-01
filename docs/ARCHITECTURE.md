@@ -20,6 +20,16 @@ The diagram records this order; it is a lifecycle overview rather than a substit
   <img src="../assets/runtime-lifecycle.svg" alt="Runtime startup and shutdown sequence showing initialization gates, ready-state workers, timer draining, worker termination, and storage closure" width="100%" />
 </p>
 
+## Market-data path
+
+The standalone `/market` command reads public market information through provider adapters. Price providers supply quotes and historical candles; SEC EDGAR supplies filings and reported facts; FRED, ECB and World Bank supply macroeconomic observations. yfinance and OpenBB run behind a private Python worker for historical-price fallback. Responses are normalized with source, currency, timestamp and freshness metadata, then reused through the shared provider cache.
+
+Indicator calculations are separate from Discord presentation. Chart.js, ECharts, uPlot and TradingView Lightweight Charts feed the PNG/GIF rendering pipeline; a browser renderer falls back to Chart.js when Chromium is unavailable. Market facts and cache entries are shared across guilds. The command does not create per-guild portfolios, place trades, or turn indicator values into recommendations.
+
+<p align="center">
+  <img src="../assets/market-data-flow.svg" alt="Market data flows from price and public-information providers through normalization, shared caching, technical analysis and chart rendering into the Discord market command" width="100%" />
+</p>
+
 ## Discord interaction lifecycle
 
 The single `Events.InteractionCreate` listener opens a telemetry span and delegates to `routeInteraction` in `bot.ts`. Guild interactions pass the global consent, channel/role access, feature-availability and retention gates before the command registry dispatches to a feature handler. Direct messages use a narrow exception for Relay invitations; ordinary commands and controls remain server-only.
@@ -54,12 +64,12 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `src/registry.ts` | Command registration |
 | `src/commands/` | 17 guild-configurable feature commands plus protected `/settings` setup |
 | `src/utility/` | Native database/cache packages and their build tooling |
-| `src/standalone/` | Help, privacy, feedback, operator commands, invite, link conversion, planned features, and timestamps |
+| `src/standalone/` | Help, privacy, feedback, operator commands, invite, link conversion, planned features, timestamps and `/market` |
 | `src/integrations/` | Message-driven AniList and social embeds |
 | `helpers/archive/` | Collections, access, curation, visibility, and moderation |
 | `helpers/community/` | Daily activities, rankings, sessions, releases, and delivery |
 | `helpers/custom-roles/` | Role lifecycle, validation, icons, picker, and storage |
-| `helpers/integration/` | Media-category providers in `anime/`, `manga/`, `books/`, `gaming/`, `metadata/`, `music/`, and `webnovels/`; shared HTTP, scraping, and worker bridges |
+| `helpers/integration/` | Media-category providers in `anime/`, `manga/`, `books/`, `gaming/`, `metadata/`, `music/`, `webnovels/` and `market/`; shared HTTP, scraping, and worker bridges |
 | `helpers/media/` | Media search, relationships, provenance, comparisons, Atlas, industry, and chronology |
 | `helpers/commands/` | Command contracts, access policy, permissions, loading/session helpers, and command metadata |
 | `helpers/embeds/` | Reusable Discord embeds, presenters, modal/button/select payloads, and presentation colours |
@@ -69,7 +79,7 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `helpers/runtime/` | Configuration, lifecycle, guild retention, logging, and diagnostics |
 | `helpers/dashboard/` | Private dashboard bridge, guild permissions, Archive settings and server setup |
 | `helpers/security/` | SHA-512 utilities, PQC TypeScript bridge, consent, and security controls |
-| `web/frontend/` · `web/backend/` | Next.js dashboard and Actix Web control plane |
+| `workers/market_data.py` · `workers/` | Private yfinance/OpenBB market-history worker and existing isolated workers |\n| `web/frontend/` · `web/backend/` | Next.js dashboard and Actix Web control plane |
 | `src/tests/` · `.github/workflows/` | Bot, provider, storage, dashboard, security, and repository checks |
 
 ## Command and presentation boundaries
