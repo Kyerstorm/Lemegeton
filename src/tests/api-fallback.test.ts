@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   API_PROVIDER_REGISTRY,
+  getApiAccessMethod,
   getApiFallbackRoute,
   isApiFallbackEligible,
   resolveApiProviderId,
@@ -180,4 +181,38 @@ test("access denials and rate limits do not increment the provider circuit", asy
   }
   assert.equal(health.snapshot()[0]?.state, "closed");
   assert.equal(health.snapshot()[0]?.consecutiveFailures, 0);
+});
+
+test("endpoint resolution rejects non-http(s) schemes and malformed input", () => {
+  assert.equal(resolveApiProviderId("ftp://api.igdb.com/games"), null);
+  assert.equal(resolveApiProviderId("not a url"), null);
+  assert.equal(resolveApiProviderId("https://api.igdb.com/v4/games"), "igdb");
+  assert.equal(resolveApiProviderId("https://oauth.reddit.com/r/anime/top"), "reddit");
+});
+
+test("a route with no enabled or eligible providers throws a clear configuration error", async () => {
+  await assert.rejects(
+    executeApiFallback("media.book.search", [
+      { providerId: "bookbrainz", enabled: false, run: async () => ["ignored"] },
+    ], providers => providers),
+    /No permitted providers are configured/,
+  );
+});
+
+test("field merging fills an empty-array field from a later non-empty source", () => {
+  const merged = mergeApiRecords([
+    { sourceId: "bookbrainz", sourceUrl: "https://bookbrainz.org/work/a", id: "shared", tags: [] as string[] },
+    { sourceId: "open-library", sourceUrl: "https://openlibrary.org/works/OL1W", id: "shared", tags: ["fantasy"] },
+  ], item => item.id);
+
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0]?.record.tags, ["fantasy"]);
+  assert.equal(merged[0]?.fieldSources.tags, "open-library");
+});
+
+test("the access method is the highest-priority method, and defaults to manual when unknown", () => {
+  assert.equal(getApiAccessMethod("definitely-not-a-registered-provider"), "manual");
+  const known = API_PROVIDER_REGISTRY.find(provider => provider.methods.length > 0);
+  assert.ok(known, "expected at least one provider with a derived access method");
+  if (known) assert.equal(getApiAccessMethod(known.id), known.methods[0]);
 });

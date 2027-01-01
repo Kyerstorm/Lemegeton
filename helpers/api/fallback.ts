@@ -57,8 +57,9 @@ async function executeApiFallbackValue<T, TResult>(
   const available = configured.filter(adapter => providerHealth.canRequest(adapter.providerId));
   const primary = available[0];
   if (!primary) {
-    const providerId = configured[0]?.providerId ?? route[0];
-    throw providerId ? new ProviderCircuitOpenError(providerId) : new Error("No permitted providers are configured for " + routeId + ".");
+    const cooling = configured[0];
+    if (!cooling) throw new Error("No permitted providers are configured for " + routeId + ".");
+    throw new ProviderCircuitOpenError(cooling.providerId);
   }
 
   try {

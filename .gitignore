@@ -96,3 +96,7 @@ bot/dist/
 
 # Rust dashboard workspace build artifacts
 web/backend/target/
+
+# BLA hardened output and local config (generated; never commit)
+.bla-hardened/
+.blarc
