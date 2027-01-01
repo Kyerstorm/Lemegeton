@@ -29,7 +29,7 @@ import { InviteCommand } from "@/src/standalone/invite.js";
 import { ConvertLinksCommand } from "@/src/standalone/convertlinks.js";
 import { AdminLoginCommand } from "@/src/standalone/admin-login.js";
 import { GitHubCommand } from "@/src/standalone/github.js";
-import { MarketCommand } from "@/src/standalone/market.js";
+import { MarketCommand } from "@/src/commands/market.js";
 
 export function createCommandRegistry(config: BotConfig): FeatureCommand[] {
   const commands: FeatureCommand[] = [
