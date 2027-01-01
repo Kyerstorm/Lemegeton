@@ -21,4 +21,4 @@ The API layer sits above the existing integrations. Provider-specific clients re
 
 Reverse API Engineer is a development-time capture and client-generation aid, not a production dependency or runtime loader.
 
-No RAE-derived endpoint is currently approved in the runtime registry. The external workflow is documented at https://github.com/kalil0321/reverse-api-engineer.
+No RAE-derived endpoint is currently approved in the runtime registry. The workflow is vendored as an agent skill at `.agents/skills/reverse-api-engineer/` (upstream: https://github.com/kalil0321/reverse-api-engineer, MIT).
