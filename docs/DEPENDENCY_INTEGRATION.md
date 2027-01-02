@@ -65,7 +65,7 @@ The generated declaration check runs after Rust tests. If the Rust DTO definitio
 | `echarts` | Server-side SVG candlesticks and normalized comparison charts |
 | `uplot` | Browser-rendered compact time-series charts |
 | `lightweight-charts` | TradingView Lightweight Charts candlesticks |
-| `playwright` | Local Chromium rendering for uPlot and Lightweight Charts; Chart.js fallback remains available |
+| Isolated CDP browser worker | Moli/Obscura rendering for uPlot and Lightweight Charts; Chart.js fallback remains available |
 | `sharp` | SVG/PNG conversion, image composition and optimization |
 | `gifenc` | Bounded animated price-history GIF encoding |
 | `chartjs-adapter-date-fns` + `date-fns` | Chart.js time-axis date adapter |

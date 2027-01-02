@@ -281,11 +281,26 @@ jobs:
         run: npm run build
         working-directory: web/frontend
         continue-on-error: true
-      - name: Install Chromium for browser tests
+      - name: Start Obscura CDP for browser tests
         id: browser
         if: steps.build.outcome == 'success'
-        run: npx playwright install --with-deps chromium
-        working-directory: web/frontend
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/h4ckf0r0day/obscura/releases/download/v0.3.0/obscura-x86_64-linux.tar.gz" -o "$RUNNER_TEMP/obscura.tar.gz"
+          echo "ec768f4ebe0148c32985e62114397a86974691e9f0364d14b24057aab4df1bdd  $RUNNER_TEMP/obscura.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/obscura"
+          tar -xzf "$RUNNER_TEMP/obscura.tar.gz" -C "$RUNNER_TEMP/obscura"
+          binary="$(find "$RUNNER_TEMP/obscura" -type f -name obscura -perm /111 -print -quit)"
+          test -n "$binary"
+          chmod 0755 "$binary"
+          OBSCURA_ALLOW_PRIVATE_NETWORK=1 "$binary" serve --host 127.0.0.1 --port 9222 > "$RUNNER_TEMP/obscura.log" 2>&1 &
+          echo "BROWSER_WS_ENDPOINT=http://127.0.0.1:9222" >> "$GITHUB_ENV"
+          for attempt in $(seq 1 60); do
+            if curl -fsS "http://127.0.0.1:9222/json/version" >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/obscura.log"
+          exit 1
         continue-on-error: true
       - name: Run dashboard browser E2E tests
         id: e2e

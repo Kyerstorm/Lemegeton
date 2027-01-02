@@ -9,8 +9,11 @@ import { isPublicUnicastAddress } from "@/helpers/security/public-address.js";
 import { context, propagation } from "@opentelemetry/api";
 import { withTelemetrySpan } from "@/helpers/runtime/telemetry.js";
 
+export type BrowserEngine = "lightpanda" | "obscura" | "moli";
+
 export interface BotasaurusBridgeOptions {
   timeoutMs?: number;
+  browserEngine?: "auto" | BrowserEngine;
   selectors?: Record<string, string>;
   includeText?: boolean;
   maxTextChars?: number;
@@ -33,7 +36,7 @@ export interface BotasaurusPageResult {
   description: string;
   fields: Record<string, string | string[]>;
   statusCode: number;
-  engine: "obscura" | "chromium";
+  engine: BrowserEngine;
   image?: string | null;
   siteName?: string | null;
   author?: string | null;
@@ -291,7 +294,37 @@ async function startLocalWorker(): Promise<WorkerConnection> {
       windowsHide: true,
       stdio: "ignore",
       env: {
-        ...process.env,
+        PATH: process.env.PATH ?? "",
+        ...(process.env.HOME ? { HOME: process.env.HOME } : {}),
+        ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}),
+        ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+        ...(process.env.LANG ? { LANG: process.env.LANG } : {}),
+        ...(process.env.LC_ALL ? { LC_ALL: process.env.LC_ALL } : {}),
+        ...(process.env.SYSTEMROOT ? { SYSTEMROOT: process.env.SYSTEMROOT } : {}),
+        ...Object.fromEntries([
+          "BOTASAURUS_BROWSER_ENGINE",
+          "BOTASAURUS_LIGHTPANDA_BINARY",
+          "BOTASAURUS_OBSCURA_BINARY",
+          "BOTASAURUS_MOLI_BINARY",
+          "BOTASAURUS_MAX_WORKERS",
+          "BOTASAURUS_MAX_QUEUE",
+          "BOTASAURUS_TIMEOUT_MS",
+          "BOTASAURUS_MAX_RESPONSE_BYTES",
+          "BOTASAURUS_MAX_TEXT_CHARS",
+          "BOTASAURUS_CACHE_TTL_SECONDS",
+          "BOTASAURUS_JOB_TTL_SECONDS",
+          "BOTASAURUS_CACHE_DIR",
+          "BOTASAURUS_PROXY_URL",
+          "BOTASAURUS_LOG_LEVEL",
+          "BOTASAURUS_CF_CHALLENGE_WAIT_MS",
+          "BOTASAURUS_CF_CHALLENGE_POLL_MS",
+          "CAPTCHA_SOLVER_PROVIDER",
+          "CAPTCHA_SOLVER_API_KEY",
+          "CAPTCHA_SOLVER_TIMEOUT_MS",
+        ].flatMap(key => {
+          const value = process.env[key];
+          return value === undefined ? [] : [[key, value] as const];
+        })),
         BOTASAURUS_HOST: "127.0.0.1",
         BOTASAURUS_PORT: String(port),
         BOTASAURUS_WORKER_TOKEN: token,
@@ -355,6 +388,7 @@ function encodeScope(options: BotasaurusBridgeOptions): { guild_id: string; user
 function encodeOptions(options: BotasaurusBridgeOptions): Record<string, unknown> {
   return {
     timeoutMs: options.timeoutMs,
+    browserEngine: options.browserEngine ?? "auto",
     selectors: options.selectors ?? {},
     includeText: options.includeText !== false,
     maxTextChars: options.maxTextChars,
@@ -401,7 +435,11 @@ async function waitForBotasaurusJob(
       if (job.status === "succeeded") return validateWorkerResult(job.result, url);
       if (job.status === "failed") {
         if (job.blocked) throw new BotasaurusBlockedError(job.error || "The target site presented an access challenge.");
-        throw new BotasaurusWorkerError(job.error || "The Botasaurus browser job failed.");
+        const message = job.error || "The Botasaurus browser job failed.";
+        if (message.startsWith("No browser engine could complete the request")) {
+          throw new BotasaurusUnavailableError(message);
+        }
+        throw new BotasaurusWorkerError(message);
       }
       if (job.status === "cancelled") throw new BotasaurusWorkerError("The Botasaurus browser job was cancelled.");
       await delay(pollDelay);
@@ -470,10 +508,40 @@ function validateWorkerResult(value: unknown, requestedUrl: string): BotasaurusP
     || (result.feeds ?? []).some(feed => !sameHostUrl(feed.url))) {
     throw new BotasaurusWorkerError("The Botasaurus worker returned a URL outside the validated host.");
   }
-  if (result.engine !== "obscura" && result.engine !== "chromium") {
+  if (result.engine !== "lightpanda" && result.engine !== "obscura" && result.engine !== "moli") {
     throw new BotasaurusWorkerError("The Botasaurus worker returned an unknown browser engine.");
   }
   return result as BotasaurusPageResult;
+}
+
+export async function renderWithBotasaurus(
+  html: string,
+  options: { timeoutMs?: number } = {},
+): Promise<{ image: Uint8Array; engine: BrowserEngine }> {
+  if (!html.trim() || Buffer.byteLength(html, "utf8") > 1024 * 1024) {
+    throw new BotasaurusWorkerError("Browser render HTML must be non-empty and no larger than 1 MiB.");
+  }
+  const connection = await resolveWorker();
+  const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 20000, 60000));
+  const response = await workerFetch(connection, "/v1/render", {
+    method: "POST",
+    body: JSON.stringify({ html, timeoutMs }),
+  }, timeoutMs + 5000);
+  if (!response.ok) {
+    throw workerError(await readJson(response), "The browser worker could not render the chart.");
+  }
+  if (!response.headers.get("content-type")?.toLowerCase().startsWith("image/png")) {
+    throw new BotasaurusWorkerError("The browser worker returned an unsupported render format.");
+  }
+  const engine = response.headers.get("x-lemegeton-browser-engine");
+  if (engine !== "lightpanda" && engine !== "obscura" && engine !== "moli") {
+    throw new BotasaurusWorkerError("The browser worker returned an unknown render engine.");
+  }
+  const image = new Uint8Array(await response.arrayBuffer());
+  if (!image.length || image.length > 5 * 1024 * 1024) {
+    throw new BotasaurusWorkerError("The browser worker returned an invalid render size.");
+  }
+  return { image, engine };
 }
 
 export async function scrapeWithBotasaurus(

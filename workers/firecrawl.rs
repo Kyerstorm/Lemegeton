@@ -45,17 +45,6 @@ fn validate_worker_config(
     ))
 }
 
-fn browser_mode(value: Option<&str>) -> Result<BrowserMode, String> {
-    match value.unwrap_or("auto").trim().to_ascii_lowercase().as_str() {
-        "auto" => Ok(BrowserMode::Auto),
-        "never" => Ok(BrowserMode::Never),
-        "always" => Ok(BrowserMode::Always),
-        other => Err(format!(
-            "Invalid FIRECRAWL_LOCAL_BROWSER mode '{other}'; expected auto, never or always."
-        )),
-    }
-}
-
 async fn shutdown_signal() {
     #[cfg(unix)]
     {
@@ -79,13 +68,12 @@ async fn run() -> Result<(), String> {
     let token = required_env("LEMEGETON_FIRECRAWL_TOKEN")?;
     let (address, token) = validate_worker_config(&host, &port, &token)?;
 
-    let browser = browser_mode(env::var("FIRECRAWL_LOCAL_BROWSER").ok().as_deref())?;
     let user_agent = env::var("FIRECRAWL_LOCAL_USER_AGENT").ok();
     let engine = Arc::new(
         Engine::new(EngineConfig {
             policy: NetworkPolicy::PublicOnly,
             user_agent,
-            browser,
+            browser: BrowserMode::Never,
         })
         .map_err(|error| format!("Could not initialise Firecrawl Local: {error}"))?,
     );
@@ -155,14 +143,6 @@ mod tests {
         for port in ["0", "-1", "65536", "invalid"] {
             assert!(validate_worker_config("127.0.0.1", port, &"a".repeat(64)).is_err());
         }
-    }
-
-    #[test]
-    fn browser_modes_match_firecrawl_local_configuration() {
-        assert!(matches!(browser_mode(None), Ok(BrowserMode::Auto)));
-        assert!(matches!(browser_mode(Some("never")), Ok(BrowserMode::Never)));
-        assert!(matches!(browser_mode(Some("ALWAYS")), Ok(BrowserMode::Always)));
-        assert!(browser_mode(Some("unknown")).is_err());
     }
 
     #[test]

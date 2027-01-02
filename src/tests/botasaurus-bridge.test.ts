@@ -12,6 +12,7 @@ import {
   cancelBotasaurusJob,
   deleteBotasaurusJob,
   downloadBotasaurusJobExport,
+  renderWithBotasaurus,
 } from "@/helpers/integration/botasaurus-bridge.js";
 
 const page = {
@@ -249,6 +250,65 @@ test("Botasaurus task API exposes scoped listing, statistics, cancellation, dele
   }
 });
 
+
+test("Botasaurus bridge renders a bounded chart through an available CDP engine", async () => {
+  const calls: Array<{ path: string; authorization: string | null; body: Record<string, unknown> | null }> = [];
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
+    calls.push({
+      path: url.pathname,
+      authorization: new Headers(init?.headers).get("authorization"),
+      body,
+    });
+    return new Response(Buffer.from(png), {
+      status: 200,
+      headers: {
+        "content-type": "image/png",
+        "x-lemegeton-browser-engine": "moli",
+      },
+    });
+  };
+  configureBotasaurusBridgeForTests({
+    mode: "remote",
+    workerUrl: "https://scraper.example.test",
+    token: "r".repeat(32),
+    fetchImpl,
+  });
+  try {
+    const result = await renderWithBotasaurus("<main id='chart'></main>", { timeoutMs: 3000 });
+    assert.equal(result.engine, "moli");
+    assert.deepEqual([...result.image], [...png]);
+    assert.equal(calls[0]?.path, "/v1/render");
+    assert.equal(calls[0]?.authorization, "Bearer " + "r".repeat(32));
+    assert.deepEqual(calls[0]?.body, {
+      html: "<main id='chart'></main>",
+      timeoutMs: 3000,
+    });
+  } finally {
+    configureBotasaurusBridgeForTests(null);
+  }
+});
+
+test("Botasaurus bridge rejects oversized local render documents before posting", async () => {
+  configureBotasaurusBridgeForTests({
+    mode: "remote",
+    workerUrl: "https://scraper.example.test",
+    token: "l".repeat(32),
+    fetchImpl: async () => {
+      throw new Error("A rejected render must not reach the worker.");
+    },
+  });
+  try {
+    await assert.rejects(
+      () => renderWithBotasaurus("x".repeat(1024 * 1024 + 1)),
+      BotasaurusWorkerError,
+    );
+  } finally {
+    configureBotasaurusBridgeForTests(null);
+  }
+});
 
 test("Botasaurus bridge enables Cloudflare handling by default and supports per-request opt-out", async () => {
   const submitted: Array<Record<string, unknown>> = [];

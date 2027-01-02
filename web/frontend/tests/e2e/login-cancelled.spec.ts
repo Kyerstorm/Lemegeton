@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("a cancelled Discord sign-in returns a clear, non-destructive notice", async ({ page }) => {
   await page.goto("/login?error=cancelled");

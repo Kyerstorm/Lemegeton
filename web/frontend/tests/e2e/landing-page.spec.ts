@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("the public landing page introduces the bot and presents its two primary actions", async ({ page }) => {
   await page.goto("/");

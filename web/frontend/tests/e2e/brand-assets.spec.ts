@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { dashboardFixture, installDashboardMocks } from "@/../tests/e2e/dashboard-fixture";
 
 test("the former Garden route redirects and its wordmark lives in Overview", async ({ page, request }) => {

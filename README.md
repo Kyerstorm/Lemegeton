@@ -47,7 +47,7 @@ The Discord bot runs as one TypeScript process. Domain logic and provider adapte
   <img src="assets/runtime-lifecycle.svg" alt="Runtime startup, ready-state workers and graceful shutdown sequence" width="100%">
 </p>
 
-The repository also includes an isolated optional Botasaurus browser worker and a local Firecrawl worker. They run separately from the Discord process and receive only the configuration each requires.
+The repository also includes an isolated Botasaurus worker with Lightpanda, Obscura and Moli CDP engines, plus a local Firecrawl worker. They run separately from the Discord process and receive only the configuration each requires.
 
 ## Repository map
 

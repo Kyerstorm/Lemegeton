@@ -26,6 +26,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Optional
@@ -53,6 +54,9 @@ MAX_SELECTORS = 12
 MAX_LINKS = 50
 MAX_STRUCTURED_RECORDS = 30
 MAX_BODY_BYTES = 64 * 1024
+MAX_RENDER_BODY_BYTES = 2 * 1024 * 1024
+MAX_RENDER_HTML_BYTES = 1 * 1024 * 1024
+MAX_RENDER_OUTPUT_BYTES = 5 * 1024 * 1024
 MAX_BATCH_JOBS = 16
 MAX_JOB_PAGE_SIZE = 100
 MAX_EXPORT_BYTES = 10 * 1024 * 1024
@@ -217,6 +221,7 @@ def _bounded_options(raw: Any) -> dict[str, Any]:
             "includeHtml": raw.get("includeHtml") is True,
             "timeoutMs": timeout,
             "cfBypass": raw.get("cfBypass") is not False,
+            "browserEngine": raw.get("browserEngine") if raw.get("browserEngine") in ("auto", "lightpanda", "obscura", "moli") else "auto",
         }
 
 
@@ -351,8 +356,28 @@ def _extract_page_task(data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _find_obscura() -> str | None:
-    configured = SETTINGS.obscura_binary
+BROWSER_ENGINES = ("lightpanda", "obscura", "moli")
+
+
+@dataclass
+class BrowserRuntime:
+    engine: str
+    process: subprocess.Popen[bytes]
+    endpoint: str
+
+
+_browser_runtimes: dict[tuple[str, bool], BrowserRuntime] = {}
+_browser_runtimes_lock = threading.RLock()
+
+
+def _find_browser(engine: str) -> str | None:
+    configured = {
+        "lightpanda": SETTINGS.lightpanda_binary,
+        "obscura": SETTINGS.obscura_binary,
+        "moli": SETTINGS.moli_binary,
+    }.get(engine)
+    if not configured:
+        return None
     candidate = shutil.which(configured)
     if candidate:
         return candidate
@@ -366,51 +391,6 @@ def _free_port() -> int:
         return int(listener.getsockname()[1])
 
 
-def _start_obscura(cf_bypass: bool = False) -> tuple[subprocess.Popen[bytes], str] | None:
-    binary = _find_obscura()
-    if not binary:
-        return None
-    port = _free_port()
-    environment = os.environ.copy()
-    environment["OBSCURA_ALLOW_PRIVATE_NETWORK"] = "0"
-    if not cf_bypass:
-        environment.pop("OBSCURA_STEALTH", None)
-        environment.pop("OBSCURA_PROXY", None)
-    else:
-        environment["OBSCURA_STEALTH"] = "1"
-        if SETTINGS.proxy_url:
-            environment["OBSCURA_PROXY"] = SETTINGS.proxy_url
-    command = [binary, "serve", "--host", "127.0.0.1", "--port", str(port)]
-    if SETTINGS.proxy_url and not cf_bypass:
-        command[1:1] = ["--proxy", SETTINGS.proxy_url]
-
-    process = subprocess.Popen(
-        command,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env=environment,
-        start_new_session=True,
-    )
-    endpoint = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 12
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            return None
-        try:
-            with urlopen(endpoint + "/json/version", timeout=0.3) as response:
-                if response.status == 200:
-                    return process, endpoint
-        except Exception:
-            time.sleep(0.15)
-    process.terminate()
-    try:
-        process.wait(timeout=2)
-    except subprocess.TimeoutExpired:
-        process.kill()
-    return None
-
-
 def _stop_process(process: subprocess.Popen[bytes] | None) -> None:
     if process is None or process.poll() is not None:
         return
@@ -420,6 +400,108 @@ def _stop_process(process: subprocess.Popen[bytes] | None) -> None:
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=2)
+
+
+def _browser_command(engine: str, port: int, cf_bypass: bool) -> tuple[list[str], dict[str, str]]:
+    command: list[str]
+    environment = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", str(Path.home())),
+        "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "LC_ALL": os.environ.get("LC_ALL", "C.UTF-8"),
+    }
+    if engine == "lightpanda":
+        if SETTINGS.proxy_url:
+            raise RuntimeError("Lightpanda is not selected when an outbound proxy is configured.")
+        command = [
+            _find_browser(engine) or "",
+            "serve",
+            "--host", "127.0.0.1",
+            "--port", str(port),
+            "--protocol", "cdp",
+            "--block-private-networks",
+        ]
+        environment["LIGHTPANDA_DISABLE_TELEMETRY"] = "true"
+    elif engine == "obscura":
+        command = [_find_browser(engine) or ""]
+        if SETTINGS.proxy_url:
+            command.extend(["--proxy", SETTINGS.proxy_url])
+        command.extend([
+            "serve",
+            "--host", "127.0.0.1",
+            "--port", str(port),
+            "--workers", str(SETTINGS.max_workers),
+        ])
+        if cf_bypass:
+            command.append("--stealth")
+        environment["OBSCURA_ALLOW_PRIVATE_NETWORK"] = "0"
+    elif engine == "moli":
+        command = [
+            _find_browser(engine) or "",
+            "serve",
+            "--host", "127.0.0.1",
+            "--port", str(port),
+            "--block-private-networks",
+            "--block-host-file-access",
+            "--lazy",
+            "--resource",
+        ]
+        environment["MOLI_BLOCK_PRIVATE_NETWORKS"] = "1"
+        environment["MOLI_BLOCK_HOST_FILE_ACCESS"] = "1"
+    else:
+        raise RuntimeError(f"Unknown browser engine: {engine}")
+    return command, environment
+
+
+def _start_browser_engine(engine: str, cf_bypass: bool = False) -> BrowserRuntime:
+    key = (engine, cf_bypass if engine == "obscura" else False)
+    with _browser_runtimes_lock:
+        current = _browser_runtimes.get(key)
+        if current and current.process.poll() is None:
+            return current
+        _browser_runtimes.pop(key, None)
+
+        binary = _find_browser(engine)
+        if not binary:
+            raise RuntimeError(f"{engine.capitalize()} is not installed or its executable is unavailable.")
+        port = _free_port()
+        command, environment = _browser_command(engine, port, cf_bypass)
+        command[0] = binary
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=environment,
+            start_new_session=True,
+        )
+        endpoint = f"http://127.0.0.1:{port}"
+        deadline = time.monotonic() + 15
+        try:
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    raise RuntimeError(f"{engine.capitalize()} exited during startup.")
+                try:
+                    with urlopen(endpoint + "/json/version", timeout=0.4) as response:
+                        if response.status == 200:
+                            runtime = BrowserRuntime(engine, process, endpoint)
+                            _browser_runtimes[key] = runtime
+                            return runtime
+                except Exception:
+                    time.sleep(0.15)
+            raise RuntimeError(f"{engine.capitalize()} did not expose its CDP endpoint.")
+        except Exception:
+            _stop_process(process)
+            raise
+
+
+def _stop_browser_engines() -> None:
+    with _browser_runtimes_lock:
+        runtimes = list(_browser_runtimes.values())
+        _browser_runtimes.clear()
+    for runtime in runtimes:
+        _stop_process(runtime.process)
 
 
 def _route_policy(route: Any, expected_host: str, cf_bypass: bool = False) -> None:
@@ -605,89 +687,46 @@ def _wait_for_cf_challenge(page: Any, host: str, cancel_event: threading.Event, 
     return None
 
 
-def _navigate_with_obscura(
-    url: str, host: str, timeout_ms: int, cancel_event: threading.Event,
-    cf_bypass: bool = False,
-) -> tuple[str, str, int, dict[str, str]]:
-    started = _start_obscura(cf_bypass)
-    if not started:
-        raise RuntimeError("Obscura is unavailable or did not become ready.")
-    process, endpoint = started
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.connect_over_cdp(endpoint, timeout=timeout_ms)
-            if cf_bypass and browser.contexts:
-                context = browser.contexts[0]
-                context_owned = False
-            else:
-                context = browser.new_context(user_agent=DEFAULT_USER_AGENT, service_workers="block")
-                context_owned = True
-            page = None
-            try:
-                page = context.new_page()
-                page.route("**/*", lambda route: _route_policy(route, host, cf_bypass))
-                page.route_web_socket("**/*", lambda socket: socket.close())
-                if cancel_event.is_set():
-                    raise JobCancelled()
-                response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
-                if cancel_event.is_set():
-                    raise JobCancelled()
-                if response is None:
-                    raise RuntimeError("Obscura did not receive a page response.")
-                headers = response.all_headers()
-                content_length = headers.get("content-length")
-                if content_length and content_length.isdigit() and int(content_length) > MAX_REQUEST_BYTES:
-                    raise RequestRejected("The page exceeded the configured response-size limit.")
-                final_url = page.url
-                if not _same_origin_host(final_url, host):
-                    raise ChallengeBlocked("Navigation left the validated host and was stopped.")
-                html = page.content()
-                reason = _challenge_reason(response.status, headers, html)
-                if reason and cf_bypass:
-                    waited = _wait_for_cf_challenge(page, host, cancel_event, SETTINGS.cf_challenge_wait_ms, SETTINGS.cf_challenge_poll_ms)
-                    if waited:
-                        return waited
-                    raise ChallengeBlocked(f"Cloudflare challenge did not clear within timeout.")
-                if reason:
-                    raise ChallengeBlocked(f"Scraping stopped after {reason}.")
-                if response.status < 200 or response.status >= 300:
-                    raise RuntimeError(f"Obscura navigation returned HTTP {response.status}.")
-                return final_url, html, response.status, headers
-            finally:
-                if page is not None:
-                    try:
-                        page.close()
-                    except Exception:
-                        pass
-                if context_owned:
-                    context.close()
-                try:
-                    browser.close()
-                except Exception:
-                    pass
-    finally:
-        _stop_process(process)
+def _browser_candidates(options: dict[str, Any], render: bool = False) -> list[str]:
+    preference = str(options.get("browserEngine") or SETTINGS.browser_engine or "auto").lower()
+    if preference not in ("auto", *BROWSER_ENGINES):
+        preference = "auto"
+    if render:
+        defaults = ["moli", "obscura"]
+    elif options.get("cfBypass", False):
+        defaults = ["obscura", "moli", "lightpanda"]
+    else:
+        defaults = ["lightpanda", "moli", "obscura"]
+    if preference != "auto" and preference in defaults:
+        if render or not options.get("cfBypass", False) or preference == "obscura":
+            defaults.remove(preference)
+            defaults.insert(0, preference)
+    if SETTINGS.proxy_url and not render:
+        defaults = [engine for engine in defaults if engine != "moli"]
+    return [
+        engine for engine in defaults
+        if _find_browser(engine) and (not SETTINGS.proxy_url or engine != "lightpanda")
+    ]
 
 
-def _navigate_with_chromium(
-    url: str, host: str, pinned_ip: str, timeout_ms: int, cancel_event: threading.Event,
+def _navigate_with_engine(
+    engine: str,
+    url: str,
+    host: str,
+    timeout_ms: int,
+    cancel_event: threading.Event,
+    cf_bypass: bool,
 ) -> tuple[str, str, int, dict[str, str]]:
-    proxy = {"server": SETTINGS.proxy_url} if SETTINGS.proxy_url else None
-    try:
-        ipaddress.ip_address(host)
-        resolver = "EXCLUDE localhost"
-    except ValueError:
-        resolver = f"MAP {host} {pinned_ip},MAP * ~NOTFOUND"
+    runtime = _start_browser_engine(engine, cf_bypass)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True,
-            proxy=proxy,
-            args=["--no-sandbox", "--disable-dev-shm-usage", f"--host-resolver-rules={resolver}"],
-        )
+        # Playwright's CDP transport is used only as a protocol client; the
+        # executable and rendering runtime are selected by BrowserRuntime.
+        browser = playwright.chromium.connect_over_cdp(runtime.endpoint, timeout=timeout_ms)
         context = browser.new_context(user_agent=DEFAULT_USER_AGENT, service_workers="block")
+        page = None
         try:
             page = context.new_page()
-            page.route("**/*", lambda route: _route_policy(route, host))
+            page.route("**/*", lambda route: _route_policy(route, host, cf_bypass))
             page.route_web_socket("**/*", lambda socket: socket.close())
             if cancel_event.is_set():
                 raise JobCancelled()
@@ -695,7 +734,7 @@ def _navigate_with_chromium(
             if cancel_event.is_set():
                 raise JobCancelled()
             if response is None:
-                raise RuntimeError("Chromium did not receive a page response.")
+                raise RuntimeError(f"{engine.capitalize()} did not receive a page response.")
             headers = response.all_headers()
             content_length = headers.get("content-length")
             if content_length and content_length.isdigit() and int(content_length) > MAX_REQUEST_BYTES:
@@ -705,14 +744,117 @@ def _navigate_with_chromium(
                 raise ChallengeBlocked("Navigation left the validated host and was stopped.")
             html = page.content()
             reason = _challenge_reason(response.status, headers, html)
+            if reason and cf_bypass and engine == "obscura":
+                waited = _wait_for_cf_challenge(
+                    page,
+                    host,
+                    cancel_event,
+                    SETTINGS.cf_challenge_wait_ms,
+                    SETTINGS.cf_challenge_poll_ms,
+                )
+                if waited:
+                    return waited
+                raise ChallengeBlocked("Cloudflare challenge did not clear within the configured timeout.")
             if reason:
                 raise ChallengeBlocked(f"Scraping stopped after {reason}.")
             if response.status < 200 or response.status >= 300:
-                raise RuntimeError(f"Chromium navigation returned HTTP {response.status}.")
+                raise RuntimeError(f"{engine.capitalize()} navigation returned HTTP {response.status}.")
             return final_url, html, response.status, headers
         finally:
-            context.close()
-            browser.close()
+            if page is not None:
+                try:
+                    page.close()
+                except Exception:
+                    pass
+            try:
+                context.close()
+            except Exception:
+                pass
+            try:
+                browser.close()
+            except Exception:
+                pass
+
+
+def _navigate_with_browser(
+    url: str,
+    host: str,
+    timeout_ms: int,
+    cancel_event: threading.Event,
+    options: dict[str, Any],
+) -> tuple[str, str, int, dict[str, str], str]:
+    failures: list[str] = []
+    for engine in _browser_candidates(options):
+        if cancel_event.is_set():
+            raise JobCancelled()
+        try:
+            final_url, html, status, headers = _navigate_with_engine(
+                engine, url, host, timeout_ms, cancel_event, options.get("cfBypass", False)
+            )
+            return final_url, html, status, headers, engine
+        except (RequestRejected, JobCancelled):
+            raise
+        except Exception as error:
+            LOGGER.warning("%s browser attempt failed (%s).", engine, type(error).__name__)
+            failures.append(f"{engine}: {type(error).__name__}")
+    detail = "; ".join(failures) if failures else "no compatible engine is installed"
+    raise RuntimeError(f"No browser engine could complete the request ({detail}).")
+
+
+_render_capacity = threading.BoundedSemaphore(SETTINGS.max_workers)
+
+
+def _render_html(html: str, timeout_ms: int) -> tuple[bytes, str]:
+    options: dict[str, Any] = {"cfBypass": False}
+    failures: list[str] = []
+    for engine in _browser_candidates(options, render=True):
+        try:
+            runtime = _start_browser_engine(engine)
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.connect_over_cdp(runtime.endpoint, timeout=timeout_ms)
+                context = browser.new_context(
+                    viewport={"width": 1200, "height": 675},
+                    device_scale_factor=1,
+                    service_workers="block",
+                )
+                page = None
+                try:
+                    page = context.new_page()
+                    page.route(
+                        "**/*",
+                        lambda route: route.continue_()
+                        if route.request.url.startswith(("about:", "data:", "blob:"))
+                        else route.abort(),
+                    )
+                    page.route_web_socket("**/*", lambda socket: socket.close())
+                    page.set_content(html, wait_until="domcontentloaded", timeout=timeout_ms)
+                    target = page.locator("#chart")
+                    target.wait_for(state="visible", timeout=timeout_ms)
+                    image = target.screenshot(type="png", timeout=timeout_ms)
+                    if len(image) > MAX_RENDER_OUTPUT_BYTES:
+                        raise RequestRejected("The rendered chart exceeded the output-size limit.")
+                    return image, engine
+                finally:
+                    if page is not None:
+                        try:
+                            page.close()
+                        except Exception:
+                            pass
+                    try:
+                        context.close()
+                    except Exception:
+                        pass
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
+        except RequestRejected:
+            raise
+        except Exception as error:
+            LOGGER.warning("%s chart-render attempt failed (%s).", engine, type(error).__name__)
+            failures.append(f"{engine}: {type(error).__name__}")
+    detail = "; ".join(failures) if failures else "no rendering-capable engine is installed"
+    raise RuntimeError(f"No browser engine could render the chart ({detail}).")
 
 
 _cache_lock = threading.Lock()
@@ -745,18 +887,9 @@ def _scrape(payload: dict[str, Any], cancel_event: threading.Event) -> dict[str,
                 Cache.delete(cache_name, cache_key)
 
     timeout_ms = options["timeoutMs"]
-    engine = "obscura"
-    cf_bypass = options.get("cfBypass", False)
-    try:
-        page_url, html, status, headers = _navigate_with_obscura(url, host, timeout_ms, cancel_event, cf_bypass)
-    except (RequestRejected, JobCancelled):
-        raise
-    except Exception as obscura_error:
-        if not SETTINGS.chromium_fallback:
-            raise RuntimeError(f"Obscura failed and Chromium fallback is disabled: {obscura_error}") from obscura_error
-        LOGGER.warning("Obscura failed; using the Chromium fallback (%s).", type(obscura_error).__name__)
-        engine = "chromium"
-        page_url, html, status, headers = _navigate_with_chromium(url, host, pinned_ip, timeout_ms, cancel_event)
+    page_url, html, status, headers, engine = _navigate_with_browser(
+        url, host, timeout_ms, cancel_event, options
+    )
 
     if cancel_event.is_set():
         raise JobCancelled()
@@ -1006,13 +1139,22 @@ class WorkerHandler(BaseHTTPRequestHandler):
         body = _json_bytes(payload)
         self._send_bytes(status, body, "application/json; charset=utf-8")
 
-    def _send_bytes(self, status: int, body: bytes, content_type: str, filename: str | None = None) -> None:
+    def _send_bytes(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        filename: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1021,13 +1163,13 @@ class WorkerHandler(BaseHTTPRequestHandler):
         supplied = authorization[7:] if authorization.startswith("Bearer ") else ""
         return bool(SETTINGS.worker_token) and hmac.compare_digest(supplied, SETTINGS.worker_token)
 
-    def _read_json(self) -> dict[str, Any]:
+    def _read_json(self, max_bytes: int = MAX_BODY_BYTES) -> dict[str, Any]:
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError as error:
             raise RequestRejected("Invalid request length.") from error
-        if length < 2 or length > MAX_BODY_BYTES:
-            raise RequestRejected("Request body must be between 2 bytes and 64 KiB.")
+        if length < 2 or length > max_bytes:
+            raise RequestRejected("Request body is outside the configured size limit.")
         try:
             payload = json.loads(self.rfile.read(length))
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -1045,10 +1187,10 @@ class WorkerHandler(BaseHTTPRequestHandler):
             self._send(200, {
                 "ok": True,
                 "service": "lemegeton-botasaurus-worker",
-                "engines": {
-                    "obscura": _find_obscura() is not None,
-                    "chromiumFallback": SETTINGS.chromium_fallback,
+                        "engines": {
+                    engine: _find_browser(engine) is not None for engine in BROWSER_ENGINES
                 },
+                "preferredEngine": SETTINGS.browser_engine if SETTINGS.browser_engine in ("auto", *BROWSER_ENGINES) else "auto",
                 "features": ["task-api", "batch-jobs", "job-export", "cache", "structured-data", "same-host-links"],
                 "capacity": {
                     "workers": SETTINGS.max_workers,
@@ -1156,6 +1298,30 @@ class WorkerHandler(BaseHTTPRequestHandler):
             return
         route = self.path.split("?", 1)[0].rstrip("/")
         try:
+            if route == "/v1/render":
+                payload = self._read_json(MAX_RENDER_BODY_BYTES)
+                html = payload.get("html")
+                if not isinstance(html, str) or not html.strip() or len(html.encode("utf-8")) > MAX_RENDER_HTML_BYTES:
+                    raise RequestRejected("Render HTML must be a non-empty document within the configured size limit.")
+                if not _render_capacity.acquire(blocking=False):
+                    self._send(429, {"error": "The browser renderer is at capacity."})
+                    return
+                timeout_ms = payload.get("timeoutMs", SETTINGS.timeout_ms)
+                if not isinstance(timeout_ms, (int, float)):
+                    timeout_ms = SETTINGS.timeout_ms
+                timeout_ms = max(1000, min(int(timeout_ms), 60000))
+                try:
+                    image, engine = _render_html(html, timeout_ms)
+                    self._send_bytes(
+                        200,
+                        image,
+                        "image/png",
+                        extra_headers={"X-Lemegeton-Browser-Engine": engine},
+                    )
+                finally:
+                    _render_capacity.release()
+                return
+
             payload = self._read_json()
             if route in ("/v1/jobs", "/v1/jobs/batch"):
                 scope = _validated_scope(payload.get("scope", {}))
@@ -1277,6 +1443,7 @@ def serve() -> None:
     finally:
         server.server_close()
         _executor.shutdown(wait=True, cancel_futures=True)
+        _stop_browser_engines()
 
 
 def main() -> None:

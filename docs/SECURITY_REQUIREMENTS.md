@@ -280,7 +280,7 @@ Redirects MUST be disabled by default for user-controlled fetches. When a redire
 
 ### SR-NET-04 — Internal network denial
 
-Scraping workers MUST not access localhost, private subnets, cloud metadata endpoints, Unix sockets, local files or control-plane endpoints. Network egress policy MUST enforce the rule even if application validation is bypassed.
+Scraping workers MUST not access localhost, private subnets, cloud metadata endpoints, Unix sockets, local files or control-plane endpoints. Network egress policy MUST enforce the rule even if application validation is bypassed. Each CDP engine MUST enable its native private-network and local-file protections; request interception MUST still restrict navigation and subresources to the validated origin.
 
 ### SR-NET-05 — Worker isolation
 

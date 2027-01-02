@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { dashboardFixture, installDashboardMocks } from "@/../tests/e2e/dashboard-fixture";
 
 test("a rejected command save keeps the user's draft available for retry", async ({ page }) => {

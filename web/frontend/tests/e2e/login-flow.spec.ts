@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("login requires Cap before starting Discord OAuth", async ({ page }) => {
   await page.route("**/api/security/cap", route => route.fulfill({

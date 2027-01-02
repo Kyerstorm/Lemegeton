@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("legal pages render their source text and preserve internal policy links", async ({ page, request }) => {
   await page.goto("/terms-of-service");

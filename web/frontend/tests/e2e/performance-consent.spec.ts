@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { dashboardFixture, installDashboardMocks } from "./dashboard-fixture";
 
 test("Web Vitals stay off by default, require opt-in, and stop after withdrawal", async ({ page }) => {

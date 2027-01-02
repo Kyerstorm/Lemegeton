@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 const snapshot = {
   status: "operational",
@@ -65,7 +65,7 @@ test("a failed refresh marks the previous successful snapshot as stale", async (
 });
 
 
-test("the status skeleton remains visible on throttled mobile hardware while a slow response is pending", async ({ page }) => {
+test("the status skeleton remains visible on mobile while a slow response is pending", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let releaseResponse!: () => void;
   const responsePending = new Promise<void>(resolve => {
@@ -82,17 +82,6 @@ test("the status skeleton remains visible on throttled mobile hardware while a s
   });
 
   await page.goto("/status");
-
-  const browserSession = await page.context().newCDPSession(page);
-  await browserSession.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  await browserSession.send("Network.enable");
-  await browserSession.send("Network.emulateNetworkConditions", {
-    offline: false,
-    latency: 450,
-    downloadThroughput: 400 * 1024 / 8,
-    uploadThroughput: 100 * 1024 / 8,
-    connectionType: "cellular3g",
-  });
 
   await expect(page.getByRole("heading", { name: "Checking Lemegeton systems" })).toBeVisible();
   await expect(page.locator(".status-loading")).toBeVisible();

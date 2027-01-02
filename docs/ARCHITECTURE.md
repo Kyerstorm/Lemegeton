@@ -24,7 +24,7 @@ The diagram records this order; it is a lifecycle overview rather than a substit
 
 `/market` is a guild-configurable, read-only feature command that reads global market information through provider adapters. Price providers supply quotes and historical candles; SEC EDGAR supplies filings and reported facts; FRED, ECB and World Bank supply macroeconomic observations. yfinance and OpenBB run behind a private Python worker for historical-price fallback. Responses are normalized with source, currency, timestamp and freshness metadata, then reused through the shared provider cache.
 
-Indicator calculations are separate from Discord presentation. Chart.js, ECharts, uPlot and TradingView Lightweight Charts feed the PNG/GIF rendering pipeline; a browser renderer falls back to Chart.js when Chromium is unavailable. Market facts and cache entries are shared across guilds. The command does not create per-guild portfolios, place trades, or turn indicator values into recommendations.
+Indicator calculations are separate from Discord presentation. Chart.js and ECharts render directly; uPlot and TradingView Lightweight Charts render through the isolated Moli/Obscura CDP worker and fall back to Chart.js when that worker is unavailable. Lightpanda handles fast non-rendering page extraction. Market facts and cache entries are shared across guilds. The command does not create per-guild portfolios, place trades, or turn indicator values into recommendations.
 
 <p align="center">
   <img src="../assets/market-data-flow.svg" alt="Market data flows from price and public-information providers through normalization, shared caching, technical analysis and chart rendering into the Discord market command" width="100%" />

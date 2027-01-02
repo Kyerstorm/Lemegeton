@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("the picker moves a fragment token to a bearer header and clears it on expiry", async ({ page }) => {
   const token = "opaque-e2e-picker-token";

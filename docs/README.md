@@ -17,7 +17,7 @@ Start with the [README](../README.md) for the product overview and setup. Contri
 - [Media research index](MEDIA_RESEARCH_INDEX.md) — external standards, catalogues and primary sources.
 - [Custom Roles](CUSTOM_ROLES_SPEC.md) — eligibility, lifecycle, persistence and picker.
 - [Cap CAPTCHA](CAP.md) — login challenge and deployment.
-- [Botasaurus worker](../workers/botasaurus.py) — optional isolated browser worker.
+- [Botasaurus worker](../workers/botasaurus.py) — isolated Lightpanda, Obscura and Moli CDP worker.
 - [Firecrawl Local](MEDIA_SOURCES.md#optional-local-firecrawl-engine) — isolated local worker.
 
 ## Design and security
@@ -35,6 +35,7 @@ Start with the [README](../README.md) for the product overview and setup. Contri
 - [Performance testing](PERFORMANCE_TESTING.md) — local benchmarks and dashboard measurements.
 - [GitHub Activity Tracker](GITHUB_TRACKER.md) — activity workflow and configuration.
 - [Issue reference format](ISSUE_REFERENCE_FORMAT.md) — the 40-character support identifier.
+- [Browser automation decision](decisions/2027-01-02-browser-automation-engines.md) — engine selection, CDP lifecycle and browser-test transport.
 - [Decision records](decisions/) — accepted implementation decisions.
 
 ## Legal and privacy

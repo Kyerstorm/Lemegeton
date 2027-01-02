@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { dashboardFixture, installDashboardMocks } from "./dashboard-fixture";
 
 test("authenticated dashboard sections fit a short landscape viewport", async ({ page }) => {

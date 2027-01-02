@@ -13,7 +13,6 @@ import { JSDOM } from "jsdom";
 import { parse as parseHtml } from "node-html-parser";
 import pLimit from "p-limit";
 import pRetry, { AbortError } from "p-retry";
-import { chromium } from "playwright";
 import { Agent as UndiciAgent, request as undiciRequest } from "undici";
 import type { CookieJar } from "tough-cookie";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
@@ -92,7 +91,7 @@ export type ScrapeEngine = "http" | "browser" | "firecrawl";
 
 export interface ScrapeOptions {
 engine?: ScrapeEngine;
-browserEngine?: "obscura" | "chromium";
+browserEngine?: "auto" | "lightpanda" | "obscura" | "moli";
 httpClient?: "fetch" | "undici" | "axios";
 textParser?: "cheerio" | "fast" | "jsdom";
  
@@ -140,7 +139,7 @@ canonicalUrl: string;
 title: string;
 description: string;
 fields: Record<string, string | string[]>;
-engine: "fetch" | "playwright" | "obscura" | "firecrawl";
+engine: "fetch" | "lightpanda" | "obscura" | "moli" | "firecrawl";
 statusCode: number;
 image?: string | null;
 siteName?: string | null;
@@ -652,7 +651,7 @@ await visit(start, 0);
 return [...urls].slice(0, maxUrls);
 }
 
-async function extractPageData(url: string, html: string, statusCode: number, engine: "fetch" | "playwright" | "firecrawl", options: ScrapeOptions): Promise<ScrapeResult> {
+async function extractPageData(url: string, html: string, statusCode: number, engine: "fetch" | "lightpanda" | "obscura" | "moli" | "firecrawl", options: ScrapeOptions): Promise<ScrapeResult> {
 if (Buffer.byteLength(html, "utf8") > MAX_RESPONSE_BYTES) {
 throw new ScrapeRequestError("The page exceeded the " + MAX_RESPONSE_BYTES + "-byte limit.");
 }
@@ -784,93 +783,31 @@ return result;
 }
 
 async function fetchBrowserPage(url: string, options: ScrapeOptions): Promise<ScrapeResult> {
-  const initialUrl = validatePublicHttpUrl(url);
-  const browserUrl = new URL(initialUrl.toString());
-  const initialHostname = initialUrl.hostname.replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
-  browserUrl.hostname = initialHostname;
-
-  if (options.browserEngine !== "chromium") {
-    try {
-      const workerResult = await scrapeWithBotasaurus(initialUrl.toString(), options);
-      return {
-        ...workerResult,
-        engine: workerResult.engine === "obscura" ? "obscura" : "playwright",
-      };
-    } catch (error) {
-      if (error instanceof BotasaurusBlockedError) {
-        throw new ScrapeBlockedError(error.message);
-      }
-      if (error instanceof BotasaurusWorkerError) {
-        throw new ScrapeRequestError(error.message);
-      }
-      if (!(error instanceof BotasaurusUnavailableError)) {
-        throw new ScrapeRequestError(error instanceof Error ? error.message : String(error));
-      }
-    }
-  }
-  if (process.env.BROWSER_WS_ENDPOINT) {
-    throw new ScrapeRequestError("Remote browser endpoints cannot guarantee the required pinned-DNS policy.");
-  }
-  const addresses = await resolvePublicAddresses(initialHostname);
-  const browserAddress = addresses.find(address => address.family === 4);
-  if (!isIP(initialHostname) && !browserAddress) {
-    throw new ScrapeRequestError("Browser scraping requires a validated public IPv4 address for DNS pinning.");
-  }
-  const resolverRule = isIP(initialHostname)
-    ? "--host-resolver-rules=EXCLUDE localhost"
-    : "--host-resolver-rules=MAP " + initialHostname + " " + browserAddress!.address + ",EXCLUDE localhost";
-  const browser = await chromium.launch({
-    headless: true,
-    ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : {}),
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--dns-prefetch-disable", resolverRule],
-  });
-  const context = await browser.newContext({ userAgent: DEFAULT_USER_AGENT, serviceWorkers: "block" });
+  const validated = validatePublicHttpUrl(url);
   try {
-    const page = await context.newPage();
-    await page.route("**/*", async route => {
-      const requestUrl = route.request().url();
-      if (requestUrl.startsWith("data:") || requestUrl.startsWith("blob:")) {
-        await route.continue();
-        return;
-      }
-      try {
-        const requestTarget = validatePublicHttpUrl(requestUrl);
-        if (requestTarget.hostname.replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "") !== initialHostname) {
-          await route.abort();
-          return;
-        }
-        if (["image", "font", "media"].includes(route.request().resourceType())) {
-          await route.abort();
-          return;
-        }
-        await route.continue();
-      } catch {
-        await route.abort();
-      }
+    return await scrapeWithBotasaurus(validated.toString(), options);
+  } catch (error) {
+    if (error instanceof BotasaurusBlockedError) {
+      throw new ScrapeBlockedError(error.message);
+    }
+    const engineUnavailable = error instanceof BotasaurusUnavailableError
+      || (error instanceof BotasaurusWorkerError
+        && error.message.startsWith("No browser engine could complete the request"));
+    if (!engineUnavailable) {
+      throw error instanceof BotasaurusWorkerError
+        ? new ScrapeRequestError(error.message)
+        : new ScrapeRequestError(error instanceof Error ? error.message : String(error));
+    }
+
+    const response = await fetchResource(validated.toString(), {
+      ...options,
+      maxBytes: boundedResponseBytes(options.maxResponseBytes),
     });
-    await context.routeWebSocket("**/*", socket => socket.close());
-    const response = await page.goto(browserUrl.toString(), {
-      waitUntil: "domcontentloaded",
-      timeout: Math.max(1_000, Math.min(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 60_000)),
-    });
-    if (!response) throw new ScrapeRequestError("The browser did not receive a page response.");
-    const html = await page.content();
-    if (Buffer.byteLength(html, "utf8") > boundedResponseBytes(options.maxResponseBytes)) {
-      throw new ScrapeRequestError("The browser response exceeded the configured response-size limit.");
+    const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+    if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      throw new ScrapeRequestError("Expected HTML from " + response.url + ", received " + contentType + ".");
     }
-    const reason = challengeReason(response.status(), html, new Headers(response.headers()));
-    if (reason) throw new ScrapeBlockedError("Scraping stopped after " + reason + ".");
-    if (response.status() < 200 || response.status() >= 300) {
-      throw new ScrapeRequestError("Browser navigation returned HTTP " + response.status() + ".");
-    }
-    const finalUrl = validatePublicHttpUrl(page.url());
-    if (finalUrl.hostname.replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "") !== initialHostname) {
-      throw new ScrapeBlockedError("Browser navigation changed to an unpinned hostname.");
-    }
-    return await extractPageData(finalUrl.toString(), html, response.status(), "playwright", options);
-  } finally {
-    await context.close();
-    await browser.close();
+    return await extractPageData(response.url, response.text, response.status, "fetch", options);
   }
 }
 
@@ -1005,25 +942,43 @@ export async function fetchMany(urls: string[], options: ScrapeOptions & { concu
     })));
   }
 
-  if (options.engine === "browser" && options.browserEngine !== "chromium") {
+  if (options.engine === "browser") {
     try {
       const results = await scrapeManyWithBotasaurus(urls, options);
-      return await Promise.all(results.map(item => trackScrapeManyResult(item.url, async () =>
-        "result" in item
-          ? {
-              url: item.url,
-              result: {
-                ...item.result,
-                engine: item.result.engine === "obscura" ? "obscura" : "playwright",
-              },
+      return await Promise.all(results.map(item => trackScrapeManyResult(item.url, async () => {
+        if ("error" in item && item.error.startsWith("No browser engine could complete the request")) {
+          try {
+            const response = await fetchResource(item.url, {
+              ...options,
+              maxBytes: boundedResponseBytes(options.maxResponseBytes),
+            });
+            const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+            if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+              throw new ScrapeRequestError("Expected HTML from " + response.url + ", received " + contentType + ".");
             }
-          : item)));
+            return {
+              url: item.url,
+              result: await extractPageData(response.url, response.text, response.status, "fetch", options),
+            };
+          } catch (error) {
+            return {
+              url: item.url,
+              error: error instanceof Error ? error.message : String(error),
+              blocked: error instanceof ScrapeBlockedError,
+            };
+          }
+        }
+        return item;
+      })));
     } catch (error) {
-      if (error instanceof BotasaurusUnavailableError) {
+      const engineUnavailable = error instanceof BotasaurusUnavailableError
+        || (error instanceof BotasaurusWorkerError
+          && error.message.startsWith("No browser engine could complete the request"));
+      if (engineUnavailable) {
         const limit = pLimit(concurrency);
         return await Promise.all(urls.map(url => limit(async (): Promise<ScrapeManyResult> => {
           try {
-            return { url, result: await fetchPublicPage(url, { ...options, browserEngine: "chromium" }) };
+            return { url, result: await fetchPublicPage(url, { ...options, engine: "http" }) };
           } catch (fallbackError) {
             return {
               url,
@@ -1040,6 +995,28 @@ export async function fetchMany(urls: string[], options: ScrapeOptions & { concu
       }));
     }
   }
+
+  const limit = pLimit(concurrency);
+        return await Promise.all(urls.map(url => limit(async (): Promise<ScrapeManyResult> => {
+          try {
+            return { url, result: await fetchPublicPage(url, { ...options, engine: "http" }) };
+          } catch (fallbackError) {
+            return {
+              url,
+              error: fallbackError instanceof Error ? fallbackError.message : String(fallbackError),
+              blocked: fallbackError instanceof ScrapeBlockedError,
+            };
+          }
+        })));
+      }
+      return urls.map(url => ({
+        url,
+        error: error instanceof Error ? error.message : String(error),
+        blocked: error instanceof ScrapeBlockedError || error instanceof BotasaurusBlockedError,
+      }));
+    }
+  }
+
   const limit = pLimit(concurrency);
   return await Promise.all(urls.map(url => limit(async (): Promise<ScrapeManyResult> => {
     try {

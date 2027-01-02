@@ -10,9 +10,10 @@ import "chartjs-adapter-date-fns";
 import * as echarts from "echarts";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import sharp from "sharp";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { renderWithBotasaurus } from "@/helpers/integration/botasaurus-bridge.js";
 import { dirname, join } from "node:path";
-import { chromium } from "playwright";
 import type {
   MarketCandle,
   MarketChartRenderer,
@@ -55,7 +56,7 @@ export class MarketChartRendererService {
       if (renderer === "uplot" || renderer === "tradingview") {
         primary = await this.renderChartJs(request.symbol, request.range, request.candles);
         actualRenderer = "chartjs";
-        fallback = renderer + " browser renderer unavailable; used Chart.js instead.";
+        fallback = renderer + " CDP browser renderer unavailable; used Chart.js instead.";
       } else {
         throw error;
       }
@@ -145,97 +146,75 @@ export class MarketChartRendererService {
     candles: readonly MarketCandle[],
     renderer: "uplot" | "tradingview",
   ): Promise<Buffer> {
-    const browser = await chromium.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking"],
-    });
-    try {
-      const page = await browser.newPage({ viewport: { width: CHART_WIDTH, height: CHART_HEIGHT }, deviceScaleFactor: 1 });
-      await page.setContent('<!doctype html><html><head><style>'
-        + 'html,body{margin:0;width:100%;height:100%;background:#080808;color:#f5f5f5;font-family:Arial,sans-serif}'
-        + '#chart{position:relative;width:1200px;height:675px;padding:12px;box-sizing:border-box}'
-        + '.tradingview-attribution{position:absolute;right:26px;bottom:18px;z-index:3;color:#b8b8b8;font:10px Arial,sans-serif;text-decoration:none}'
-        + '</style></head><body><div id="chart"></div></body></html>');
-      const payload = candles.map(item => ({
-        time: item.time,
-        open: item.open,
-        high: item.high,
-        low: item.low,
-        close: item.close,
-        volume: item.volume,
-      }));
-      if (renderer === "uplot") {
-        const entry = require.resolve("uplot");
-        await page.addScriptTag({ path: join(dirname(entry), "uPlot.iife.min.js") });
-        await page.evaluate(({ symbol, range, data }) => {
-          const target = document.getElementById("chart");
-          if (!target || typeof (window as any).uPlot !== "function") throw new Error("uPlot did not load.");
-          const rows = [data.map((item: any) => item.time), data.map((item: any) => item.close)];
-          new (window as any).uPlot({
-            width: 1160,
-            height: 635,
-            title: symbol + " · " + range,
-            scales: { x: { time: true } },
-            series: [
-              {},
-              { label: "Close", stroke: "#d4d4d4", width: 2, points: { show: false } },
-            ],
-            axes: [
-              { stroke: "#888888", grid: { stroke: "#252525", width: 1 }, ticks: { stroke: "#252525" } },
-              { stroke: "#888888", grid: { stroke: "#252525", width: 1 }, ticks: { stroke: "#252525" } },
-            ],
-            cursor: { drag: { setScale: false } },
-            legend: { show: false },
-          }, rows, target);
-        }, { symbol, range, data: payload });
-      } else {
-        const entry = require.resolve("lightweight-charts");
-        await page.addScriptTag({ path: join(dirname(entry), "lightweight-charts.standalone.production.js") });
-        await page.evaluate(({ symbol, range, data }) => {
-          const library = (window as any).LightweightCharts;
-          const target = document.getElementById("chart");
-          if (!target || !library?.createChart || !library?.CandlestickSeries) {
-            throw new Error("TradingView Lightweight Charts did not load.");
-          }
-          const chart = library.createChart(target, {
-            width: 1160,
-            height: 635,
-            layout: { background: { color: "#080808" }, textColor: "#c5c5c5", fontFamily: "Arial, sans-serif" },
-            grid: { vertLines: { color: "#202020" }, horzLines: { color: "#202020" } },
-            rightPriceScale: { borderColor: "#303030" },
-            timeScale: { borderColor: "#303030", timeVisible: true, secondsVisible: false },
-            crosshair: { mode: library.CrosshairMode?.Normal ?? 0 },
-          });
-          const series = chart.addSeries(library.CandlestickSeries, {
-            upColor: "#86d9a8",
-            downColor: "#e87d7d",
-            borderUpColor: "#86d9a8",
-            borderDownColor: "#e87d7d",
-            wickUpColor: "#86d9a8",
-            wickDownColor: "#e87d7d",
-          });
-          series.setData(data.map((item: any) => ({
-            time: new Date(item.time * 1000).toISOString().slice(0, 10),
-            open: item.open, high: item.high, low: item.low, close: item.close,
-          })));
-          chart.timeScale().fitContent();
-          const title = document.createElement("div");
-          title.textContent = symbol + " · " + range;
-          title.style.cssText = "position:absolute;z-index:2;top:24px;left:34px;color:#f4f4f4;font:600 20px Arial";
-          target.appendChild(title);
-          const attribution = document.createElement("a");
-          attribution.className = "tradingview-attribution";
-          attribution.href = "https://www.tradingview.com/";
-          attribution.target = "_blank";
-          attribution.rel = "noopener noreferrer";
-          attribution.textContent = "TradingView Lightweight Charts™ · TradingView";
-          target.appendChild(attribution);
-        }, { symbol, range, data: payload });
-      }
-      return Buffer.from(await page.locator("#chart").screenshot({ type: "png" }));
-    } finally {
-      await browser.close();
-    }
+    const entry = renderer === "uplot" ? require.resolve("uplot") : require.resolve("lightweight-charts");
+    const scriptPath = renderer === "uplot"
+      ? join(dirname(entry), "uPlot.iife.min.js")
+      : join(dirname(entry), "lightweight-charts.standalone.production.js");
+    const source = (await readFile(scriptPath, "utf8")).replace(/<\/script/gi, "<\\/script");
+    const data = JSON.stringify(candles.map(item => ({
+      time: item.time,
+      open: item.open,
+      high: item.high,
+      low: item.low,
+      close: item.close,
+      volume: item.volume,
+    }))).replace(/</g, "\\u003c");
+    const setup = renderer === "uplot"
+      ? `const library = window.uPlot;
+         if (typeof library !== "function") throw new Error("uPlot did not load.");
+         const rows = [data.map(item => item.time), data.map(item => item.close)];
+         new library({
+           width: 1160, height: 635, title: symbol + " · " + range,
+           scales: { x: { time: true } },
+           series: [{}, { label: "Close", stroke: "#d4d4d4", width: 2, points: { show: false } }],
+           axes: [
+             { stroke: "#888888", grid: { stroke: "#252525", width: 1 }, ticks: { stroke: "#252525" } },
+             { stroke: "#888888", grid: { stroke: "#252525", width: 1 }, ticks: { stroke: "#252525" } }
+           ],
+           cursor: { drag: { setScale: false } }, legend: { show: false }
+         }, rows, target);`
+      : `const library = window.LightweightCharts;
+         if (!library?.createChart || !library?.CandlestickSeries) throw new Error("Lightweight Charts did not load.");
+         const chart = library.createChart(target, {
+           width: 1160, height: 635,
+           layout: { background: { color: "#080808" }, textColor: "#c5c5c5", fontFamily: "Arial, sans-serif" },
+           grid: { vertLines: { color: "#202020" }, horzLines: { color: "#202020" } },
+           rightPriceScale: { borderColor: "#303030" },
+           timeScale: { borderColor: "#303030", timeVisible: true, secondsVisible: false },
+           crosshair: { mode: library.CrosshairMode?.Normal ?? 0 }
+         });
+         const series = chart.addSeries(library.CandlestickSeries, {
+           upColor: "#86d9a8", downColor: "#e87d7d",
+           borderUpColor: "#86d9a8", borderDownColor: "#e87d7d",
+           wickUpColor: "#86d9a8", wickDownColor: "#e87d7d"
+         });
+         series.setData(data.map(item => ({
+           time: new Date(item.time * 1000).toISOString().slice(0, 10),
+           open: item.open, high: item.high, low: item.low, close: item.close
+         })));
+         chart.timeScale().fitContent();
+         const title = document.createElement("div");
+         title.textContent = symbol + " · " + range;
+         title.style.cssText = "position:absolute;z-index:2;top:24px;left:34px;color:#f4f4f4;font:600 20px Arial";
+         target.appendChild(title);
+         const attribution = document.createElement("a");
+         attribution.className = "tradingview-attribution";
+         attribution.href = "https://www.tradingview.com/";
+         attribution.target = "_blank";
+         attribution.rel = "noopener noreferrer";
+         attribution.textContent = "TradingView Lightweight Charts™ · TradingView";
+         target.appendChild(attribution);`;
+    const html = '<!doctype html><html><head><style>'
+      + 'html,body{margin:0;width:100%;height:100%;background:#080808;color:#f5f5f5;font-family:Arial,sans-serif}'
+      + '#chart{position:relative;width:1200px;height:675px;padding:12px;box-sizing:border-box}'
+      + '.tradingview-attribution{position:absolute;right:26px;bottom:18px;z-index:3;color:#b8b8b8;font:10px Arial,sans-serif;text-decoration:none}'
+      + '</style></head><body><div id="chart"></div><script>' + source + '</script><script>'
+      + '(() => { const symbol=' + JSON.stringify(symbol).replace(/</g, "\\u003c")
+      + '; const range=' + JSON.stringify(range).replace(/</g, "\\u003c")
+      + '; const data=' + data + '; const target=document.getElementById("chart");'
+      + setup + ' })();</script></body></html>';
+    const rendered = await renderWithBotasaurus(html, { timeoutMs: 30000 });
+    return Buffer.from(rendered.image);
   }
 
   private async renderECharts(symbol: string, range: string, candles: readonly MarketCandle[]): Promise<Buffer> {
