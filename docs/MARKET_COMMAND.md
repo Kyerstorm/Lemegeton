@@ -1,6 +1,6 @@
 # Market command
 
-`/market` is one read-only Discord command for global exchange status, stock prices, company information, historical charts and economic data. It is a standalone command, not guild-owned configuration or a personal portfolio system.
+`/market` is a read-only, guild-configurable Discord feature command for global exchange status, stock prices, company information, historical charts and economic data. Each guild can enable or disable it from Dashboard → Commands; the market data itself remains global. It is not a personal portfolio system.
 
 ## Command interface
 

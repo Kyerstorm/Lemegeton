@@ -22,7 +22,7 @@ The diagram records this order; it is a lifecycle overview rather than a substit
 
 ## Market-data path
 
-The standalone `/market` command reads public market information through provider adapters. Price providers supply quotes and historical candles; SEC EDGAR supplies filings and reported facts; FRED, ECB and World Bank supply macroeconomic observations. yfinance and OpenBB run behind a private Python worker for historical-price fallback. Responses are normalized with source, currency, timestamp and freshness metadata, then reused through the shared provider cache.
+`/market` is a guild-configurable, read-only feature command that reads global market information through provider adapters. Price providers supply quotes and historical candles; SEC EDGAR supplies filings and reported facts; FRED, ECB and World Bank supply macroeconomic observations. yfinance and OpenBB run behind a private Python worker for historical-price fallback. Responses are normalized with source, currency, timestamp and freshness metadata, then reused through the shared provider cache.
 
 Indicator calculations are separate from Discord presentation. Chart.js, ECharts, uPlot and TradingView Lightweight Charts feed the PNG/GIF rendering pipeline; a browser renderer falls back to Chart.js when Chromium is unavailable. Market facts and cache entries are shared across guilds. The command does not create per-guild portfolios, place trades, or turn indicator values into recommendations.
 
@@ -62,9 +62,9 @@ The optional dashboard is a separate control plane: the Next.js frontend calls t
 | `src/utility/database/Redis/` | Optional Moka in-process cache, Redis tier, redb disk tier, and N-API bridge |
 | `src/utility/database/build-native.mjs` | Builds the libSQL and cache Rust N-API modules and the RocksDB C++ addon |
 | `src/registry.ts` | Command registration |
-| `src/commands/` | 17 guild-configurable feature commands plus protected `/settings` setup |
+| `src/commands/` | 18 guild-configurable feature commands plus protected `/settings` setup |
 | `src/utility/` | Native database/cache packages and their build tooling |
-| `src/standalone/` | Help, privacy, feedback, operator commands, invite, link conversion, planned features, timestamps and `/market` |
+| `src/standalone/` | Help, privacy, feedback, operator commands, invite, link conversion, planned features and timestamps |
 | `src/integrations/` | Message-driven AniList and social embeds |
 | `helpers/archive/` | Collections, access, curation, visibility, and moderation |
 | `helpers/community/` | Daily activities, rankings, sessions, releases, and delivery |

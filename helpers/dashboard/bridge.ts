@@ -69,6 +69,7 @@ const SECTIONS: Record<string, string> = {
   profile: "Profile",
   "custom-role": "Custom Roles",
   music: "Music",
+  market: "Markets",
   settings: "Server settings",
 };
 

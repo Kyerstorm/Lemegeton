@@ -8,6 +8,7 @@ export const FEATURE_NAMES = [
   "profile",
   "custom-role",
   "music",
+  "market",
   "timeline",
   "industry",
   "identify",

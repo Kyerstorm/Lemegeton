@@ -60,6 +60,18 @@ test("music remains independently configurable alongside all expansion commands"
   assert.equal(row?.enabled, false);
 });
 
+test("/market appears in the dashboard Markets section and obeys its guild toggle", () => {
+  const settings: FeatureSettings = { ...allFeaturesEnabled, market: false };
+  const command = {
+    data: { name: "market", toJSON: () => ({ name: "market", description: "Global market information." }) },
+  } as unknown as FeatureCommand;
+  const row = dashboardCommandRows([command], settings)[0];
+  assert.equal(row?.name, "market");
+  assert.equal(row?.section, "Markets");
+  assert.equal(row?.configurable, true);
+  assert.equal(row?.enabled, false);
+});
+
 test("Council appears in the dashboard Community section and obeys its guild toggle", () => {
   const settings: FeatureSettings = { ...allFeaturesEnabled, council: false };
   const row = dashboardCommandRows([new CouncilCommand()], settings)[0];
